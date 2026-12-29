@@ -1,0 +1,2 @@
+@pile(1 Ko) @pile(2 Ko)
+fonc principal() : e64 { 0 }

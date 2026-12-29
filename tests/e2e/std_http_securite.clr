@@ -1,0 +1,87 @@
+importer "std/encodage.clr"
+importer "std/http.clr"
+
+fonc est_erreur_http(r: ErreurHttp!Chaîne) : bool {
+    r @(-_-) @(o_O) == ❌
+}
+
+fonc principal() : e64 {
+    fixe vide: Liste[EnteteHttp] = Liste.nouvelle()
+
+    ((( 1. Injections CRLF bloquées à la sérialisation )))
+    afficher(est_erreur_http(construire_requete_http("GET\r\nEvil", "a.fr", "/", vide, "")))
+    afficher(est_erreur_http(construire_requete_http("GET", "a.fr\r\nX: 1", "/", vide, "")))
+    afficher(est_erreur_http(construire_requete_http("GET", "a.fr", "/a\r\nInject: 1", vide, "")))
+
+    var h_crlf_nom: Liste[EnteteHttp] = Liste.nouvelle()
+    h_crlf_nom.pousser(EnteteHttp(nom: "X-A\r\nB", valeur: "1"))
+    afficher(est_erreur_http(construire_requete_http("GET", "a.fr", "/", h_crlf_nom, "")))
+
+    var h_crlf_val: Liste[EnteteHttp] = Liste.nouvelle()
+    h_crlf_val.pousser(EnteteHttp(nom: "X-A", valeur: "1\r\nInject: 2"))
+    afficher(est_erreur_http(construire_requete_http("GET", "a.fr", "/", h_crlf_val, "")))
+    afficher(est_erreur_http(construire_reponse_http(200, "OK\r\nEvil: 1", vide, "")))
+    afficher(est_erreur_http(construire_reponse_http(999, "Bad", vide, "")))
+
+    ((( 2. Anti-smuggling et syntaxe stricte des réponses )))
+    fixe smuggle_cl_te = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n4\r\ntest\r\n0\r\n\r\n"
+    afficher(analyser_reponse_http(smuggle_cl_te) @(-_-) @(o_O))
+
+    fixe smuggle_dup_cl = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 4\r\n\r\ntest"
+    afficher(analyser_reponse_http(smuggle_dup_cl) @(-_-) @(o_O))
+
+    fixe space_before_colon = "HTTP/1.1 200 OK\r\nContent-Length : 4\r\n\r\ntest"
+    afficher(analyser_reponse_http(space_before_colon) @(-_-) @(o_O))
+
+    fixe bad_cl = "HTTP/1.1 200 OK\r\nContent-Length: abc\r\n\r\n"
+    afficher(analyser_reponse_http(bad_cl) @(-_-) @(o_O))
+
+    fixe bare_lf = "HTTP/1.1 200 OK\nContent-Length: 0\r\n\r\n"
+    afficher(analyser_reponse_http(bare_lf) @(-_-) @(o_O))
+
+    fixe bad_status = "HTTP/1.1 99 Low\r\nContent-Length: 0\r\n\r\n"
+    afficher(analyser_reponse_http(bad_status) @(-_-) @(o_O))
+
+    fixe truncated = "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc"
+    selon analyser_reponse_http(truncated) {
+        ErreurHttp.ReponseTronquee -> afficher("tronquee")
+        _ -> afficher("autre")
+    }
+
+    ((( 3. Débordement chunked bloqué sans panique )))
+    fixe overflow_chunk = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffff\r\nabcd\r\n0\r\n\r\n"
+    selon analyser_reponse_http(overflow_chunk) {
+        ErreurHttp.LimiteDepassee -> afficher("limite_chunk")
+        _ -> afficher("autre")
+    }
+
+    ((( 4. Limites d'en-têtes et de corps )))
+    fixe lim_petite = LimitesHttp(
+        max_entetes_octets: 128,
+        max_nb_entetes: 1,
+        max_corps_octets: 3,
+        delai_ms: 1000
+    )
+    fixe deux_hdr = "HTTP/1.1 200 OK\r\nX-A: 1\r\nX-B: 2\r\n\r\n"
+    selon analyser_reponse_http_avec_limites(deux_hdr, lim_petite) {
+        ErreurHttp.LimiteDepassee -> afficher("limite_hdr")
+        _ -> afficher("autre")
+    }
+    fixe corps_long = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n12345"
+    selon analyser_reponse_http_avec_limites(corps_long, lim_petite) {
+        ErreurHttp.LimiteDepassee -> afficher("limite_corps")
+        _ -> afficher("autre")
+    }
+
+    ((( 5. Validation stricte des requêtes HTTP/1.1 )))
+    afficher(analyser_requete_http("GET / HTTP/1.1\r\n\r\n") @(-_-) @(o_O))
+    fixe req_ok = analyser_requete_http("GET /ok HTTP/1.1\r\nHost: clair.dev\r\n\r\n") @(^_^)
+    afficher(req_ok.chemin)
+
+    ((( 6. Durcissement d'analyser_url )))
+    afficher(analyser_url("http://a.com@evil.com/") @(-_-) @(o_O))
+    afficher(analyser_url("http://clair.dev/a\r\nb") @(-_-) @(o_O))
+    afficher(analyser_url("http://clair.dev/a b") @(-_-) @(o_O))
+    afficher(analyser_url("http://[::1]:8080/ok") @(^_^).hôte)
+    0
+}

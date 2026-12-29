@@ -1,0 +1,356 @@
+((( Point d'entrée CLI du compilateur Clair — auto-hébergé en Clair !
+    Utilise toutes les fonctionnalités du langage :
+      - français strict avec diacritiques et commentaires imbriqués `((( ... )))`
+      - logique ternaire `tri` et `~Chaîne` pour le traitement des arguments CLI
+      - gestion d'erreurs `erreur` / `essayer` / `attraper` / `⚠️`
+      - propriété sûre sans GC (`Boîte`, `Liste`, `Chaîne`, `prêt`/`mut`/`prendre`)
+      - identifiants et alias emoji (`🚀`, `⚙️`, `📦`, `✅`, `❌`, `❓`, `⏳`, `⚠️`)
+)))
+
+importer "codegen.clr"
+
+fonc afficher_aide_cli() {
+    afficher_erreur("Clair (auto-hébergé en Clair) — compilateur natif x86_64 et AArch64 (Mach-O / ELF64 / PE32+)")
+    afficher_erreur("Utilisation :")
+    afficher_erreur("  clair compiler <fichier.clr> [--std <dossier>] [-o <sortie>] [--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-netbsd|x86_64-openbsd|x86_64-windows>] [--vérifier-mémoire] [--dylib|--so|--dll] [--nom-install|--soname <nom>] [-L <dossier>] [-l <bib>]")
+    afficher_erreur("  clair vérifier <fichier.clr> [--std <dossier>] [--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-netbsd|x86_64-openbsd|x86_64-windows>]")
+}
+
+fonc parser_cible_cli(nom: Chaîne) : ~Cible {
+    si nom == "aarch64-freebsd" ou nom == "arm64-freebsd" ou nom == "freebsd-arm64" {
+        rendre Présent(Cible.FreebsdArm64)
+    }
+    si nom == "x86_64-android" ou nom == "android-x64" ou nom == "x86_64-linux-android" {
+        rendre Présent(Cible.AndroidX64)
+    }
+    si nom == "x86_64-netbsd" ou nom == "netbsd" ou nom == "netbsd-amd64" {
+        rendre Présent(Cible.NetbsdX64)
+    }
+    si nom == "x86_64-openbsd" ou nom == "openbsd" ou nom == "openbsd-amd64" {
+        rendre Présent(Cible.OpenbsdX64)
+    }
+    si nom == "aarch64-android" ou nom == "arm64-android" ou nom == "android-arm64" ou
+       nom == "aarch64-linux-android" ou nom == "android" ou nom == "termux" {
+        rendre Présent(Cible.AndroidArm64)
+    }
+    si nom == "aarch64-windows" ou nom == "arm64-windows" ou nom == "windows-arm64" {
+        rendre Présent(Cible.WindowsArm64)
+    }
+    si nom == "aarch64-linux" ou nom == "arm64-linux" ou nom == "linux-arm64" {
+        rendre Présent(Cible.LinuxArm64)
+    }
+    si nom == "aarch64-macos" ou nom == "arm64-macos" ou nom == "macos-arm64" {
+        rendre Présent(Cible.MacosArm64)
+    }
+    si nom == "x86_64-macos" ou nom == "macos-x64" ou nom == "macos" {
+        rendre Présent(Cible.MacosX64)
+    }
+    si nom == "x86_64-linux" ou nom == "linux-x64" ou nom == "linux-amd64" ou nom == "linux" {
+        rendre Présent(Cible.LinuxX64)
+    }
+    si nom == "x86_64-freebsd" ou nom == "freebsd-x64" ou nom == "freebsd-amd64" ou nom == "freebsd" {
+        rendre Présent(Cible.FreebsdX64)
+    }
+    si nom == "x86_64-windows" ou nom == "windows-x64" ou nom == "win64" ou nom == "win-x64" ou nom == "windows" {
+        rendre Présent(Cible.WindowsX64)
+    }
+    Aucun
+}
+
+fonc executer_compilation(
+    chemin_src: Chaîne,
+    chemin_out: Chaîne,
+    dossier_std: Chaîne,
+    cible: Cible,
+    verifier_memoire: bool,
+    est_dylib: bool,
+    install_name: Chaîne,
+    bibs_cli: Liste[Chaîne],
+    dirs_bib: Liste[Chaîne]
+) : ErreurCompil!n64 {
+    fixe prog = essayer charger_programme_complet(chemin_src, dossier_std, cible)
+    fixe reg = essayer analyser_programme(prog)
+
+    var ⚙️ = codegen_nouveau(reg, cible)
+    fixe entry = essayer ⚙️.compiler(prog, verifier_memoire, est_dylib, bibs_cli, dirs_bib)
+
+    fixe ident = nom_fichier_base(chemin_out)
+    fixe binaire = si cible_est_elf(cible) {
+        essayer emettre_elf64(⚙️.enc, entry, est_dylib, install_name, dirs_bib)
+    } sinon si cible_est_win(cible) {
+        essayer emettre_pe64(⚙️.enc, entry, est_dylib, install_name)
+    } sinon {
+        essayer emettre_macho(⚙️.enc, entry, ident, est_dylib, install_name)
+    }
+
+    Fichier.écrire_exécutable(chemin_out, binaire) attraper _ {
+        si cible_est_elf(cible) {
+            signaler_erreur("E0500", "impossible d'écrire le binaire ELF64 exécutable")
+        } sinon si cible_est_win(cible) {
+            signaler_erreur("E0500", "impossible d'écrire le binaire PE32+ exécutable")
+        } sinon {
+            signaler_erreur("E0500", "impossible d'écrire le binaire Mach-O exécutable")
+        }
+        ⚠️ ErreurCompil.EntreeSortie
+    }
+    binaire.longueur()
+}
+
+fonc principal() : e64 {
+    fixe n_args = Sys.nb_args()
+    si n_args < 3 {
+        afficher_aide_cli()
+        rendre 1
+    }
+
+    fixe cmd = selon Sys.arg(1) {
+        Présent(c) -> c.cloner()
+        ⏳ -> rendre 1
+        Aucun -> rendre 1
+    }
+
+    ((( `mode_compile` en logique ternaire `tri` : ✅ = compiler, ❌ = vérifier, ❓ = inconnu )))
+    var mode_compile: tri = ❓
+    si cmd == "compiler" { mode_compile = ✅ }
+    sinon si cmd == "vérifier" { mode_compile = ❌ }
+
+    var dossier_std: Chaîne = selon Sys.arg(0) {
+        Présent(prog) -> joindre_chemin(dossier_parent(prog), "std")
+        _ -> "std"
+    }
+    var fichier: ~Chaîne = ⏳
+    var sortie: ~Chaîne = ⏳
+    var nom_install: ~Chaîne = ⏳
+    fixe os_hote = Sys.os()
+    var cible: Cible = si Sys.arch() == "aarch64" {
+        si os_hote == "android" { Cible.AndroidArm64 }
+        sinon si os_hote == "windows" { Cible.WindowsArm64 }
+        sinon si os_hote == "freebsd" { Cible.FreebsdArm64 }
+        sinon si os_hote == "linux" { Cible.LinuxArm64 }
+        sinon { Cible.MacosArm64 }
+    } sinon si os_hote == "linux" {
+        Cible.LinuxX64
+    } sinon si os_hote == "netbsd" {
+        Cible.NetbsdX64
+    } sinon si os_hote == "openbsd" {
+        Cible.OpenbsdX64
+    } sinon si os_hote == "android" {
+        Cible.AndroidX64
+    } sinon si os_hote == "freebsd" {
+        Cible.FreebsdX64
+    } sinon si os_hote == "windows" {
+        Cible.WindowsX64
+    } sinon {
+        Cible.MacosX64
+    }
+    var verifier_memoire = ❌
+    var est_dylib = ❌
+    var bibs_cli: Liste[Chaîne] = Liste.nouvelle()
+    var dirs_bib: Liste[Chaîne] = Liste.nouvelle()
+
+    var i: n64 = 2
+    tant i < n_args {
+        selon Sys.arg(i) {
+            Présent(a) -> {
+                si a == "-o" ou a == "--sortie" {
+                    i += 1
+                    selon Sys.arg(i) {
+                        Présent(s) -> { sortie = Présent(s.cloner()) }
+                        _ -> {
+                            afficher_erreur("Erreur CLI : chemin manquant après '-o'")
+                            rendre 1
+                        }
+                    }
+                } sinon si a == "--cible" ou a == "--target" {
+                    i += 1
+                    selon Sys.arg(i) {
+                        Présent(c) -> {
+                            selon parser_cible_cli(c) {
+                                Présent(cb) -> { cible = cb }
+                                _ -> {
+                                    var err = "Erreur CLI : cible inconnue '"
+                                    err.pousser(c)
+                                    err.pousser("' (attendu 'x86_64-macos', 'x86_64-linux', 'x86_64-freebsd', 'x86_64-windows', 'aarch64-linux', 'aarch64-macos', 'aarch64-android', 'aarch64-freebsd', 'x86_64-android', 'x86_64-netbsd', 'x86_64-openbsd' ou 'aarch64-windows')")
+                                    afficher_erreur(err)
+                                    rendre 1
+                                }
+                            }
+                        }
+                        _ -> {
+                            afficher_erreur("Erreur CLI : cible manquante après '--cible'")
+                            rendre 1
+                        }
+                    }
+                } sinon si a == "--nom-install" ou a == "--soname" {
+                    i += 1
+                    selon Sys.arg(i) {
+                        Présent(s) -> { nom_install = Présent(s.cloner()) }
+                        _ -> {
+                            afficher_erreur("Erreur CLI : nom manquant après '--nom-install'")
+                            rendre 1
+                        }
+                    }
+                } sinon si a == "-l" ou a == "--bib" {
+                    i += 1
+                    selon Sys.arg(i) {
+                        Présent(s) -> { bibs_cli.pousser(s.cloner()) }
+                        _ -> {
+                            afficher_erreur("Erreur CLI : bibliothèque manquante après '-l'")
+                            rendre 1
+                        }
+                    }
+                } sinon si a == "--std" {
+                    i += 1
+                    selon Sys.arg(i) {
+                        Présent(s) -> { dossier_std = s.cloner() }
+                        _ -> {
+                            afficher_erreur("Erreur CLI : dossier manquant après '--std'")
+                            rendre 1
+                        }
+                    }
+                } sinon si a == "-L" {
+                    i += 1
+                    selon Sys.arg(i) {
+                        Présent(s) -> { dirs_bib.pousser(s.cloner()) }
+                        _ -> {
+                            afficher_erreur("Erreur CLI : dossier manquant après '-L'")
+                            rendre 1
+                        }
+                    }
+                } sinon si a == "--dylib" ou a == "--so" ou a == "--dll" {
+                    est_dylib = ✅
+                } sinon si a == "--vérifier-mémoire" {
+                    verifier_memoire = ✅
+                } sinon {
+                    fichier = Présent(a.cloner())
+                }
+            }
+            ⏳ -> {}
+            Aucun -> {}
+        }
+        i += 1
+    }
+
+    fixe chemin_src = selon fichier {
+        Présent(p) -> p.cloner()
+        ⏳ -> {
+            afficher_erreur("Erreur CLI : aucun fichier '.clr' fourni")
+            rendre 1
+        }
+        Aucun -> rendre 1
+    }
+
+    si mode_compile et ✅ {
+        fixe chemin_out = selon sortie {
+            Présent(s) -> s.cloner()
+            ⏳ -> {
+                si cible_est_win(cible) {
+                    si est_dylib { "sortie.dll" } sinon { "sortie.exe" }
+                } sinon {
+                    "sortie"
+                }
+            }
+            Aucun -> {
+                si cible_est_win(cible) {
+                    si est_dylib { "sortie.dll" } sinon { "sortie.exe" }
+                } sinon {
+                    "sortie"
+                }
+            }
+        }
+        fixe inst = selon nom_install {
+            Présent(s) -> s.cloner()
+            ⏳ -> {
+                si cible_macos(cible) {
+                    chemin_out.cloner()
+                } sinon {
+                    nom_fichier_base(chemin_out)
+                }
+            }
+            Aucun -> {
+                si cible_macos(cible) {
+                    chemin_out.cloner()
+                } sinon {
+                    nom_fichier_base(chemin_out)
+                }
+            }
+        }
+        fixe 🚀 = executer_compilation(
+            chemin_src,
+            chemin_out,
+            dossier_std,
+            cible,
+            verifier_memoire,
+            est_dylib,
+            inst,
+            bibs_cli,
+            dirs_bib
+        ) attraper _ {
+            rendre 1
+        }
+        var msg = "Compilation réussie : '"
+        msg.pousser(chemin_out)
+        msg.pousser("' (")
+        msg.pousser(n64_vers_chaine(🚀))
+        si cible == Cible.FreebsdArm64 {
+            msg.pousser(" octets, ELF64 AArch64 FreeBSD)")
+        } sinon si cible == Cible.NetbsdX64 {
+            msg.pousser(" octets, ELF64 x86_64 NetBSD)")
+        } sinon si cible == Cible.OpenbsdX64 {
+            msg.pousser(" octets, ELF64 x86_64 OpenBSD)")
+        } sinon si cible == Cible.AndroidX64 {
+            msg.pousser(" octets, ELF64 x86_64 Android)")
+        } sinon si cible == Cible.AndroidArm64 {
+            msg.pousser(" octets, ELF64 AArch64 Android)")
+        } sinon si cible == Cible.WindowsArm64 {
+            msg.pousser(" octets, PE32+ ARM64)")
+        } sinon si cible == Cible.LinuxArm64 {
+            msg.pousser(" octets, ELF64 AArch64)")
+        } sinon si cible == Cible.MacosArm64 {
+            msg.pousser(" octets, Mach-O arm64)")
+        } sinon si cible == Cible.LinuxX64 {
+            si est_dylib {
+                msg.pousser(" octets, ELF64 x86_64 so)")
+            } sinon {
+                msg.pousser(" octets, ELF64 x86_64)")
+            }
+        } sinon si cible == Cible.FreebsdX64 {
+            si est_dylib {
+                msg.pousser(" octets, ELF64 x86_64 FreeBSD so)")
+            } sinon {
+                msg.pousser(" octets, ELF64 x86_64 FreeBSD)")
+            }
+        } sinon si cible_est_win(cible) {
+            si est_dylib {
+                msg.pousser(" octets, PE32+ x86_64 dll)")
+            } sinon {
+                msg.pousser(" octets, PE32+ x86_64 exe)")
+            }
+        } sinon {
+            si est_dylib {
+                msg.pousser(" octets, Mach-O x86_64 dylib)")
+            } sinon {
+                msg.pousser(" octets, Mach-O x86_64)")
+            }
+        }
+        afficher(msg)
+        rendre 0
+    } sinon {
+        fixe prog = charger_programme_complet(chemin_src, dossier_std, cible) attraper _ { rendre 1 }
+        fixe reg = analyser_programme(prog) attraper _ { rendre 1 }
+        ((( Les contrats portent sur le code émis, même sans fichier de sortie.
+            Le mode bibliothèque accepte les modules dépourvus de principal. )))
+        si contient_contrat(prog) {
+            var cg = codegen_nouveau(reg, cible)
+            fixe _ = cg.compiler(prog, ❌, ✅, bibs_cli, dirs_bib) attraper _ { rendre 1 }
+        }
+        var msg = "Vérification réussie : "
+        msg.pousser(chemin_src)
+        afficher(msg)
+        rendre 0
+    } ❓ {
+        afficher_erreur("Erreur CLI : commande inconnue (attendu 'compiler' ou 'vérifier')")
+        afficher_aide_cli()
+        rendre 1
+    }
+}

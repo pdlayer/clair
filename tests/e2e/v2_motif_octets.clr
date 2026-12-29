@@ -1,0 +1,53 @@
+((( Filtrage binaire / motifs d'octets dans selon avec Grand[T] et Petit[T] )))
+
+fonc decoder_paquet(p: Liste[n8]) : e64 {
+    selon p {
+        [0xCA, 0xFE, version: Grand[n16], taille: Grand[n32], corps..] -> {
+            afficher(version.natif())
+            afficher(taille.natif())
+            afficher(corps.longueur())
+            afficher(corps[0])
+            afficher(corps[3])
+            1
+        }
+        [0x01, _, val: Petit[n16]] -> {
+            afficher(val.natif())
+            2
+        }
+        [..] -> {
+            afficher("inconnu")
+            0
+        }
+    }
+}
+
+fonc decoder_entete(s: Chaîne) {
+    selon s {
+        ["HTTP/", maj, '.', min] -> {
+            afficher(maj)
+            afficher(min)
+        }
+        ["CLAIR:", reste..] -> {
+            afficher(reste.longueur())
+            afficher(reste[0])
+            afficher(reste[1])
+        }
+        _ -> afficher("autre")
+    }
+}
+
+fonc principal() : e64 {
+    fixe p1: Liste[n8] = [0xCA, 0xFE, 0x00, 0x02, 0x00, 0x00, 0x00, 0x04, 10, 20, 30, 40]
+    fixe _ = decoder_paquet(p1)
+
+    fixe p2: Liste[n8] = [0x01, 0x02, 0x34, 0x12]
+    fixe _ = decoder_paquet(p2)
+
+    fixe p3: Liste[n8] = [0x99]
+    fixe _ = decoder_paquet(p3)
+
+    decoder_entete("HTTP/1.1")
+    decoder_entete("CLAIR:ok")
+    decoder_entete("nope")
+    0
+}

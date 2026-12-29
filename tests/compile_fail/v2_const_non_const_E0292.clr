@@ -1,0 +1,7 @@
+fonc f() : e64 { 42 }
+const X: e64 = f()
+
+fonc principal() : e64 {
+    afficher(X)
+    0
+}

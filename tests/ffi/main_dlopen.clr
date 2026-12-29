@@ -1,0 +1,30 @@
+externe "C" {
+    fonc dlopen(path: Ptr[n8], mode: e32) : Adresse
+    fonc dlsym(handle: Adresse, sym: Ptr[n8]) : Adresse
+    fonc dlclose(handle: Adresse) : e32
+}
+
+fonc principal() : e64 {
+    fixe chemin = Sys.arg(1)
+    fixe pstr = selon chemin {
+        Présent(s) -> s.cloner()
+        _ -> rendre 2
+    }
+    fixe pc = pstr.vers_cstr()
+    fixe h = non_sûr { dlopen(pc.comme_ptr(), 2 comme e32) }
+    si h.est_nulle() { rendre 3 }
+
+    fixe nom = "additionner_c"
+    fixe nc = nom.vers_cstr()
+    fixe raw = non_sûr { dlsym(h, nc.comme_ptr()) }
+    si raw.est_nulle() { rendre 4 }
+
+    fixe f: externe "C" fonc(e64, e64) : e64 = non_sûr {
+        raw comme externe "C" fonc(e64, e64) : e64
+    }
+    fixe r = non_sûr { f(100, 23) }
+    afficher(r)
+
+    fixe _ = non_sûr { dlclose(h) }
+    0
+}

@@ -1,0 +1,69 @@
+
+fonc afficher_octets(l: Liste[n8]) {
+    pour b dans l {
+        afficher(b)
+    }
+}
+
+fonc principal() : e64 {
+    fixe g: Grand[e32] = Grand.depuis(0x01020304)
+    afficher_octets(g.octets())
+    afficher(g.natif())
+
+    fixe p: Petit[e32] = Petit.depuis(0x01020304)
+    afficher_octets(p.octets())
+    afficher(p.natif())
+
+    fixe g16: Grand[e16] = Grand.depuis(-32768)
+    afficher_octets(g16.octets())
+    afficher(g16.natif())
+
+    fixe p16: Petit[n16] = Petit.depuis(0x1234)
+    afficher_octets(p16.octets())
+    afficher(p16.natif())
+
+    fixe g64: Grand[e64] = Grand.depuis(0x0102030405060708)
+    afficher_octets(g64.octets())
+    afficher(g64.natif())
+
+    fixe p64: Petit[e64] = Petit.depuis(-2)
+    afficher_octets(p64.octets())
+    afficher(p64.natif())
+
+    fixe g32n: Grand[n32] = Grand.depuis(0xDEADBEEF)
+    afficher_octets(g32n.octets())
+    afficher(g32n.natif())
+
+    fixe p16n: Petit[e16] = Petit.depuis(-2)
+    afficher_octets(p16n.octets())
+    afficher(p16n.natif())
+
+    ((( Round-trip depuis_octets )))
+    fixe oct: Liste[n8] = [1, 2, 3, 4]
+    fixe r: ~Grand[e32] = Grand.depuis_octets(oct, 0)
+    selon r {
+        Présent(x) -> {
+            afficher(x.natif())
+            afficher_octets(x.octets())
+        }
+        Attente -> afficher("attente")
+        Aucun -> afficher("aucun")
+    }
+    fixe r2: ~Petit[e32] = Petit.depuis_octets(oct, 0)
+    selon r2 {
+        Présent(x) -> {
+            afficher(x.natif())
+            afficher_octets(x.octets())
+        }
+        Attente -> afficher("attente")
+        Aucun -> afficher("aucun")
+    }
+    fixe neg: Liste[n8] = [255, 255, 255, 254]
+    fixe r3: ~Grand[e32] = Grand.depuis_octets(neg, 0)
+    selon r3 {
+        Présent(x) -> afficher(x.natif())
+        Attente -> afficher("attente")
+        Aucun -> afficher("aucun")
+    }
+    0
+}

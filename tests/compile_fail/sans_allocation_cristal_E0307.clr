@@ -1,0 +1,6 @@
+forme Garde { texte: Chaîne }
+@sans_allocation
+fonc capturer(s: Chaîne) : Garde {
+    Garde(texte: s)
+}
+fonc principal() : e64 { 0 }

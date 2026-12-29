@@ -1,0 +1,39 @@
+fonc principal() : e64 {
+    fixe g1: Grand[e32] = Grand.depuis(0x01020304)
+    fixe g2: Grand[e32] = Grand.depuis(0x11121314)
+    fixe g3: Grand[e32] = Grand.depuis(0x21222324)
+    fixe g4: Grand[e32] = Grand.depuis(0x31323334)
+    fixe g5: Grand[e32] = Grand.depuis(0x41424344)
+    fixe g6: Grand[e32] = Grand.depuis(0x51525354)
+    fixe g7: Grand[e32] = Grand.depuis(0x61626364)
+    fixe g8: Grand[e32] = Grand.depuis(0x71727374)
+    fixe p1: Petit[e64] = Petit.depuis(-1)
+    fixe p2: Petit[e64] = Petit.depuis(0x0102030405060708)
+    fixe p3: Petit[n16] = Petit.depuis(0xABCD)
+    fixe p4: Petit[e16] = Petit.depuis(-32768)
+    fixe g9: Grand[n32] = Grand.depuis(0xDEADBEEF)
+    fixe g10: Grand[n64] = Grand.depuis(0xFEDCBA9876543210)
+    ((( force des appels entre les lectures )))
+    afficher(g1.natif())
+    afficher(g2.natif())
+    afficher(g3.natif())
+    afficher(g4.natif())
+    afficher(g5.natif())
+    afficher(g6.natif())
+    afficher(g7.natif())
+    afficher(g8.natif())
+    afficher(p1.natif())
+    afficher(p2.natif())
+    afficher(p3.natif())
+    afficher(p4.natif())
+    afficher(g9.natif())
+    afficher(g10.natif())
+    pour b dans g1.octets() { afficher(b) }
+    pour b dans p2.octets() { afficher(b) }
+    ((( réécriture pour vérifier stockage mémoire des spillés )))
+    var x = g8
+    x = Grand.depuis(0x0A0B0C0D)
+    afficher(x.natif())
+    pour b dans x.octets() { afficher(b) }
+    0
+}

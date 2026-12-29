@@ -1,0 +1,4 @@
+@sans_evasion
+fonc f(x: e64) : e64 { x }
+
+fonc principal() : e64 { 0 }

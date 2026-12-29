@@ -1,0 +1,87 @@
+erreur E { Boom }
+
+fonc montrer_g(l: Liste[n8], dec: n64) {
+    fixe r: ~Grand[e32] = Grand.depuis_octets(l, dec)
+    selon r {
+        Présent(x) -> { écrire("G:"); afficher(x.natif()) }
+        Aucun -> afficher("G:aucun")
+        Attente -> afficher("G:attente")
+    }
+}
+
+fonc montrer_p(l: Liste[n8], dec: n64) {
+    fixe r: ~Petit[e64] = Petit.depuis_octets(l, dec)
+    selon r {
+        Présent(x) -> { écrire("P:"); afficher(x.natif()) }
+        Aucun -> afficher("P:aucun")
+        Attente -> afficher("P:attente")
+    }
+}
+
+fonc montrer_g16(l: Liste[n8], dec: n64) {
+    fixe r: ~Grand[n16] = Grand.depuis_octets(l, dec)
+    selon r {
+        Présent(x) -> { écrire("G16:"); afficher(x.natif()) }
+        Aucun -> afficher("G16:aucun")
+        Attente -> afficher("G16:attente")
+    }
+}
+
+fonc essai(l: Liste[n8], dec: n64) : E!~Grand[n16] {
+    Grand.depuis_octets(l, dec)
+}
+
+fonc essai_err(l: Liste[n8], dec: n64) : E!~Grand[n16] {
+    Grand.depuis_octets(l, dec)
+}
+
+fonc principal() : e64 {
+    fixe l: Liste[n8] = [1, 2, 3, 4, 5, 6]
+    montrer_g(l, 0)
+    montrer_g(l, 1)
+    montrer_g(l, 2)
+    montrer_g(l, 3)
+    montrer_g(l, 4)
+    montrer_g(l, 5)
+    montrer_g(l, 6)
+    montrer_g(l, 100)
+    fixe max: n64 = 0xFFFFFFFFFFFFFFFF
+    montrer_g(l, max)
+    montrer_g(l, max - 2)
+    montrer_p(l, 0)
+    montrer_p(l, 1)
+    montrer_p(l, 2)
+    montrer_p(l, 3)
+    montrer_g16(l, 0)
+    montrer_g16(l, 4)
+    montrer_g16(l, 5)
+    montrer_g16(l, max)
+    fixe vide: Liste[n8] = Liste.nouvelle()
+    montrer_g(vide, 0)
+    montrer_g(vide, max)
+    fixe r1 = essai(l, 0) attraper _ { Aucun }
+    selon r1 {
+        Présent(x) -> afficher(x.natif())
+        Aucun -> afficher("aucun")
+        Attente -> afficher("attente")
+    }
+    fixe r2 = essai(l, 6) attraper _ { Aucun }
+    selon r2 {
+        Présent(x) -> afficher(x.natif())
+        Aucun -> afficher("aucun")
+        Attente -> afficher("attente")
+    }
+    fixe r3 = essai_err(l, 0) attraper _ { Aucun }
+    selon r3 {
+        Présent(x) -> afficher(x.natif())
+        Aucun -> afficher("aucun")
+        Attente -> afficher("attente")
+    }
+    fixe r4 = essai_err(l, 5) attraper _ { Aucun }
+    selon r4 {
+        Présent(x) -> afficher(x.natif())
+        Aucun -> afficher("aucun")
+        Attente -> afficher("attente")
+    }
+    0
+}

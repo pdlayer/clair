@@ -1,0 +1,5 @@
+externe "C" {
+    fonc prendre_chaine(s: Chaîne) : e64
+}
+
+fonc principal() : e64 { 0 }

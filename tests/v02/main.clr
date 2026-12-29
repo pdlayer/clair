@@ -1,0 +1,27 @@
+importer "util.clr"
+
+fonc principal() : e64 {
+    fixe contenu = Fichier.lire("donnee.txt") attraper _ {
+        afficher_erreur("echec lecture")
+        rendre 1
+    }
+    si verifier_prefixe(contenu) {
+        afficher("prefixe_ok")
+    }
+    afficher(contenu.octet(0))
+    var octets: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..contenu.longueur() {
+        octets.pousser(contenu.octet(i))
+    }
+    Fichier.écrire_exécutable("copie.bin", octets) attraper _ {
+        afficher_erreur("echec ecriture")
+        rendre 2
+    }
+    afficher(Sys.nb_args())
+    selon Sys.arg(1) {
+        Présent(a) -> afficher(a)
+        Attente -> {}
+        Aucun -> afficher("pas_d_arg")
+    }
+    0
+}

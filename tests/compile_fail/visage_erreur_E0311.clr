@@ -1,0 +1,5 @@
+erreur E { A }
+erreur F { B }
+fonc lire() : E!e64 { échouer E.A }
+fonc relayer() : F!e64 { lire() @(T_T) }
+fonc principal() : e64 { 0 }

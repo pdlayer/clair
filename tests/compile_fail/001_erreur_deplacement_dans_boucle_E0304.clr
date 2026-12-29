@@ -1,0 +1,9 @@
+
+fonc avaler(prendre s: Chaîne) { afficher(s) }
+fonc principal() : e64 {
+    fixe s = "bonjour"
+    pour i dans 0..3 {
+        avaler(s)
+    }
+    0
+}

@@ -1,0 +1,37 @@
+
+erreur E { Boom }
+
+fonc avaler(prendre b: Boîte[e64]) : e64 {
+    fixe x = 1
+    x
+}
+
+fonc test_erreur(echouer_maintenant: bool) : E!e64 {
+    fixe b1 = Boîte.nouvelle(100)
+    var s = "sur_le_tas"
+    s.pousser("_oui")
+    si echouer_maintenant {
+        échouer E.Boom
+    }
+    0
+}
+
+fonc test_branche(consommer: bool) : e64 {
+    fixe b = Boîte.nouvelle(42)
+    si consommer {
+        avaler(b)
+    } sinon {
+        0
+    }
+}
+
+fonc principal() : e64 {
+    afficher(test_branche(vrai))
+    afficher(test_branche(faux))
+    fixe r = test_erreur(vrai) attraper _ {
+        afficher("erreur_propre")
+        7
+    }
+    afficher(r)
+    0
+}

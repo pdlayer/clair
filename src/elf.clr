@@ -1,0 +1,558 @@
+((( Émetteur binaire ELF64 (`x86_64-linux`) 100% écrit en Clair !
+    Supporte les exécutables PIE (`ET_DYN` + `PT_INTERP` + `_start` -> `__libc_start_main`)
+    et les bibliothèques partagées (`.so`, `ET_DYN` + `DT_SONAME` + `DT_RUNPATH`),
+    avec table de hachage SysV `DT_HASH`, `.dynsym`/`.dynstr`, relocalisations
+    `R_X86_64_GLOB_DAT` (`.rela.dyn`), `.dynamic`, `.got`, `.symtab`/`.strtab`/`.shstrtab`,
+    segments `PT_LOAD` W^X alignés sur page (`0x1000`), et zéro outil externe. )))
+
+importer "x86_64.clr"
+
+fonc elf_chercher_sym_fonc(enc: Encodeur, nom: Chaîne) : ~n64 {
+    pour i dans 0..enc.sym_noms.longueur() {
+        si enc.sym_noms[i] == nom {
+            rendre Présent(enc.sym_offs[i])
+        }
+    }
+    Aucun
+}
+
+fonc elf_hash(nom: Chaîne) : n64 {
+    var h: n64 = 0
+    pour i dans 0..nom.longueur() {
+        h = (h << 4) + (nom.octet(i) comme n64)
+        fixe g = h & 0xF0000000
+        si g != 0 {
+            h = h ^ (g >> 24)
+        }
+        h = h & 0x0FFFFFFF
+    }
+    h
+}
+
+fonc elf_ecrire_phdr(
+    mut buf: TamponOctets,
+    ptype: n64,
+    flags: n64,
+    off: n64,
+    vaddr: n64,
+    filesz: n64,
+    memsz: n64,
+    align: n64
+) {
+    buf.u32(ptype)
+    buf.u32(flags)
+    buf.u64(off)
+    buf.u64(vaddr)
+    buf.u64(vaddr)
+    buf.u64(filesz)
+    buf.u64(memsz)
+    buf.u64(align)
+}
+
+fonc elf_ecrire_shdr(
+    mut buf: TamponOctets,
+    name: n64,
+    stype: n64,
+    flags: n64,
+    addr: n64,
+    off: n64,
+    size: n64,
+    link: n64,
+    info: n64,
+    align: n64,
+    entsize: n64
+) {
+    buf.u32(name)
+    buf.u32(stype)
+    buf.u64(flags)
+    buf.u64(addr)
+    buf.u64(off)
+    buf.u64(size)
+    buf.u32(link)
+    buf.u32(info)
+    buf.u64(align)
+    buf.u64(entsize)
+}
+
+fonc elf_ecrire_sym(
+    mut buf: TamponOctets,
+    name: n64,
+    info: n8,
+    other: n8,
+    shndx: n64,
+    value: n64,
+    size: n64
+) {
+    buf.u32(name)
+    buf.u8(info)
+    buf.u8(other)
+    buf.u16(shndx)
+    buf.u64(value)
+    buf.u64(size)
+}
+
+fonc elf_ecrire_dyn(mut buf: TamponOctets, tag: n64, val: n64) {
+    buf.u64(tag)
+    buf.u64(val)
+}
+
+fonc elf_joindre_runpath(dirs: Liste[Chaîne]) : Chaîne {
+    var out = Chaîne.nouvelle()
+    pour i dans 0..dirs.longueur() {
+        si i > 0 {
+            out.pousser(":")
+        }
+        out.pousser(dirs[i])
+    }
+    out
+}
+
+fonc emettre_elf64(
+    enc: Encodeur,
+    entry_off: n64,
+    est_so: bool,
+    soname: Chaîne,
+    dirs_bib: Liste[Chaîne]
+) : ErreurCompil!Liste[n8] {
+    fixe page_sz: n64 = si cible_arm(enc.cible) { 0x10000 } sinon { 0x1000 }
+    fixe est_bsd = cible_bsd(enc.cible)
+    fixe n_imports = enc.imports_sym.longueur()
+    fixe n_exports = enc.exports_noms.longueur()
+    fixe n_syms_int = enc.sym_noms.longueur()
+
+    ((( Indices de sections : 0=NULL, [1=.interp], [.note.tag], .hash, .dynsym, .dynstr,
+        .rela.dyn, .rodata, .text, .dynamic, .got, .data, .symtab, .strtab, .shstrtab )))
+    var cur_idx: n64 = 1
+    si non est_so { cur_idx += 1 }
+    var sh_idx_note: n64 = 0
+    si est_bsd {
+        sh_idx_note = cur_idx
+        cur_idx += 1
+    }
+    fixe sh_idx_hash = cur_idx
+    fixe sh_idx_dynsym = cur_idx + 1
+    fixe sh_idx_dynstr = cur_idx + 2
+    fixe sh_idx_rela = cur_idx + 3
+    fixe sh_idx_rodata = cur_idx + 4
+    fixe sh_idx_text = cur_idx + 5
+    fixe sh_idx_dynamic = cur_idx + 6
+    fixe sh_idx_got = cur_idx + 7
+    fixe sh_idx_data = cur_idx + 8
+    fixe sh_idx_symtab = cur_idx + 9
+    fixe sh_idx_strtab = cur_idx + 10
+    fixe sh_idx_shstrtab = cur_idx + 11
+    fixe n_shdrs = cur_idx + 12
+
+    fixe n_phdrs_base: n64 = si est_so { 5 } sinon { 7 }
+    fixe n_phdrs: n64 = si est_bsd { n_phdrs_base + 1 } sinon { n_phdrs_base }
+    fixe phdrs_sz = n_phdrs * 56
+
+    ((( 1. Construire .dynstr )))
+    var dynstr = tampon_nouveau()
+    dynstr.u8(0)
+    var needed_offs: Liste[n64] = Liste.nouvelle()
+    pour d dans enc.dylibs {
+        needed_offs.pousser(dynstr.longueur())
+        dynstr.chaine_nul(d)
+    }
+    var a_soname = ❌
+    var soname_off: n64 = 0
+    si est_so et non soname.est_vide() {
+        a_soname = ✅
+        soname_off = dynstr.longueur()
+        dynstr.chaine_nul(soname)
+    }
+    fixe runpath = elf_joindre_runpath(dirs_bib)
+    var a_runpath = ❌
+    var runpath_off: n64 = 0
+    si non runpath.est_vide() {
+        a_runpath = ✅
+        runpath_off = dynstr.longueur()
+        dynstr.chaine_nul(runpath)
+    }
+    var imp_str_offs: Liste[n64] = Liste.nouvelle()
+    pour s dans enc.imports_sym {
+        imp_str_offs.pousser(dynstr.longueur())
+        dynstr.chaine_nul(s)
+    }
+    var exp_str_offs: Liste[n64] = Liste.nouvelle()
+    pour s dans enc.exports_noms {
+        exp_str_offs.pousser(dynstr.longueur())
+        dynstr.chaine_nul(s)
+    }
+
+    ((( 2. Construire la table SysV .hash )))
+    fixe n_dyn_syms = n_imports + n_exports
+    fixe nchain = 1 + n_dyn_syms
+    fixe nbucket: n64 = si n_dyn_syms == 0 { 1 } sinon { n_dyn_syms * 2 + 1 }
+    var buckets: Liste[n64] = Liste.nouvelle()
+    pour _ dans 0..nbucket {
+        buckets.pousser(0)
+    }
+    var chains: Liste[n64] = Liste.nouvelle()
+    pour _ dans 0..nchain {
+        chains.pousser(0)
+    }
+    pour i dans 0..n_imports {
+        fixe sym_idx = 1 + i
+        fixe b = elf_hash(enc.imports_sym[i]) % nbucket
+        chains[sym_idx] = buckets[b]
+        buckets[b] = sym_idx
+    }
+    pour j dans 0..n_exports {
+        fixe sym_idx = 1 + n_imports + j
+        fixe b = elf_hash(enc.exports_noms[j]) % nbucket
+        chains[sym_idx] = buckets[b]
+        buckets[b] = sym_idx
+    }
+    var hash_sec = tampon_nouveau()
+    hash_sec.u32(nbucket)
+    hash_sec.u32(nchain)
+    pour i dans 0..nbucket {
+        hash_sec.u32(buckets[i])
+    }
+    pour i dans 0..nchain {
+        hash_sec.u32(chains[i])
+    }
+
+    ((( 3. Calculer la disposition exacte des segments (vaddr == file_offset) )))
+    var cur = 64 + phdrs_sz
+    var interp_off: n64 = 0
+    var interp_sz: n64 = 0
+    fixe interp_str = si enc.cible == Cible.NetbsdX64 {
+        "/libexec/ld.elf_so"
+    } sinon si enc.cible == Cible.OpenbsdX64 {
+        "/usr/libexec/ld.so"
+    } sinon si est_bsd {
+        "/libexec/ld-elf.so.1"
+    } sinon si cible_android(enc.cible) {
+        "/system/bin/linker64"
+    } sinon si cible_arm(enc.cible) {
+        "/lib/ld-linux-aarch64.so.1"
+    } sinon {
+        "/lib64/ld-linux-x86-64.so.2"
+    }
+    si non est_so {
+        interp_off = cur
+        interp_sz = interp_str.longueur() + 1
+        cur += interp_sz
+    }
+
+    var note_off: n64 = 0
+    var note_sz: n64 = 0
+    var note_sec = tampon_nouveau()
+    si est_bsd {
+        cur = aligner_haut(cur, 4)
+        note_off = cur
+        fixe net = enc.cible == Cible.NetbsdX64
+        fixe open = enc.cible == Cible.OpenbsdX64
+        note_sec.u32(si net { 7 } sinon { 8 })
+        note_sec.u32(4)
+        note_sec.u32(1)
+        note_sec.chaine_nul(si net { "NetBSD" } sinon si open { "OpenBSD" } sinon { "FreeBSD" })
+        si net { note_sec.u8(0) }
+        note_sec.u32(si net { 1000000000 } sinon si open { 0 } sinon { 1400000 })
+        note_sz = note_sec.longueur()
+        cur += note_sz
+    }
+
+    cur = aligner_haut(cur, 8)
+    fixe hash_off = cur
+    fixe hash_sz = hash_sec.longueur()
+    cur += hash_sz
+
+    cur = aligner_haut(cur, 8)
+    fixe dynsym_off = cur
+    fixe dynsym_sz = nchain * 24
+    cur += dynsym_sz
+
+    fixe dynstr_off = cur
+    fixe dynstr_sz = dynstr.longueur()
+    cur += dynstr_sz
+
+    cur = aligner_haut(cur, 8)
+    fixe rela_off = cur
+    fixe rela_sz = n_imports * 24
+    cur += rela_sz
+
+    var rodata = TamponOctets( octets: enc.cstrings.octets.cloner() )
+    si rodata.longueur() == 0 {
+        rodata.u8(0)
+    }
+    cur = aligner_haut(cur, 8)
+    fixe rodata_off = cur
+    fixe rodata_sz = rodata.longueur()
+    fixe ro_end = rodata_off + rodata_sz
+
+    ((( Segment 2 : .text (PF_R | PF_X) )))
+    fixe text_off = aligner_haut(ro_end, page_sz)
+    fixe text_vaddr = text_off
+    var code = TamponOctets( octets: enc.code.octets.cloner() )
+    si code.longueur() == 0 {
+        code.u8(0x90)
+    }
+    fixe text_sz = code.longueur()
+
+    ((( Segment 3 : .dynamic + .got + .data (PF_R | PF_W) )))
+    fixe rw_off = aligner_haut(text_off + text_sz, page_sz)
+    var n_dyn: n64 = enc.dylibs.longueur() + 11
+    si a_soname { n_dyn += 1 }
+    si a_runpath { n_dyn += 1 }
+    fixe dynamic_off = rw_off
+    fixe dynamic_sz = n_dyn * 16
+
+    fixe got_off = aligner_haut(dynamic_off + dynamic_sz, 8)
+    fixe got_vaddr = got_off
+    fixe got_sz = n_imports * 8
+
+    var data_sec = TamponOctets( octets: enc.data.octets.cloner() )
+    si data_sec.longueur() == 0 {
+        data_sec.zeros(8)
+    }
+    fixe data_off = aligner_haut(got_off + got_sz, 8)
+    fixe data_vaddr = data_off
+    fixe data_sz = data_sec.longueur()
+
+    fixe rw_end = data_off + data_sz
+    fixe rw_sz = rw_end - rw_off
+
+    ((( 4. Patcher toutes les relocalisations RIP-relatives dans `code` )))
+    pour rel dans enc.relocs {
+        fixe rip_vm = text_vaddr + rel.next_rip
+        var cible_vm: n64 = 0
+        selon rel.kind {
+            RelocKind.RelGot -> { cible_vm = got_vaddr + rel.idx * 8 }
+            RelocKind.RelCString -> { cible_vm = rodata_off + rel.idx }
+            RelocKind.RelData -> { cible_vm = data_vaddr + rel.idx }
+            RelocKind.RelFonc -> {
+                selon elf_chercher_sym_fonc(enc, rel.nom) {
+                    Présent(foff) -> { cible_vm = text_vaddr + foff }
+                    _ -> {
+                        signaler_erreur("E0402", "symbole fonction introuvable lors de l'édition ELF64")
+                        ⚠️ ErreurCompil.Generation
+                    }
+                }
+            }
+        }
+        patch_adresse(mut code, enc.cible, rel.offset_disp, rip_vm, cible_vm)
+    }
+
+    ((( 5. Construire .dynsym )))
+    var dynsym = tampon_nouveau()
+    elf_ecrire_sym(mut dynsym, 0, 0, 0, 0, 0, 0)
+    pour i dans 0..n_imports {
+        fixe st_info: n8 = si est_bsd et enc.imports_sym[i] == "environ" { 0x11 } sinon { 0x12 }
+        elf_ecrire_sym(mut dynsym, imp_str_offs[i], st_info, 0, 0, 0, 0)
+    }
+    pour j dans 0..n_exports {
+        elf_ecrire_sym(mut dynsym, exp_str_offs[j], 0x12, 0, sh_idx_text, text_vaddr + enc.exports_offs[j], 0)
+    }
+
+    ((( 6. Construire .rela.dyn (R_X86_64_GLOB_DAT = 6) )))
+    var rela = tampon_nouveau()
+    pour i dans 0..n_imports {
+        rela.u64(got_vaddr + i * 8)
+        fixe genre: n64 = si cible_arm(enc.cible) { 1025 } sinon { 6 }
+        rela.u64(((1 + i) << 32) | genre)
+        rela.u64(0)
+    }
+
+    ((( 7. Construire .dynamic )))
+    var dynamic = tampon_nouveau()
+    pour noff dans needed_offs {
+        elf_ecrire_dyn(mut dynamic, 1, noff) ((( DT_NEEDED )))
+    }
+    si a_soname {
+        elf_ecrire_dyn(mut dynamic, 14, soname_off) ((( DT_SONAME )))
+    }
+    si a_runpath {
+        elf_ecrire_dyn(mut dynamic, 29, runpath_off) ((( DT_RUNPATH )))
+    }
+    elf_ecrire_dyn(mut dynamic, 4, hash_off) ((( DT_HASH )))
+    elf_ecrire_dyn(mut dynamic, 5, dynstr_off) ((( DT_STRTAB )))
+    elf_ecrire_dyn(mut dynamic, 6, dynsym_off) ((( DT_SYMTAB )))
+    elf_ecrire_dyn(mut dynamic, 10, dynstr_sz) ((( DT_STRSZ )))
+    elf_ecrire_dyn(mut dynamic, 11, 24) ((( DT_SYMENT )))
+    elf_ecrire_dyn(mut dynamic, 7, rela_off) ((( DT_RELA )))
+    elf_ecrire_dyn(mut dynamic, 8, rela_sz) ((( DT_RELASZ )))
+    elf_ecrire_dyn(mut dynamic, 9, 24) ((( DT_RELAENT )))
+    elf_ecrire_dyn(mut dynamic, 30, 0x8) ((( DT_FLAGS = DF_BIND_NOW )))
+    fixe flags1: n64 = si est_so { 0x1 } sinon { 0x08000001 } ((( DF_1_NOW | DF_1_PIE )))
+    elf_ecrire_dyn(mut dynamic, 0x6FFFFFFB, flags1) ((( DT_FLAGS_1 )))
+    elf_ecrire_dyn(mut dynamic, 0, 0) ((( DT_NULL )))
+
+    ((( 8. Construire .symtab, .strtab et .shstrtab (non alloués) )))
+    var strtab = tampon_nouveau()
+    strtab.u8(0)
+    var symtab = tampon_nouveau()
+    elf_ecrire_sym(mut symtab, 0, 0, 0, 0, 0, 0)
+    pour i dans 0..n_syms_int {
+        fixe strx = strtab.longueur()
+        strtab.chaine_nul(enc.sym_noms[i])
+        elf_ecrire_sym(mut symtab, strx, 0x12, 0, sh_idx_text, text_vaddr + enc.sym_offs[i], 0)
+    }
+    pour i dans 0..n_imports {
+        fixe strx = strtab.longueur()
+        strtab.chaine_nul(enc.imports_sym[i])
+        elf_ecrire_sym(mut symtab, strx, 0x12, 0, 0, 0, 0)
+    }
+
+    var shstrtab = tampon_nouveau()
+    shstrtab.u8(0)
+    var shn_interp: n64 = 0
+    si non est_so {
+        shn_interp = shstrtab.longueur()
+        shstrtab.chaine_nul(".interp")
+    }
+    var shn_note: n64 = 0
+    si est_bsd {
+        shn_note = shstrtab.longueur()
+        shstrtab.chaine_nul(si enc.cible == Cible.NetbsdX64 { ".note.netbsd.ident" }
+            sinon si enc.cible == Cible.OpenbsdX64 { ".note.openbsd.ident" }
+            sinon { ".note.tag" })
+    }
+    fixe shn_hash = shstrtab.longueur()
+    shstrtab.chaine_nul(".hash")
+    fixe shn_dynsym = shstrtab.longueur()
+    shstrtab.chaine_nul(".dynsym")
+    fixe shn_dynstr = shstrtab.longueur()
+    shstrtab.chaine_nul(".dynstr")
+    fixe shn_rela = shstrtab.longueur()
+    shstrtab.chaine_nul(".rela.dyn")
+    fixe shn_rodata = shstrtab.longueur()
+    shstrtab.chaine_nul(".rodata")
+    fixe shn_text = shstrtab.longueur()
+    shstrtab.chaine_nul(".text")
+    fixe shn_dynamic = shstrtab.longueur()
+    shstrtab.chaine_nul(".dynamic")
+    fixe shn_got = shstrtab.longueur()
+    shstrtab.chaine_nul(".got")
+    fixe shn_data = shstrtab.longueur()
+    shstrtab.chaine_nul(".data")
+    fixe shn_symtab = shstrtab.longueur()
+    shstrtab.chaine_nul(".symtab")
+    fixe shn_strtab = shstrtab.longueur()
+    shstrtab.chaine_nul(".strtab")
+    fixe shn_shstrtab = shstrtab.longueur()
+    shstrtab.chaine_nul(".shstrtab")
+
+    var tail_cur = aligner_haut(rw_end, 8)
+    fixe symtab_off = tail_cur
+    fixe symtab_sz = symtab.longueur()
+    tail_cur += symtab_sz
+
+    fixe strtab_off = tail_cur
+    fixe strtab_sz = strtab.longueur()
+    tail_cur += strtab_sz
+
+    fixe shstrtab_off = tail_cur
+    fixe shstrtab_sz = shstrtab.longueur()
+    tail_cur += shstrtab_sz
+
+    fixe shdr_off = aligner_haut(tail_cur, 8)
+
+    ((( 9. Écrire le fichier ELF64 séquentiellement )))
+    var 📦 = tampon_nouveau()
+    fixe e_entry: n64 = si est_so { 0 } sinon { text_vaddr + entry_off }
+
+    ((( Elf64_Ehdr (64 octets) )))
+    📦.u8(0x7F)
+    📦.u8(69) ((( 'E' )))
+    📦.u8(76) ((( 'L' )))
+    📦.u8(70) ((( 'F' )))
+    📦.u8(2)  ((( ELFCLASS64 )))
+    📦.u8(1)  ((( ELFDATA2LSB )))
+    📦.u8(1)  ((( EV_CURRENT )))
+    📦.u8(si cible_freebsd(enc.cible) { 9 } sinon { 0 })  ((( ELFOSABI_FREEBSD / ELFOSABI_NONE )))
+    📦.zeros(8)
+    📦.u16(3)  ((( ET_DYN )))
+    si cible_arm(enc.cible) { 📦.u16(183) } sinon { 📦.u16(62) }
+    📦.u32(1)  ((( EV_CURRENT )))
+    📦.u64(e_entry)
+    📦.u64(64) ((( e_phoff )))
+    📦.u64(shdr_off)
+    📦.u32(0)  ((( e_flags )))
+    📦.u16(64) ((( e_ehsize )))
+    📦.u16(56) ((( e_phentsize )))
+    📦.u16(n_phdrs)
+    📦.u16(64) ((( e_shentsize )))
+    📦.u16(n_shdrs)
+    📦.u16(sh_idx_shstrtab)
+
+    ((( Elf64_Phdr[] )))
+    si non est_so {
+        elf_ecrire_phdr(mut 📦, 6, 4, 64, 64, phdrs_sz, phdrs_sz, 8) ((( PT_PHDR )))
+        elf_ecrire_phdr(mut 📦, 3, 4, interp_off, interp_off, interp_sz, interp_sz, 1) ((( PT_INTERP )))
+    }
+    si est_bsd {
+        elf_ecrire_phdr(mut 📦, 4, 4, note_off, note_off, note_sz, note_sz, 4) ((( PT_NOTE )))
+    }
+    elf_ecrire_phdr(mut 📦, 1, 4, 0, 0, ro_end, ro_end, page_sz) ((( PT_LOAD R )))
+    elf_ecrire_phdr(mut 📦, 1, 5, text_off, text_vaddr, text_sz, text_sz, page_sz) ((( PT_LOAD RX )))
+    elf_ecrire_phdr(mut 📦, 1, 6, rw_off, rw_off, rw_sz, rw_sz, page_sz) ((( PT_LOAD RW )))
+    elf_ecrire_phdr(mut 📦, 2, 6, dynamic_off, dynamic_off, dynamic_sz, dynamic_sz, 8) ((( PT_DYNAMIC )))
+    elf_ecrire_phdr(mut 📦, 0x6474E551, 6, 0, 0, 0, 0, 16) ((( PT_GNU_STACK )))
+
+    ((( Segment 1 : RO )))
+    si non est_so {
+        📦.chaine_nul(interp_str)
+    }
+    si est_bsd {
+        📦.zeros(note_off - 📦.longueur())
+        📦.etendre(note_sec.octets)
+    }
+    📦.zeros(hash_off - 📦.longueur())
+    📦.etendre(hash_sec.octets)
+    📦.zeros(dynsym_off - 📦.longueur())
+    📦.etendre(dynsym.octets)
+    📦.zeros(dynstr_off - 📦.longueur())
+    📦.etendre(dynstr.octets)
+    📦.zeros(rela_off - 📦.longueur())
+    📦.etendre(rela.octets)
+    📦.zeros(rodata_off - 📦.longueur())
+    📦.etendre(rodata.octets)
+
+    ((( Segment 2 : RX )))
+    📦.zeros(text_off - 📦.longueur())
+    📦.etendre(code.octets)
+
+    ((( Segment 3 : RW )))
+    📦.zeros(rw_off - 📦.longueur())
+    📦.etendre(dynamic.octets)
+    📦.zeros(got_off - 📦.longueur())
+    📦.zeros(got_sz)
+    📦.zeros(data_off - 📦.longueur())
+    📦.etendre(data_sec.octets)
+
+    ((( Sections non allouées : .symtab, .strtab, .shstrtab )))
+    📦.zeros(symtab_off - 📦.longueur())
+    📦.etendre(symtab.octets)
+    📦.zeros(strtab_off - 📦.longueur())
+    📦.etendre(strtab.octets)
+    📦.zeros(shstrtab_off - 📦.longueur())
+    📦.etendre(shstrtab.octets)
+
+    ((( Table des en-têtes de sections Elf64_Shdr[] )))
+    📦.zeros(shdr_off - 📦.longueur())
+    elf_ecrire_shdr(mut 📦, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) ((( SHT_NULL )))
+    si non est_so {
+        elf_ecrire_shdr(mut 📦, shn_interp, 1, 2, interp_off, interp_off, interp_sz, 0, 0, 1, 0)
+    }
+    si est_bsd {
+        elf_ecrire_shdr(mut 📦, shn_note, 7, 2, note_off, note_off, note_sz, 0, 0, 4, 0)
+    }
+    elf_ecrire_shdr(mut 📦, shn_hash, 5, 2, hash_off, hash_off, hash_sz, sh_idx_dynsym, 0, 8, 4)
+    elf_ecrire_shdr(mut 📦, shn_dynsym, 11, 2, dynsym_off, dynsym_off, dynsym_sz, sh_idx_dynstr, 1, 8, 24)
+    elf_ecrire_shdr(mut 📦, shn_dynstr, 3, 2, dynstr_off, dynstr_off, dynstr_sz, 0, 0, 1, 0)
+    elf_ecrire_shdr(mut 📦, shn_rela, 4, 2, rela_off, rela_off, rela_sz, sh_idx_dynsym, 0, 8, 24)
+    elf_ecrire_shdr(mut 📦, shn_rodata, 1, 0x22, rodata_off, rodata_off, rodata_sz, 0, 0, 8, 0)
+    elf_ecrire_shdr(mut 📦, shn_text, 1, 6, text_vaddr, text_off, text_sz, 0, 0, 16, 0)
+    elf_ecrire_shdr(mut 📦, shn_dynamic, 6, 3, dynamic_off, dynamic_off, dynamic_sz, sh_idx_dynstr, 0, 8, 16)
+    elf_ecrire_shdr(mut 📦, shn_got, 1, 3, got_vaddr, got_off, got_sz, 0, 0, 8, 8)
+    elf_ecrire_shdr(mut 📦, shn_data, 1, 3, data_vaddr, data_off, data_sz, 0, 0, 8, 0)
+    elf_ecrire_shdr(mut 📦, shn_symtab, 2, 0, 0, symtab_off, symtab_sz, sh_idx_strtab, 1, 8, 24)
+    elf_ecrire_shdr(mut 📦, shn_strtab, 3, 0, 0, strtab_off, strtab_sz, 0, 0, 1, 0)
+    elf_ecrire_shdr(mut 📦, shn_shstrtab, 3, 0, 0, shstrtab_off, shstrtab_sz, 0, 0, 1, 0)
+
+    📦.octets.cloner()
+}

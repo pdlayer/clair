@@ -1,0 +1,8 @@
+fonc suite(x: ~e64) : ~e64 {
+    fixe valeur = x @(T_<)
+    Présent(valeur)
+}
+fonc principal() : e64 {
+    fixe _ = suite(Attente)
+    0
+}

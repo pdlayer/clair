@@ -1,0 +1,53 @@
+importer "std/os/freebsd/sysctl.clr"
+importer "std/texte.clr"
+importer "std/octets.clr"
+
+externe "C" {
+    fonc std_statvfs(chemin: Ptr[n8], buf: PtrMut[n8]) : e32 comme "statvfs"
+}
+
+fonc processeur() : ~Chaîne {
+    fixe nom = "hw.model".vers_cstr()
+    var buf: [n8; 256] = [0; 256]
+    var taille: n64 = 255
+    fixe p: PtrMut[n64] = PtrMut.depuis(mut taille)
+    fixe rc = non_sûr { std_sysctl(nom.comme_ptr(), buf.comme_ptr_mut().comme_adresse(), p, Ptr.nul(), 0) }
+    si rc != 0 { rendre Aucun }
+    fixe texte = non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) }
+    fixe modele = texte.rogner()
+    si modele.est_vide() { rendre Aucun }
+    Présent(modele)
+}
+
+fonc mémoire_totale() : ~n64 {
+    std_sysctl_entier("hw.physmem")
+}
+
+fonc coeurs_cpu() : ~n64 {
+    fixe nom = "hw.ncpu".vers_cstr()
+    var val: n32 = 0
+    var taille: n64 = 4
+    fixe p_val: PtrMut[n32] = PtrMut.depuis(mut val)
+    fixe p_len: PtrMut[n64] = PtrMut.depuis(mut taille)
+    fixe rc = non_sûr { std_sysctl(nom.comme_ptr(), p_val.comme_adresse(), p_len, Ptr.nul(), 0) }
+    si rc != 0 ou taille < 4 ou val == 0 { rendre Aucun }
+    Présent(val comme n64)
+}
+
+fonc disque(chemin: Chaîne) : ~Disque {
+    si contient_octet(chemin, 0) { rendre Aucun }
+    fixe nom = chemin.vers_cstr()
+    var buf: [n8; 112] = [0; 112]
+    fixe rc = non_sûr { std_statvfs(nom.comme_ptr(), buf.comme_ptr_mut()) }
+    si rc != 0 { rendre Aucun }
+    fixe bavail = std_le_n64(buf, 0)
+    fixe blocks = std_le_n64(buf, 16)
+    fixe bsize = std_le_n64(buf, 48)
+    fixe frsize_raw = std_le_n64(buf, 64)
+    fixe frsize = si frsize_raw == 0 { bsize } sinon { frsize_raw }
+    si frsize == 0 { rendre Aucun }
+    Présent(Disque(
+        total: frsize * blocks,
+        disponible: frsize * bavail
+    ))
+}

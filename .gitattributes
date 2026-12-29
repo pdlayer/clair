@@ -1,0 +1,21 @@
+# Fin de ligne cohérente sur toutes les plateformes
+* text=auto eol=lf
+
+# Sources et documentation
+*.clr     text eol=lf linguist-language=Clair
+*.sh      text eol=lf
+*.md      text eol=lf
+Makefile  text eol=lf
+*.svg     text eol=lf
+*.stdout  text eol=lf
+*.err     text eol=lf
+*.attendu text eol=lf
+*.txt     text eol=lf
+
+# Artefacts binaires
+clair     binary linguist-generated=true
+*.exe     binary
+*.dll     binary
+*.so      binary
+*.dylib   binary
+*.bin     binary

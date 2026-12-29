@@ -1,0 +1,4 @@
+fonc principal() : e64 {
+    fixe o: ~Grand[e32] = Présent(1)
+    0
+}

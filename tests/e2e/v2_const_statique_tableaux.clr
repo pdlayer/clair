@@ -1,0 +1,75 @@
+((( Constantes, statiques, tableaux fixes [T; N], taille_de/align_de et uname FFI )))
+
+externe "C" {
+    fonc uname(buf: PtrMut[n8]) : e32
+}
+
+const BUF: n64 = 256
+const BUF2: n64 = BUF * 2
+const BANNIERE: Chaîne = "Clair"
+const MAGIE: [n8; 4] = [0xCA, 0xFE, 0xBA, 0xBE]
+const PI_AP: f64 = 3.25
+
+statique FIXE_GLOBAL: e64 = 7
+statique mut COMPTEUR: e64 = 10
+statique mut TAMPON: [n8; 8] = [0; 8]
+
+forme Utsname {
+    sysname: [n8; BUF]
+    nodename: [n8; BUF]
+    release: [n8; BUF]
+    version: [n8; BUF]
+    machine: [n8; BUF]
+}
+
+externe "C" fonc bump_global(n: e64) comme "clair_test_bump_global" {
+    COMPTEUR += n
+    TAMPON[0] = (n comme n8)
+}
+
+fonc principal() : e64 {
+    afficher(BUF)
+    afficher(BUF2)
+    afficher(BANNIERE)
+    afficher(MAGIE[0])
+    afficher(MAGIE[3])
+    afficher(PI_AP)
+    afficher(FIXE_GLOBAL)
+
+    bump_global(5)
+    afficher(COMPTEUR)
+    afficher(TAMPON[0])
+
+    var arr: [e64; 3] = [10, 20, 30]
+    arr[1] = 25
+    afficher(arr.longueur())
+    var somme: e64 = 0
+    pour x dans arr {
+        somme += x
+    }
+    afficher(somme)
+
+    var z: [n8; 256] = [0; 256]
+    z[255] = 99
+    afficher(z.longueur())
+    afficher(z[255])
+
+    afficher(taille_de(Utsname))
+    afficher(align_de(Utsname))
+
+    var uts = Utsname(
+        sysname: [0; BUF],
+        nodename: [0; BUF],
+        release: [0; BUF],
+        version: [0; BUF],
+        machine: [0; BUF]
+    )
+    non_sûr {
+        fixe p = uts.sysname.comme_ptr_mut()
+        fixe rc = uname(p)
+        afficher(rc)
+        fixe sys = Chaîne.depuis_cstr(uts.sysname.comme_ptr())
+        afficher(sys)
+    }
+    0
+}

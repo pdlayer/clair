@@ -1,0 +1,5 @@
+fonc principal() : e64 {
+    var g: Grand[e32] = Grand.depuis(1)
+    g += 1
+    0
+}

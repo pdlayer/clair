@@ -1,0 +1,9 @@
+externe "C" {
+    fonc std_statvfs(chemin: Ptr[n8], buf: PtrMut[n64]) : e32 comme "statvfs"
+}
+
+const STD_HW_PHYSMEM64: e32 = 19
+const STD_VFS_FRSIZE: n64 = 1
+const STD_VFS_BLOCKS: n64 = 2
+
+importer "std/interne/bsd_materiel.clr"

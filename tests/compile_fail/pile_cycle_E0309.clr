@@ -1,0 +1,5 @@
+@pile(1 Mo)
+fonc a(i: n64) : n64 { si i == 0 { rendre 0 }
+    b(i - 1) }
+fonc b(i: n64) : n64 { a(i) }
+fonc principal() : e64 { 0 }

@@ -1,0 +1,32 @@
+
+fonc principal() : e64 {
+    var total: e64 = 0
+    pour i dans 0..64 {
+        fixe g: Grand[n32] = Grand.depuis((i comme n32) * 7)
+        fixe octets = g.octets()
+        var ok: n32 = 0
+        fixe optg: ~Grand[n32] = Grand.depuis_octets(octets, 0)
+        selon optg {
+            Présent(x) -> { ok = x.natif() }
+            Aucun -> { ok = 0 }
+            Attente -> { ok = 0 }
+        }
+        total = total + (ok comme e64)
+        fixe p: Petit[e32] = Petit.depuis(-(i comme e32))
+        fixe po = p.octets()
+        fixe optp: ~Petit[e32] = Petit.depuis_octets(po, 4)
+        selon optp {
+            Présent(_) -> { total = total + 1000 }
+            Aucun -> { total = total + 1 }
+            Attente -> { total = total + 2 }
+        }
+        fixe optp2: ~Petit[e32] = Petit.depuis_octets(po, 0)
+        selon optp2 {
+            Présent(x) -> { total = total + (x.natif() comme e64) }
+            Aucun -> { total = total + 3 }
+            Attente -> { total = total + 4 }
+        }
+    }
+    afficher(total)
+    0
+}

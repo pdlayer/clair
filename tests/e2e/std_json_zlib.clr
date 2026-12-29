@@ -1,0 +1,79 @@
+importer "std/json.clr"
+importer "std/zlib.clr"
+importer "std/terminal.clr"
+
+statique mut SIG_VU: e32 = 0
+
+externe "C" fonc sur_signal(sig: e32) comme "clair_std_test_sig" {
+    SIG_VU = sig
+}
+
+fonc principal() : e64 {
+    ((( JSONC : commentaires // et /* */, virgules finales, \u00e9, types variés )))
+    fixe cfg = """{
+        // commentaire de ligne
+        "nom": "caf\u00e9",
+        /* commentaire bloc */
+        "actif": true,
+        "rien": null,
+        "offset": -42,
+        "ratio": 1.5,
+        "tags": ["a", "b",],
+    }"""
+    fixe rac = analyser_json(cfg) attraper _ { rendre 1 }
+    selon json_champ(rac, "nom") {
+        Présent(v) -> selon json_chaine(v) { Présent(s) -> afficher(s), _ -> rendre 2 }
+        _ -> rendre 2
+    }
+    selon json_champ(rac, "actif") {
+        Présent(v) -> selon json_bool(v) { Présent(b) -> afficher(b), _ -> rendre 3 }
+        _ -> rendre 3
+    }
+    selon json_champ(rac, "offset") {
+        Présent(v) -> selon json_entier(v) { Présent(n) -> afficher(n), _ -> rendre 4 }
+        _ -> rendre 4
+    }
+    selon json_champ(rac, "ratio") {
+        Présent(v) -> selon json_flottant(v) { Présent(x) -> afficher(x), _ -> rendre 5 }
+        _ -> rendre 5
+    }
+    selon json_champ(rac, "tags") {
+        Présent(v) -> selon json_elements(v) {
+            Présent(ts) -> afficher(ts.longueur())
+            _ -> rendre 6
+        }
+        _ -> rendre 6
+    }
+    afficher(json_vers_texte(rac))
+
+    ((( Erreur JSON invalide attrapée )))
+    var err_ok = ❌
+    fixe _ = analyser_json("{ invalide") attraper _ {
+        err_ok = ✅
+        ValeurJson.JsonNul
+    }
+    afficher(err_ok)
+
+    ((( CRC-32 IEEE standard de "123456789" = 0xcbf43926 )))
+    fixe ref_txt = "123456789"
+    var ref_oct: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..ref_txt.longueur() { ref_oct.pousser(ref_txt.octet(i)) }
+    afficher(vers_hex(crc32(ref_oct) comme n64))
+
+    ((( zlib aller-retour sur 10 Kio répétitifs (croissance de tampon dans uncompress) )))
+    var gros: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..10240 { gros.pousser((65 + (i % 26)) comme n8) }
+    fixe comp = compresser_zlib(gros) attraper _ { rendre 7 }
+    fixe decomp = décompresser_zlib(comp) attraper _ { rendre 8 }
+    afficher(comp.longueur() < gros.longueur())
+    afficher(decomp.longueur())
+    var egal = ✅
+    pour i dans 0..gros.longueur() {
+        si decomp[i] != gros[i] { egal = ❌; rompre }
+    }
+    afficher(egal)
+
+    ((( Installation gestionnaire de signal )))
+    afficher(installer_signal(SIGINT, sur_signal))
+    0
+}

@@ -1,0 +1,17 @@
+externe "C" depuis "msvcrt.dll" {
+    fonc std_popen(cmd: Ptr[n8], mode: Ptr[n8]) : PtrMut[n8] comme "_popen"
+    fonc std_pclose(f: PtrMut[n8]) : e32 comme "_pclose"
+    fonc std_system(cmd: Ptr[n8]) : e32 comme "system"
+}
+
+externe "C" depuis "kernel32.dll" {
+    fonc std_win_getpid() : n32 comme "GetCurrentProcessId"
+}
+
+fonc std_os_decoder_statut(st: e32) : e64 {
+    st comme e64
+}
+
+fonc std_os_pid() : n64 {
+    non_sûr { std_win_getpid() } comme n64
+}

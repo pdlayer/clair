@@ -1,0 +1,15 @@
+importer "std/os/linux/syscall.clr"
+
+fonc std_nanosleep(req: Ptr[e64], rem: PtrMut[e64]) : e32 {
+    fixe rc = non_sûr { Sys.appel_système(std_nr_nanosleep(), req.comme_adresse(), rem.comme_adresse()) }
+    si rc < 0 { -1 } sinon { 0 }
+}
+
+const STD_TIOCGWINSZ: n64 = 0x5413
+const STD_TERMIOS_LFLAG_OFF: n64 = 12
+const STD_TERMIOS_LFLAG_TAILLE: n64 = 4
+const STD_TERMIOS_MASQUE_BRUT: n64 = 0xA
+const STD_TERMIOS_VMIN_OFF: n64 = 23
+const STD_TERMIOS_VTIME_OFF: n64 = 22
+
+importer "std/interne/posix_terminal.clr"

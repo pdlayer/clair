@@ -1,0 +1,11 @@
+externe "C" {
+    fonc strlen(s: Ptr[n8]) : n64
+}
+
+fonc principal() : e64 {
+    fixe s = "salut"
+    fixe c = s.vers_cstr()
+    fixe n = strlen(c.comme_ptr())
+    afficher(n)
+    0
+}

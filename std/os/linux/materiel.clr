@@ -1,0 +1,50 @@
+importer "std/os/linux/syscall.clr"
+importer "std/os/linux/proc.clr"
+importer "std/fichier.clr"
+importer "std/texte.clr"
+importer "std/octets.clr"
+
+((( Retourne le nom du modèle CPU lu dans `/proc/cpuinfo`, ou `Aucun`. )))
+fonc processeur() : ~Chaîne {
+    fixe cpu = lire_fichier("/proc/cpuinfo") attraper _ { rendre Aucun }
+    std_champ_proc(cpu, "model name")
+}
+
+((( Retourne la mémoire physique totale en octets lue dans `/proc/meminfo`, ou `Aucun`. )))
+fonc mémoire_totale() : ~n64 {
+    fixe mem = lire_fichier("/proc/meminfo") attraper _ { rendre Aucun }
+    std_meminfo(mem)
+}
+
+((( Retourne le nombre de cœurs logiques listés dans `/proc/cpuinfo`, ou `Aucun`. )))
+fonc coeurs_cpu() : ~n64 {
+    fixe cpu = lire_fichier("/proc/cpuinfo") attraper _ { rendre Aucun }
+    var n: n64 = 0
+    pour l dans lignes(cpu) {
+        si commence_par(l, "processor") { n += 1 }
+    }
+    si n == 0 { rendre Aucun }
+    Présent(n)
+}
+
+((( Retourne l'espace total et disponible (en octets) du volume contenant `chemin`. )))
+fonc disque(chemin: Chaîne) : ~Disque {
+    si contient_octet(chemin, 0) { rendre Aucun }
+    fixe nom = chemin.vers_cstr()
+    var buf: [n8; 128] = [0; 128]
+    fixe rc = non_sûr {
+        Sys.appel_système(std_nr_statfs(), nom.comme_ptr().comme_adresse(), buf.comme_ptr_mut().comme_adresse())
+    }
+    si rc != 0 { rendre Aucun }
+    var bloc: [n8; 112] = [0; 112]
+    pour i dans 0..112 { bloc[i] = buf[i] }
+    ((( struct statfs Linux 64 bits : f_bsize +8, f_blocks +16, f_bavail +32. )))
+    fixe bsize = std_le_n64(bloc, 8)
+    fixe blocks = std_le_n64(bloc, 16)
+    fixe bavail = std_le_n64(bloc, 32)
+    si bsize == 0 { rendre Aucun }
+    Présent(Disque(
+        total: bsize * blocks,
+        disponible: bsize * bavail
+    ))
+}

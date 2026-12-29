@@ -1,0 +1,4 @@
+fonc principal() : e64 {
+    fixe s: sedenion = sédénion.zéro()
+    0
+}

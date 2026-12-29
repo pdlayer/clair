@@ -1,0 +1,420 @@
+((( Émetteur binaire PE32+ (`x86_64-windows`) 100% écrit en Clair !
+    Supporte les exécutables console (`.exe`, ImageBase 0x140000000) et les
+    bibliothèques dynamiques (`.dll`, ImageBase 0x180000000, table d'exports triée),
+    avec sections alignées W^X (`.text`, `.rdata`, `.data`), Import Directory (IDT/ILT/IAT),
+    Hint/Name table, Export Directory, et zéro outil externe. )))
+
+importer "x86_64.clr"
+
+fonc pe_chercher_sym_fonc(enc: Encodeur, nom: Chaîne) : ~n64 {
+    pour i dans 0..enc.sym_noms.longueur() {
+        si enc.sym_noms[i] == nom {
+            rendre Présent(enc.sym_offs[i])
+        }
+    }
+    Aucun
+}
+
+fonc pe_ecrire_sect_hdr(
+    mut buf: TamponOctets,
+    nom: Chaîne,
+    vsize: n64,
+    vaddr: n64,
+    raw_sz: n64,
+    raw_ptr: n64,
+    chars: n64
+) {
+    buf.nom8(nom)
+    buf.u32(vsize)
+    buf.u32(vaddr)
+    buf.u32(raw_sz)
+    buf.u32(raw_ptr)
+    buf.u32(0) ((( PointerToRelocations )))
+    buf.u32(0) ((( PointerToLinenumbers )))
+    buf.u16(0) ((( NumberOfRelocations )))
+    buf.u16(0) ((( NumberOfLinenumbers )))
+    buf.u32(chars)
+}
+
+fonc pe_trier_exports(noms: Liste[Chaîne]) : Liste[n64] {
+    var indices: Liste[n64] = Liste.nouvelle()
+    pour i dans 0..noms.longueur() {
+        indices.pousser(i)
+    }
+    fixe n = indices.longueur()
+    si n <= 1 { rendre indices }
+    pour i dans 0..(n - 1) {
+        var min_j = i
+        pour j dans (i + 1)..n {
+            si chaine_cmp_ascii(noms[indices[j]], noms[indices[min_j]]) < 0 {
+                min_j = j
+            }
+        }
+        si min_j != i {
+            fixe tmp = indices[i]
+            indices[i] = indices[min_j]
+            indices[min_j] = tmp
+        }
+    }
+    indices
+}
+
+fonc emettre_pe64(
+    enc: Encodeur,
+    entry_off: n64,
+    est_dll: bool,
+    nom_export: Chaîne
+) : ErreurCompil!Liste[n8] {
+    fixe file_align: n64 = 0x200
+    fixe sect_align: n64 = 0x1000
+    fixe headers_sz: n64 = 0x200
+    fixe image_base: n64 = si est_dll { 0x180000000 } sinon { 0x140000000 }
+
+    fixe n_imports = enc.imports_sym.longueur()
+    fixe n_exports = enc.exports_noms.longueur()
+
+    ((( 1. Section .text )))
+    fixe text_rva: n64 = sect_align
+    var code = TamponOctets( octets: enc.code.octets.cloner() )
+    si code.longueur() == 0 {
+        code.u8(0x90)
+    }
+    fixe text_vsize = code.longueur()
+    fixe text_raw_sz = aligner_haut(text_vsize, file_align)
+
+    ((( 2. Regrouper les imports actifs par DLL )))
+    var active_dll_noms: Liste[Chaîne] = Liste.nouvelle()
+    var active_dll_syms: Liste[Liste[n64]] = Liste.nouvelle()
+    pour d_idx dans 0..enc.dylibs.longueur() {
+        fixe ord = d_idx + 1
+        var syms: Liste[n64] = Liste.nouvelle()
+        pour s_idx dans 0..n_imports {
+            si enc.imports_ord[s_idx] == ord {
+                syms.pousser(s_idx)
+            }
+        }
+        si syms.longueur() > 0 {
+            active_dll_noms.pousser(enc.dylibs[d_idx].cloner())
+            active_dll_syms.pousser(syms)
+        }
+    }
+    fixe n_active_dlls = active_dll_noms.longueur()
+
+    ((( 3. Calculer la disposition interne de .rdata (offsets relatifs à rdata_rva) )))
+    fixe rdata_rva = aligner_haut(text_rva + text_vsize, sect_align)
+
+    var iat_rvas: Liste[n64] = Liste.nouvelle()
+    var hn_rvas: Liste[n64] = Liste.nouvelle()
+    pour _ dans 0..n_imports {
+        iat_rvas.pousser(0)
+        hn_rvas.pousser(0)
+    }
+
+    var dll_iat_rvas: Liste[n64] = Liste.nouvelle()
+    var dll_ilt_rvas: Liste[n64] = Liste.nouvelle()
+    var dll_name_rvas: Liste[n64] = Liste.nouvelle()
+
+    var cur: n64 = 0
+    fixe iat_off: n64 = 0
+    pour k dans 0..n_active_dlls {
+        dll_iat_rvas.pousser(rdata_rva + cur)
+        fixe syms = active_dll_syms[k].cloner()
+        pour j dans 0..syms.longueur() {
+            iat_rvas[syms[j]] = rdata_rva + cur
+            cur += 8
+        }
+        cur += 8 ((( Terminateur nul de la table IAT de cette DLL )))
+    }
+    fixe iat_sz = cur
+
+    cur = aligner_haut(cur, 4)
+    fixe idt_off = cur
+    fixe idt_sz = (n_active_dlls + 1) * 20
+    cur += idt_sz
+
+    cur = aligner_haut(cur, 8)
+    fixe ilt_off = cur
+    pour k dans 0..n_active_dlls {
+        dll_ilt_rvas.pousser(rdata_rva + cur)
+        fixe n_s = active_dll_syms[k].longueur()
+        cur += n_s * 8 + 8
+    }
+    fixe ilt_sz = cur - ilt_off
+
+    cur = aligner_haut(cur, 2)
+    fixe hn_off = cur
+    pour k dans 0..n_active_dlls {
+        fixe syms = active_dll_syms[k].cloner()
+        pour j dans 0..syms.longueur() {
+            fixe s_idx = syms[j]
+            cur = aligner_haut(cur, 2)
+            hn_rvas[s_idx] = rdata_rva + cur
+            cur += 2 + enc.imports_sym[s_idx].longueur() + 1
+            cur = aligner_haut(cur, 2)
+        }
+    }
+
+    fixe dll_names_off = cur
+    pour k dans 0..n_active_dlls {
+        dll_name_rvas.pousser(rdata_rva + cur)
+        cur += active_dll_noms[k].longueur() + 1
+    }
+
+    ((( Table d'exports triée ASCII (optionnelle, toujours présente pour les DLL) )))
+    var exp_rva: n64 = 0
+    var exp_sz: n64 = 0
+    var exp_off: n64 = 0
+    var exp_addr_funcs_rva: n64 = 0
+    var exp_addr_names_rva: n64 = 0
+    var exp_addr_ords_rva: n64 = 0
+    var exp_dll_name_rva: n64 = 0
+    var exp_sorted: Liste[n64] = Liste.nouvelle()
+    var exp_sym_name_rvas: Liste[n64] = Liste.nouvelle()
+    fixe exp_dll_nom = si nom_export.est_vide() {
+        "module.dll"
+    } sinon {
+        nom_export.cloner()
+    }
+    si n_exports > 0 {
+        exp_sorted = pe_trier_exports(enc.exports_noms)
+        cur = aligner_haut(cur, 4)
+        exp_off = cur
+        exp_rva = rdata_rva + cur
+        cur += 40 ((( IMAGE_EXPORT_DIRECTORY )))
+        exp_addr_funcs_rva = rdata_rva + cur
+        cur += n_exports * 4
+        exp_addr_names_rva = rdata_rva + cur
+        cur += n_exports * 4
+        exp_addr_ords_rva = rdata_rva + cur
+        cur += n_exports * 2
+        exp_dll_name_rva = rdata_rva + cur
+        cur += exp_dll_nom.longueur() + 1
+        pour i dans 0..n_exports {
+            fixe s_idx = exp_sorted[i]
+            exp_sym_name_rvas.pousser(rdata_rva + cur)
+            cur += enc.exports_noms[s_idx].longueur() + 1
+        }
+        exp_sz = cur - exp_off
+    }
+
+    ((( Chaînes C globales )))
+    cur = aligner_haut(cur, 8)
+    fixe cstr_off = cur
+    fixe cstr_rva = rdata_rva + cstr_off
+    var cstrs = TamponOctets( octets: enc.cstrings.octets.cloner() )
+    si cstrs.longueur() == 0 {
+        cstrs.u8(0)
+    }
+
+    ((( 4. Émettre le contenu exact de .rdata )))
+    var rdata = tampon_nouveau()
+    ((( IAT )))
+    pour k dans 0..n_active_dlls {
+        fixe syms = active_dll_syms[k].cloner()
+        pour j dans 0..syms.longueur() {
+            rdata.u64(hn_rvas[syms[j]])
+        }
+        rdata.u64(0)
+    }
+    ((( IDT )))
+    rdata.zeros(idt_off - rdata.longueur())
+    pour k dans 0..n_active_dlls {
+        rdata.u32(dll_ilt_rvas[k])
+        rdata.u32(0)
+        rdata.u32(0)
+        rdata.u32(dll_name_rvas[k])
+        rdata.u32(dll_iat_rvas[k])
+    }
+    rdata.zeros(20) ((( Terminateur nul IDT )))
+    ((( ILT )))
+    rdata.zeros(ilt_off - rdata.longueur())
+    pour k dans 0..n_active_dlls {
+        fixe syms = active_dll_syms[k].cloner()
+        pour j dans 0..syms.longueur() {
+            rdata.u64(hn_rvas[syms[j]])
+        }
+        rdata.u64(0)
+    }
+    ((( Hint / Name Table )))
+    rdata.zeros(hn_off - rdata.longueur())
+    pour k dans 0..n_active_dlls {
+        fixe syms = active_dll_syms[k].cloner()
+        pour j dans 0..syms.longueur() {
+            rdata.aligner(2, 0)
+            rdata.u16(0)
+            rdata.chaine_nul(enc.imports_sym[syms[j]])
+            rdata.aligner(2, 0)
+        }
+    }
+    ((( Noms des DLL importées )))
+    rdata.zeros(dll_names_off - rdata.longueur())
+    pour k dans 0..n_active_dlls {
+        rdata.chaine_nul(active_dll_noms[k])
+    }
+    ((( Export Directory )))
+    si n_exports > 0 {
+        rdata.zeros(exp_off - rdata.longueur())
+        rdata.u32(0) ((( Characteristics )))
+        rdata.u32(0) ((( TimeDateStamp )))
+        rdata.u16(0) ((( MajorVersion )))
+        rdata.u16(0) ((( MinorVersion )))
+        rdata.u32(exp_dll_name_rva)
+        rdata.u32(1) ((( Base )))
+        rdata.u32(n_exports)
+        rdata.u32(n_exports)
+        rdata.u32(exp_addr_funcs_rva)
+        rdata.u32(exp_addr_names_rva)
+        rdata.u32(exp_addr_ords_rva)
+        pour i dans 0..n_exports {
+            fixe s_idx = exp_sorted[i]
+            rdata.u32(text_rva + enc.exports_offs[s_idx])
+        }
+        pour i dans 0..n_exports {
+            rdata.u32(exp_sym_name_rvas[i])
+        }
+        pour i dans 0..n_exports {
+            rdata.u16(i)
+        }
+        rdata.chaine_nul(exp_dll_nom)
+        pour i dans 0..n_exports {
+            fixe s_idx = exp_sorted[i]
+            rdata.chaine_nul(enc.exports_noms[s_idx])
+        }
+    }
+    ((( CStrings )))
+    rdata.zeros(cstr_off - rdata.longueur())
+    rdata.etendre(cstrs.octets)
+
+    fixe rdata_vsize = rdata.longueur()
+    fixe rdata_raw_sz = aligner_haut(rdata_vsize, file_align)
+
+    ((( 5. Section .data )))
+    fixe data_rva = aligner_haut(rdata_rva + rdata_vsize, sect_align)
+    var data_sec = TamponOctets( octets: enc.data.octets.cloner() )
+    si data_sec.longueur() == 0 {
+        data_sec.zeros(8)
+    }
+    fixe data_vsize = data_sec.longueur()
+    fixe data_raw_sz = aligner_haut(data_vsize, file_align)
+
+    fixe size_of_image = aligner_haut(data_rva + data_vsize, sect_align)
+
+    ((( 6. Patcher toutes les relocalisations RIP-relatives dans `code` )))
+    pour rel dans enc.relocs {
+        fixe rip_rva = text_rva + rel.next_rip
+        var cible_rva: n64 = 0
+        selon rel.kind {
+            RelocKind.RelGot -> { cible_rva = iat_rvas[rel.idx] }
+            RelocKind.RelCString -> { cible_rva = cstr_rva + rel.idx }
+            RelocKind.RelData -> { cible_rva = data_rva + rel.idx }
+            RelocKind.RelFonc -> {
+                selon pe_chercher_sym_fonc(enc, rel.nom) {
+                    Présent(foff) -> { cible_rva = text_rva + foff }
+                    _ -> {
+                        signaler_erreur("E0402", "symbole fonction introuvable lors de l'édition PE32+")
+                        ⚠️ ErreurCompil.Generation
+                    }
+                }
+            }
+        }
+        patch_adresse(mut code, enc.cible, rel.offset_disp, rip_rva, cible_rva)
+    }
+
+    ((( 7. Écrire les en-têtes PE32+ (0x200 octets exacts) et les 3 sections )))
+    var 📦 = tampon_nouveau()
+
+    ((( DOS Header (64 octets) + padding (64 octets) -> e_lfanew = 0x80 )))
+    📦.u8(77) ((( 'M' )))
+    📦.u8(90) ((( 'Z' )))
+    📦.zeros(58)
+    📦.u32(0x80) ((( e_lfanew )))
+    📦.zeros(64)
+
+    ((( Signature PE\0\0 )))
+    📦.u8(80) ((( 'P' )))
+    📦.u8(69) ((( 'E' )))
+    📦.u8(0)
+    📦.u8(0)
+
+    ((( COFF File Header (20 octets) )))
+    si cible_arm(enc.cible) { 📦.u16(0xAA64) } sinon { 📦.u16(0x8664) }
+    📦.u16(3)      ((( NumberOfSections )))
+    📦.u32(0)      ((( TimeDateStamp )))
+    📦.u32(0)      ((( PointerToSymbolTable )))
+    📦.u32(0)      ((( NumberOfSymbols )))
+    📦.u16(240)    ((( SizeOfOptionalHeader )))
+    fixe chars_coff: n64 = si est_dll { 0x2022 } sinon { 0x0022 }
+    📦.u16(chars_coff)
+
+    ((( Optional Header PE32+ (240 octets) )))
+    📦.u16(0x020B) ((( Magic = PE32+ )))
+    📦.u8(14)      ((( MajorLinkerVersion )))
+    📦.u8(0)       ((( MinorLinkerVersion )))
+    📦.u32(text_raw_sz)
+    📦.u32(rdata_raw_sz + data_raw_sz)
+    📦.u32(0)      ((( SizeOfUninitializedData )))
+    📦.u32(text_rva + entry_off)
+    📦.u32(text_rva)
+    📦.u64(image_base)
+    📦.u32(sect_align)
+    📦.u32(file_align)
+    📦.u16(6) ((( MajorOperatingSystemVersion )))
+    📦.u16(0) ((( MinorOperatingSystemVersion )))
+    📦.u16(0) ((( MajorImageVersion )))
+    📦.u16(0) ((( MinorImageVersion )))
+    📦.u16(6) ((( MajorSubsystemVersion )))
+    📦.u16(0) ((( MinorSubsystemVersion )))
+    📦.u32(0) ((( Win32VersionValue )))
+    📦.u32(size_of_image)
+    📦.u32(headers_sz)
+    📦.u32(0) ((( CheckSum )))
+    📦.u16(3) ((( IMAGE_SUBSYSTEM_WINDOWS_CUI )))
+    📦.u16(0x0160) ((( HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT )))
+    si cible_arm(enc.cible) { 📦.u64(0x800000) } sinon { 📦.u64(0x100000) } ((( SizeOfStackReserve )))
+    📦.u64(0x1000)   ((( SizeOfStackCommit )))
+    📦.u64(0x100000) ((( SizeOfHeapReserve )))
+    📦.u64(0x1000)   ((( SizeOfHeapCommit )))
+    📦.u32(0)        ((( LoaderFlags )))
+    📦.u32(16)       ((( NumberOfRvaAndSizes )))
+
+    ((( 16 Data Directories )))
+    📦.u32(exp_rva)
+    📦.u32(exp_sz)
+    si n_active_dlls > 0 {
+        📦.u32(rdata_rva + idt_off)
+        📦.u32(idt_sz)
+    } sinon {
+        📦.u32(0)
+        📦.u32(0)
+    }
+    pour _ dans 2..12 {
+        📦.u32(0)
+        📦.u32(0)
+    }
+    si n_active_dlls > 0 {
+        📦.u32(rdata_rva + iat_off)
+        📦.u32(iat_sz)
+    } sinon {
+        📦.u32(0)
+        📦.u32(0)
+    }
+    pour _ dans 13..16 {
+        📦.u32(0)
+        📦.u32(0)
+    }
+
+    ((( Table des 3 en-têtes de sections (120 octets, total = 0x200) )))
+    pe_ecrire_sect_hdr(mut 📦, ".text", text_vsize, text_rva, text_raw_sz, headers_sz, 0x60000020)
+    pe_ecrire_sect_hdr(mut 📦, ".rdata", rdata_vsize, rdata_rva, rdata_raw_sz, headers_sz + text_raw_sz, 0x40000040)
+    pe_ecrire_sect_hdr(mut 📦, ".data", data_vsize, data_rva, data_raw_sz, headers_sz + text_raw_sz + rdata_raw_sz, 0xC0000040)
+
+    ((( Corps des sections alignés sur 0x200 )))
+    📦.etendre(code.octets)
+    📦.zeros(text_raw_sz - text_vsize)
+    📦.etendre(rdata.octets)
+    📦.zeros(rdata_raw_sz - rdata_vsize)
+    📦.etendre(data_sec.octets)
+    📦.zeros(data_raw_sz - data_vsize)
+
+    📦.octets.cloner()
+}

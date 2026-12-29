@@ -1,0 +1,8 @@
+fonc principal() : e64 {
+    fixe x: e64 = 42
+    selon x {
+        [1, 2] -> {}
+        _ -> {}
+    }
+    0
+}

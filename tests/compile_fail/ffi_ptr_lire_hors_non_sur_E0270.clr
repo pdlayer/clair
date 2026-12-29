@@ -1,0 +1,7 @@
+fonc principal() : e64 {
+    fixe x: e64 = 42
+    fixe p: Ptr[e64] = Ptr.depuis(x)
+    fixe v = p.lire()
+    afficher(v)
+    0
+}

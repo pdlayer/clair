@@ -1,0 +1,6 @@
+@sans_allocation
+externe "C" fonc exporter(v: e64) : e64 {
+    fixe b = Boîte.nouvelle(v)
+    v
+}
+fonc principal() : e64 { 0 }

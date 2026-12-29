@@ -1,0 +1,5 @@
+fonc principal() : e64 {
+    fixe x = 10.0 blorg
+    afficher(x)
+    0
+}

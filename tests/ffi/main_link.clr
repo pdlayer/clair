@@ -1,0 +1,17 @@
+externe "C" {
+    fonc additionner_c(a: e64, b: e64) : e64
+    fonc echelle_c(x: f64, k: f64) : f64 comme "clair_echelle"
+    fonc incrementer_ptr_c(p: PtrMut[e32], delta: e32)
+}
+
+fonc principal() : e64 {
+    fixe s = non_sûr { additionner_c(19, 23) }
+    afficher(s)
+    fixe f = non_sûr { echelle_c(2.0, 3.0) }
+    afficher(f)
+    var v: e32 = 10
+    fixe p: PtrMut[e32] = PtrMut.depuis(mut v)
+    non_sûr { incrementer_ptr_c(p, 5) }
+    afficher(v)
+    0
+}

@@ -1,0 +1,6 @@
+fonc principal() : e64 {
+    fixe d: f64[m] = 10.0 m
+    fixe bad: f64 = d
+    afficher(bad)
+    0
+}

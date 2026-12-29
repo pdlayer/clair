@@ -1,0 +1,2 @@
+fonc principal() : e64 { afficher("signé")
+ 0 }

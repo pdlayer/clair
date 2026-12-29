@@ -1,0 +1,44 @@
+importer "std/maths.clr"
+
+fonc proche(a: f64, b: f64, eps: f64) : bool {
+    abs_f64(a - b) < eps
+}
+
+fonc principal() : e64 {
+    fixe eps: f64 = 0.000000000001
+    afficher(proche(racine(2.0), 1.4142135623730951, eps))
+    afficher(proche(racine(0.0), 0.0, eps))
+    afficher(est_nan(racine(-1.0)))
+    afficher(proche(racine(1000000000000.0), 1000000.0, 0.000001))
+
+    afficher(plancher(2.9) == 2.0)
+    afficher(plancher(-2.1) == -3.0)
+    afficher(plafond(2.1) == 3.0)
+    afficher(plafond(-2.9) == -2.0)
+    afficher(tronquer(-2.9) == -2.0)
+    afficher(arrondir(2.5) == 3.0)
+    afficher(arrondir(-2.5) == -3.0)
+
+    afficher(proche(sinus(0.0), 0.0, eps))
+    afficher(proche(sinus(PI_SUR_2), 1.0, eps))
+    afficher(proche(sinus(PI), 0.0, eps))
+    afficher(proche(sinus(1000.0), 0.8268795405320025, 0.00000000001))
+    afficher(proche(cosinus(0.0), 1.0, eps))
+    afficher(proche(cosinus(PI), -1.0, eps))
+    afficher(proche(cosinus(PI / 3.0), 0.5, eps))
+    afficher(proche(tangente(PI_SUR_4), 1.0, eps))
+
+    afficher(proche(atan(1.0), PI_SUR_4, eps))
+    afficher(proche(atan2(1.0, 1.0), PI_SUR_4, eps))
+    afficher(proche(atan2(1.0, -1.0), 3.0 * PI_SUR_4, eps))
+    afficher(proche(atan2(-1.0, -1.0), -3.0 * PI_SUR_4, eps))
+    afficher(proche(atan2(1.0, 0.0), PI_SUR_2, eps))
+
+    afficher(proche(exp(0.0), 1.0, eps))
+    afficher(proche(exp(1.0), E, eps))
+    afficher(proche(ln(E), 1.0, eps))
+    afficher(proche(ln(exp(5.0)), 5.0, eps))
+    afficher(est_nan(ln(-1.0)))
+    afficher(est_infini(ln(0.0)))
+    0
+}

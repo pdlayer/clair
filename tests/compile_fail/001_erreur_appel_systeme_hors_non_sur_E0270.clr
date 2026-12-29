@@ -1,0 +1,5 @@
+((( ATTENDRE: E0270 )))
+fonc principal() : e64 {
+    fixe _ = Sys.appel_système(39)
+    0
+}

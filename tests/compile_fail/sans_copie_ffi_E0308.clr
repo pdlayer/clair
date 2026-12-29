@@ -1,0 +1,6 @@
+externe "C" {
+    fonc getpid() : e32
+}
+@sans_copie
+fonc pid() : e32 { non_sûr { getpid() } }
+fonc principal() : e64 { 0 }

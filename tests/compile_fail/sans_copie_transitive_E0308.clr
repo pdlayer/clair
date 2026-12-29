@@ -1,0 +1,4 @@
+@sans_copie
+fonc a(x: Chaîne) : Chaîne { b(x) }
+fonc b(x: Chaîne) : Chaîne { x.cloner() }
+fonc principal() : e64 { 0 }

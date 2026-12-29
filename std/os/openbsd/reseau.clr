@@ -1,0 +1,7 @@
+const STD_NET_SOCKADDR_A_LEN: bool = ✅
+const STD_NET_SOL_SOCKET: e32 = 0xFFFF
+const STD_NET_SO_REUSEADDR: e32 = 4
+const STD_NET_SO_RCVTIMEO: e32 = 0x1006
+const STD_NET_SO_SNDTIMEO: e32 = 0x1005
+
+importer "std/interne/posix_reseau.clr"

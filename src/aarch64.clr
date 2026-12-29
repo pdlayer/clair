@@ -1,0 +1,199 @@
+((( AArch64 little-endian. Les registres logiques sont communs aux deux encodeurs.
+    x0..x7 : paramètres C, x8 : accumulateur, x16/x17 : temporaires,
+    x18 réservé à la plateforme, x19..x23 préservés, x29 FP, x30 LR. )))
+importer "commun.clr"
+
+fonc arm_r(r: n64) : n64 {
+    fixe regs: [n64; 18] = [8, 3, 2, 19, 31, 29, 1, 0, 4, 5, 10, 11, 20, 21, 22, 23, 6, 7]
+    regs[r]
+}
+
+fonc arm_v(r: n64) : n64 {
+    ((( Éviter les registres préservés v8..v15. )))
+    si r >= 8 { r + 8 } sinon { r }
+}
+
+fonc arm_cc(cc: n8) : n64 {
+    fixe codes: [n64; 16] = [6, 7, 3, 2, 0, 1, 9, 8, 4, 5, 6, 7, 11, 10, 13, 12]
+    codes[cc comme n64]
+}
+
+fonc arm_imm(mut enc: Encodeur, rd: n64, val: n64) {
+    enc.code.u32(0xD2800000 | ((val & 65535) << 5) | rd)
+    pour i dans 1..4 {
+        fixe part = (val >> (i * 16)) & 65535
+        si part != 0 { enc.code.u32(0xF2800000 | (i << 21) | (part << 5) | rd) }
+    }
+}
+
+fonc arm_mov(mut enc: Encodeur, rd: n64, rn: n64) {
+    si rd == 31 ou rn == 31 {
+        enc.code.u32(0x91000000 | (rn << 5) | rd)
+    } sinon {
+        enc.code.u32(0xAA0003E0 | (rn << 16) | rd)
+    }
+}
+
+fonc arm_adresse(mut enc: Encodeur, rd: n64, rn: n64, disp: e64) {
+    si disp >= -4095 et disp <= 4095 {
+        fixe val: n64 = si disp < 0 { (0 - disp) comme n64 } sinon { disp comme n64 }
+        fixe op: n64 = si disp < 0 { 0xD1000000 } sinon { 0x91000000 }
+        enc.code.u32(op | (val << 10) | (rn << 5) | rd)
+    } sinon {
+        enc.arm_imm(17, disp comme n64)
+        enc.code.u32(0x8B316000 | (rn << 5) | rd)
+    }
+}
+
+fonc arm_mem(mut enc: Encodeur, op: n64, rt: n64, base: n64, disp: e64) {
+    var rn = arm_r(base)
+    var d = disp
+    si d < -256 ou d > 255 ou rn == 31 {
+        enc.arm_adresse(16, rn, d)
+        rn = 16
+        d = 0
+    }
+    enc.code.u32(op | (((d comme n64) & 511) << 12) | (rn << 5) | arm_r(rt))
+}
+
+fonc arm_pile(mut enc: Encodeur, r: n64, empiler: bool) {
+    si r == RBP() {
+        ((( stp x29,x30,[sp,#-16]! / ldp x29,x30,[sp],#16 )))
+        si empiler { enc.code.u32(0xA9BF7BFD) } sinon { enc.code.u32(0xA8C17BFD) }
+    } sinon si empiler {
+        enc.arm_adresse(31, 31, -8)
+        enc.arm_mem(0xF8000000, r, RSP(), 0)
+    } sinon {
+        enc.arm_mem(0xF8400000, r, RSP(), 0)
+        enc.arm_adresse(31, 31, 8)
+    }
+}
+
+fonc patch_cadre(mut enc: Encodeur, pos: n64, taille: n64) {
+    enc.charger_pile(taille + enc.pic_temp)
+    si cible_arm(enc.cible) {
+        enc.code.patch_u32(pos, 0xD2800010 | ((taille & 65535) << 5))
+        enc.code.patch_u32(pos + 4, 0xF2A00010 | ((taille >> 16) << 5))
+    } sinon { enc.code.patch_u32(pos, taille) }
+}
+
+fonc arm_branche(mut enc: Encodeur, nom: Chaîne, op: n64) {
+    fixe pos = enc.code.longueur()
+    enc.patch_offs.pousser(pos)
+    enc.patch_rips.pousser(pos)
+    enc.patch_cibles.pousser(nom.cloner())
+    enc.code.u32(op)
+}
+
+fonc arm_reloc(mut enc: Encodeur, rd: n64, nature: RelocKind, idx: n64, nom: Chaîne) {
+    fixe pos = enc.code.longueur()
+    enc.relocs.pousser(Reloc(offset_disp: pos, next_rip: pos, kind: nature, idx: idx, nom: nom.cloner()))
+    enc.code.u32(rd)
+    enc.code.u32(0)
+    si nature == RelocKind.RelGot { enc.code.u32(0xF9400000 | (rd << 5) | rd) }
+}
+
+((( ADRP utilise des pages de 4 Kio, même sur Darwin à pages de 16 Kio. )))
+fonc patch_adresse(mut code: TamponOctets, cible: Cible, pos: n64, pc: n64, adresse: n64) {
+    si non cible_arm(cible) {
+        code.patch_i32(pos, (adresse comme e64) - (pc comme e64))
+        rendre
+    }
+    fixe rd = code.octets[pos] comme n64
+    fixe pages = ((adresse >> 12) comme e64) - ((pc >> 12) comme e64)
+    fixe imm = (pages comme n64) & 0x1FFFFF
+    code.patch_u32(pos, 0x90000000 | ((imm & 3) << 29) | ((imm >> 2) << 5) | rd)
+    code.patch_u32(pos + 4, 0x91000000 | ((adresse & 4095) << 10) | (rd << 5) | rd)
+}
+
+fonc arm_alu(mut enc: Encodeur, op: n8, dst: n64, src: n64) {
+    fixe rn = arm_r(dst)
+    fixe rm = arm_r(src)
+    var rd = rn
+    var ins: n64 = 0xAB000000
+    si op == 0x29 { ins = 0xEB000000 }
+    sinon si op == 0x21 { ins = 0xEA000000 }
+    sinon si op == 0x09 { ins = 0xAA000000 }
+    sinon si op == 0x31 { ins = 0xCA000000 }
+    sinon si op == 0x39 { ins = 0xEB000000; rd = 31 }
+    sinon si op == 0x85 { ins = 0xEA000000; rd = 31 }
+    enc.code.u32(ins | (rm << 16) | (rn << 5) | rd)
+}
+
+fonc arm_mul(mut enc: Encodeur, dst: n64, src: n64, signe: bool) {
+    fixe rd = arm_r(dst)
+    fixe rm = arm_r(src)
+    fixe haut: n64 = si signe { 0x9B407C10 } sinon { 0x9BC07C10 }
+    enc.code.u32(haut | (rm << 16) | (rd << 5))
+    enc.code.u32(0x9B007C00 | (rm << 16) | (rd << 5) | rd)
+    si signe {
+        enc.code.u32(0xEB80FE1F | (rd << 16)) ((( cmp x16,rd,asr #63 )))
+    } sinon {
+        enc.arm_mov(2, 16)
+        enc.code.u32(0xF100021F)
+    }
+    ((( Le produit déborde si la comparaison diffère. Reporter le résultat dans V. )))
+    enc.code.u32(0x9A9F07F0) ((( cset x16,ne )))
+    enc.code.u32(0xD3410210) ((( lsl x16,x16,#63 )))
+    enc.code.u32(0xAB10021F)
+}
+
+fonc arm_div(mut enc: Encodeur, src: n64, signe: bool) {
+    fixe rm = arm_r(src)
+    fixe op: n64 = si signe { 0x9AC00C00 } sinon { 0x9AC00800 }
+    enc.code.u32(op | (rm << 16) | (8 << 5) | 16)
+    enc.code.u32(0x9B00A202 | (rm << 16)) ((( msub x2,x16,rm,x8 )))
+    enc.arm_mov(8, 16)
+}
+
+fonc arm_fp(mut enc: Encodeur, op: n8, dst: n64, src: n64) {
+    fixe rd = arm_v(dst)
+    fixe rm = arm_v(src)
+    si op == 0x51 { enc.code.u32(0x1E61C000 | (rm << 5) | rd); rendre }
+    var ins: n64 = 0x1E602800
+    si op == 0x59 { ins = 0x1E600800 }
+    sinon si op == 0x5C { ins = 0x1E603800 }
+    sinon si op == 0x5E { ins = 0x1E601800 }
+    sinon si op == 0x5D { ins = 0x1E605800 }
+    sinon si op == 0x5F { ins = 0x1E604800 }
+    enc.code.u32(ins | (rm << 16) | (rd << 5) | rd)
+}
+
+((( printf et snprintf sont des fonctions inline dans les en-têtes UCRT.
+    Sur Windows ARM64, les arguments variables de x0..x7 précèdent ceux de
+    la pile. Les sauvegarder dans cet ordre donne une va_list contiguë. )))
+fonc arm_ucrt_format(mut enc: Encodeur, tampon: bool) {
+    fixe debut: n64 = si tampon { 3 } sinon { 1 }
+    fixe nom = si tampon { "__clair_win_snprintf" } sinon { "__clair_win_printf" }
+    enc.definir_fonction(nom)
+    enc.sub_ri32(RSP(), 64)
+    pour i dans 0..8 {
+        enc.mov_mr64(RSP(), (i * 8) comme e64, reg_arg(i))
+    }
+    enc.push(RBP())
+    enc.mov_rr(RBP(), RSP())
+    si tampon {
+        fixe fmt = enc.enregistrer_import("__stdio_common_vsprintf", 1)
+        enc.mov_rr(RCX(), RDX())
+        enc.mov_rr(RDX(), RSI())
+        enc.mov_rr(RSI(), RDI())
+        enc.mov_ri64(RDI(), 2) ((( _CRT_INTERNAL_PRINTF_STANDARD_SNPRINTF_BEHAVIOR )))
+        enc.mov_ri64(R8(), 0)
+        enc.lea_m(R9(), RBP(), 16 + (debut comme e64) * 8)
+        enc.call_got(fmt)
+    } sinon {
+        fixe sortie = enc.enregistrer_import("__acrt_iob_func", 1)
+        fixe fmt = enc.enregistrer_import("__stdio_common_vfprintf", 1)
+        enc.mov_ri64(RDI(), 1)
+        enc.call_got(sortie)
+        enc.mov_rr(RSI(), RAX())
+        enc.mov_ri64(RDI(), 0)
+        enc.mov_rm64(RDX(), RBP(), 16)
+        enc.mov_ri64(RCX(), 0)
+        enc.lea_m(R8(), RBP(), 16 + (debut comme e64) * 8)
+        enc.call_got(fmt)
+    }
+    enc.pop(RBP())
+    enc.add_ri32(RSP(), 64)
+    enc.ret()
+}

@@ -1,0 +1,6 @@
+fonc principal() : e64 {
+    fixe g: Grand[e32] = Grand.depuis(1)
+    fixe l: Liste[n8] = [1, 2, 3, 4]
+fixe r = (1 comme e32).natif()
+ 0
+}

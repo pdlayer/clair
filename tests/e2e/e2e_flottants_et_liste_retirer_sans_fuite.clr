@@ -1,0 +1,35 @@
+
+fonc principal() : e64 {
+    fixe a: f64 = 1.5
+    fixe b: f64 = 2.25
+    fixe c = a + b
+    afficher(c)
+    fixe d: f64 = 3.05
+    afficher(d)
+    si c > 3.5 {
+        afficher("f64_ok")
+    }
+
+    var l: Liste[Chaîne] = Liste.nouvelle()
+    var s1 = "un"
+    s1.pousser("_tas")
+    var s2 = "deux"
+    s2.pousser("_tas")
+    l.pousser(s1)
+    l.pousser(s2)
+
+    fixe r1 = l.retirer()
+    selon r1 {
+        Présent(v) -> afficher(v)
+        Attente -> {}
+        Aucun -> {}
+    }
+    fixe _ = l.retirer()
+    fixe r3 = l.retirer()
+    selon r3 {
+        Présent(_) -> afficher("inattendu")
+        Attente -> {}
+        Aucun -> afficher("vide_ok")
+    }
+    0
+}

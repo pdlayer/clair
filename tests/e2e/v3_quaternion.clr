@@ -1,0 +1,32 @@
+fonc principal() : e64 {
+    fixe e0 = quaternion.base(0)
+    fixe i = quaternion.base(1)
+    fixe j = quaternion.base(2)
+    fixe k = quaternion.base(3)
+
+    ((( Relations de Hamilton : i^2 = j^2 = k^2 = i*j*k = -1 )))
+    afficher((i * i) == (-e0))
+    afficher((j * j) == (-e0))
+    afficher((k * k) == (-e0))
+    afficher(((i * j) * k) == (-e0))
+    afficher((i * j) == k)
+    afficher((j * i) == (-k))
+    afficher(i.commutateur(j) == (2.0 * k))
+
+    ((( Associativité complète )))
+    fixe p = quaternion(1.0, 2.0, -1.0, 3.0)
+    fixe q = quaternion(-2.0, 0.5, 4.0, -1.5)
+    fixe r = quaternion(3.0, -1.0, 2.0, 0.5)
+    afficher(p.associateur(q, r).norme2() < 0.0001)
+
+    ((( Multiplicativité de la norme, inverse, division, normalisation )))
+    fixe diff_n = (p * q).norme2() - (p.norme2() * q.norme2())
+    afficher(diff_n > -0.0001 et diff_n < 0.0001)
+    afficher((p * p.inverse() - e0).norme2() < 0.0001)
+    afficher(((p / q) * q - p).norme2() < 0.0001)
+    fixe pn = p.normaliser().norme()
+    afficher(pn > 0.9999 et pn < 1.0001)
+    afficher(p.imaginaire().réel())
+    afficher(p comme octonion)
+    0
+}

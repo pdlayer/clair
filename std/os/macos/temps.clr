@@ -1,0 +1,20 @@
+externe "C" {
+    fonc std_clock_gettime(id: e32, temps: PtrMut[e64]) : e32 comme "clock_gettime"
+}
+
+importer "std/interne/posix_temps.clr"
+importer "std/os/macos/sysctl.clr"
+
+fonc depuis_démarrage() : ~n64 {
+    fixe debut: n64 = selon std_sysctl_entier("kern.boottime") {
+        Présent(t) -> t
+        _ -> rendre Aucun
+    }
+    selon secondes_unix() {
+        Présent(t) -> {
+            si t < debut ou debut == 0 { rendre Aucun }
+            Présent(t - debut)
+        }
+        _ -> Aucun
+    }
+}

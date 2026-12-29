@@ -1,0 +1,6 @@
+fonc principal() : e64 {
+    var x: e64 = 1
+    fixe p: PtrMut[e64] = PtrMut.depuis(mut x)
+    p.écrire(2)
+    0
+}

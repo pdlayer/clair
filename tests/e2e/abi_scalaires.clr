@@ -1,0 +1,10 @@
+((( Huit registres entiers AArch64, puis paramètres de largeurs différentes sur la pile. )))
+externe "C" fonc somme_c(a: e64, b: e64, c: e64, d: e64, e: e64, f: e64, g: e64, h: e64, i: n8, j: n16, k: e32, l: e64) : e64 {
+    a + b + c + d + e + f + g + h + (i comme e64) + (j comme e64) + (k comme e64) + l
+}
+
+fonc principal() : e64 {
+    fixe total = non_sûr { somme_c(1, 2, 3, 4, 5, 6, 7, 8, 255, 1024, -100, 10000) }
+    afficher(total)
+    0
+}

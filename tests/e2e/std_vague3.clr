@@ -1,0 +1,125 @@
+importer "std/nombres.clr"
+importer "std/chemin.clr"
+importer "std/fichier.clr"
+importer "std/dossier.clr"
+importer "std/aleatoire.clr"
+importer "std/processus.clr"
+importer "std/reseau.clr"
+importer "std/http.clr"
+
+fonc vers_texte(octets: Liste[n8]) : Chaîne {
+    var out = Chaîne.nouvelle()
+    pour i dans 0..octets.longueur() { out.pousser_octet(octets[i]) }
+    out
+}
+
+fonc principal() : e64 {
+    ((( 1. Aléatoire : CSPRNG, UUID v4, xoshiro256** )))
+    fixe octs = octets_aléatoires(16) @(^_^)
+    afficher(octs.longueur())
+    fixe uuid = uuid_v4() @(^_^)
+    afficher(uuid.longueur() == 36)
+    afficher(uuid.octet(8) == 45 et uuid.octet(13) == 45 et uuid.octet(18) == 45 et uuid.octet(23) == 45)
+    afficher(uuid.octet(14) == 52)
+    fixe vchar = uuid.octet(19)
+    afficher(vchar == 56 ou vchar == 57 ou vchar == 97 ou vchar == 98)
+
+    var g1 = generateur_depuis_graine(42)
+    var g2 = generateur_depuis_graine(42)
+    afficher(suivant_n64(mut g1) == suivant_n64(mut g2))
+    fixe borne = suivant_entre(mut g1, 10, 20) @(^_^)
+    afficher(borne >= 10 et borne < 20)
+    fixe fl = suivant_f64(mut g1)
+    afficher(fl >= 0.0 et fl < 1.0)
+    selon suivant_entre(mut g1, 5, 5) {
+        ErreurAleatoire.BorneInvalide -> afficher("borne")
+        _ -> afficher("autre")
+    }
+
+    ((( 2. Fichiers & dossiers v2 )))
+    var nom_tmp = "clair_std_v3_"
+    nom_tmp.pousser(décimal(identifiant_processus()))
+    fixe base = joindre_chemin(dossier_temporaire(), nom_tmp)
+    fixe dir_a = joindre_chemin(base, "a")
+    fixe dir_b = joindre_chemin(dir_a, "b")
+    créer_dossiers(dir_b) @(^_^)
+    afficher(est_dossier(dir_b))
+
+    fixe f1 = joindre_chemin(dir_b, "f1.txt")
+    fixe f2 = joindre_chemin(dir_b, "f2.txt")
+    fixe f3 = joindre_chemin(dir_b, "f3.txt")
+    écrire_fichier(f1, "bonjour") @(^_^)
+    ajouter_fichier(f1, " clair") @(^_^)
+    afficher(taille_fichier(f1) @(^_^))
+    copier_fichier(f1, f2) @(^_^)
+    renommer(f2, f3) @(^_^)
+    afficher(lire_fichier(f3) @(^_^))
+
+    supprimer_fichier(f1) @(^_^)
+    supprimer_fichier(f3) @(^_^)
+    supprimer_dossier(dir_b) @(^_^)
+    supprimer_dossier(dir_a) @(^_^)
+    supprimer_dossier(base) @(^_^)
+    afficher(existe(f1))
+    afficher(est_dossier(base))
+
+    ((( 3. Processus )))
+    afficher(identifiant_processus() > 0)
+    fixe sp = exécuter_commande("printf bonjour_clair") @(^_^)
+    afficher(sp.code)
+    afficher(sp.sortie)
+    afficher(exécuter_statut("exit 7") @(^_^))
+    afficher(échapper_shell("a'b"))
+
+    ((( 4. Réseau TCP IPv4 et HTTP/1.1 sur loopback )))
+    afficher(analyser_ipv4("127.0.0.1").état() == ✅)
+    afficher(analyser_ipv4("999.0.0.1").état() == ❌)
+    fixe ip_loc = résoudre_ipv4("localhost") @(^_^)
+    afficher(ip_loc[0] == 127 et ip_loc[3] == 1)
+
+    fixe srv = tcp_écouter("127.0.0.1", 0) @(^_^)
+    afficher(srv.port > 0)
+
+    fixe vide_hdr: Liste[EnteteHttp] = Liste.nouvelle()
+    fixe req_brut = construire_requete_http("GET", "127.0.0.1", "/ping?ok=1", vide_hdr, "") @(^_^)
+    var hdr_rep: Liste[EnteteHttp] = Liste.nouvelle()
+    hdr_rep.pousser(EnteteHttp(nom: "X-Clair", valeur: "vague3"))
+    fixe rep_brut_srv = construire_reponse_http(200, "OK", hdr_rep, "pong") @(^_^)
+
+    var req_eff: Chaîne = req_brut.cloner()
+    var rep_eff: Chaîne = rep_brut_srv.cloner()
+    var cli_ok = ✅
+    fixe cli = tcp_connecter("127.0.0.1", srv.port) attraper _ {
+        cli_ok = ❌
+        SocketTcp(descripteur: -1)
+    }
+    si cli_ok {
+        fixe acc = tcp_accepter(srv) @(^_^)
+        tcp_écrire_texte(cli, req_brut) @(^_^)
+        fixe recu = tcp_lire(acc, 4096) @(^_^)
+        req_eff = vers_texte(recu)
+        tcp_écrire_texte(acc, rep_brut_srv) @(^_^)
+        tcp_fermer(acc) @(^_^)
+        rep_eff = tcp_lire_texte(cli) @(^_^)
+        tcp_fermer(cli) @(^_^)
+    }
+    tcp_fermer_serveur(srv) @(^_^)
+
+    fixe req = analyser_requete_http(req_eff) @(^_^)
+    afficher(req.methode)
+    afficher(req.chemin)
+    fixe rep = analyser_reponse_http(rep_eff) @(^_^)
+    afficher(rep.statut)
+    afficher(entete_http(rep.entetes, "x-clair") @(^_^))
+    afficher(rep.corps)
+
+    fixe chunked_raw = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nwiki\r\n5\r\npedia\r\n0\r\n\r\n"
+    fixe rep_c = analyser_reponse_http(chunked_raw) @(^_^)
+    afficher(rep_c.corps)
+
+    selon http_get("https://exemple.fr") {
+        ErreurHttp.ProtocoleNonSupporte -> afficher("non_supporte")
+        _ -> afficher("autre")
+    }
+    0
+}

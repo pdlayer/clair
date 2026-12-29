@@ -1,0 +1,84 @@
+erreur E { Boom }
+
+copie forme PaireG {
+    a: Grand[e32]
+    b: Petit[e64]
+}
+
+forme Mixte {
+    g: Grand[e32]
+    nom: Chaîne
+}
+
+fonc creer_mixte(x: e32) : Mixte {
+    Mixte( g: Grand.depuis(x), nom: "abc" )
+}
+
+fonc extraire_g(prendre m: Mixte) : Grand[e32] {
+    m.g
+}
+
+fonc ok_g(x: e32) : E!Grand[e32] {
+    Grand.depuis(x)
+}
+
+fonc err_g() : E!Grand[e32] {
+    échouer E.Boom
+}
+
+fonc principal() : e64 {
+    fixe g: Grand[e32] = Grand.depuis(5)
+    afficher(g.natif())
+    ((( double swap contrôlé )))
+    var p = PaireG( a: Grand.depuis(0x01020304), b: Petit.depuis(-2) )
+    afficher(p.a.natif())
+    afficher(p.b.natif())
+    p.a = Grand.depuis(0x05060708)
+    afficher(p.a.natif())
+    var l: Liste[Grand[e32]] = [Grand.depuis(10), Grand.depuis(20)]
+    pour mut x dans mut l {
+        x = Grand.depuis(x.natif() + 1)
+    }
+    afficher(l[0].natif())
+    afficher(l[1].natif())
+    fixe ret = l.retirer()
+    selon ret {
+        Présent(x) -> { afficher(x.natif()); pour b dans x.octets() { afficher(b) } }
+        Attente -> afficher("attente")
+        Aucun -> afficher("aucun")
+    }
+
+    fixe att: ~Grand[e32] = Attente
+    selon att {
+        Présent(x) -> afficher(x.natif())
+        Attente -> afficher("attente_ok")
+        Aucun -> afficher("aucun")
+    }
+    fixe auc: ~Grand[e32] = Aucun
+    selon auc {
+        Présent(x) -> afficher(x.natif())
+        Attente -> afficher("attente")
+        Aucun -> afficher("aucun_ok")
+    }
+    var pt: ~Grand[e32] = Présent(Grand.depuis(0x01020304))
+    selon prendre pt {
+        Présent(x) -> { afficher(x.natif()); afficher(x.octets().longueur()) }
+        Attente -> afficher("attente")
+        Aucun -> afficher("aucun")
+    }
+
+    fixe mix = creer_mixte(0x0A0B0C0D)
+    afficher(mix.g.natif())
+    afficher(mix.nom)
+    fixe ge = extraire_g(mix)
+    afficher(ge.natif())
+    pour b dans ge.octets() { afficher(b) }
+
+    fixe ok = ok_g(-2) attraper _ { Grand.depuis(0) }
+    afficher(ok.natif())
+    fixe err = err_g() attraper _ { Grand.depuis(0) }
+    afficher(err.natif())
+    ((( !~Grand via depuis_octets )))
+    fixe oct: Liste[n8] = [1, 2, 3, 4]
+    0
+}

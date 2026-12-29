@@ -1,0 +1,3 @@
+@pile(1 Mo)
+fonc boucler(n: n64) : n64 { boucler(n) }
+fonc principal() : e64 { 0 }

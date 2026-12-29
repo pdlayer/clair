@@ -1,0 +1,180 @@
+((( Hachages cryptographiques SHA-256 et SHA-1 (FIPS 180-4). )))
+
+const STD_SHA256_K: [n32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]
+
+fonc std_rotr32(x: n32, n: n32) : n32 { (x >> n) | (x << (32 - n)) }
+fonc std_rotl32(x: n32, n: n32) : n32 { (x << n) | (x >> (32 - n)) }
+
+fonc std_vers_octets_texte(s: Chaîne) : Liste[n8] {
+    var out: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..s.longueur() { out.pousser(s.octet(i)) }
+    out
+}
+
+fonc std_hex_octet(b: n8) : Chaîne {
+    fixe table = "0123456789abcdef"
+    var s = Chaîne.nouvelle()
+    s.pousser_octet(table.octet(((b >> 4) & 15) comme n64))
+    s.pousser_octet(table.octet((b & 15) comme n64))
+    s
+}
+
+fonc std_lire_be32(buf: Liste[n8], off: n64) : n32 {
+    (((buf[off] comme n64) << 24) |
+     ((buf[off + 1] comme n64) << 16) |
+     ((buf[off + 2] comme n64) << 8) |
+     (buf[off + 3] comme n64)) comme n32
+}
+
+((( Calcule l'empreinte SHA-256 (32 octets, FIPS 180-4) de `donnees`. )))
+fonc sha256(donnees: Liste[n8]) : [n8; 32] {
+    var h: [n32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+    ]
+    fixe bit_len = donnees.longueur() * 8
+    var msg: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..donnees.longueur() { msg.pousser(donnees[i]) }
+    msg.pousser(0x80)
+    tant (msg.longueur() % 64) != 56 { msg.pousser(0) }
+    fixe be_len: Grand[n64] = Grand.depuis(bit_len)
+    pour b dans be_len.octets() { msg.pousser(b) }
+
+    var w: [n32; 64] = [0; 64]
+    var bloc: n64 = 0
+    fixe total = msg.longueur()
+    tant bloc < total {
+        pour i dans 0..16 {
+            w[i] = std_lire_be32(msg, bloc + (i comme n64) * 4)
+        }
+        pour i dans 16..64 {
+            fixe w15 = w[i - 15]
+            fixe w2 = w[i - 2]
+            fixe s0 = std_rotr32(w15, 7) ^ std_rotr32(w15, 18) ^ (w15 >> 3)
+            fixe s1 = std_rotr32(w2, 17) ^ std_rotr32(w2, 19) ^ (w2 >> 10)
+            w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
+        }
+        var a = h[0]; var b = h[1]; var c = h[2]; var d = h[3]
+        var e = h[4]; var f = h[5]; var g = h[6]; var hv = h[7]
+        pour i dans 0..64 {
+            fixe S1 = std_rotr32(e, 6) ^ std_rotr32(e, 11) ^ std_rotr32(e, 25)
+            fixe ch = (e & f) ^ ((~e) & g)
+            fixe t1 = hv +% S1 +% ch +% STD_SHA256_K[i] +% w[i]
+            fixe S0 = std_rotr32(a, 2) ^ std_rotr32(a, 13) ^ std_rotr32(a, 22)
+            fixe maj = (a & b) ^ (a & c) ^ (b & c)
+            fixe t2 = S0 +% maj
+            hv = g; g = f; f = e; e = d +% t1
+            d = c; c = b; b = a; a = t1 +% t2
+        }
+        h[0] = h[0] +% a; h[1] = h[1] +% b; h[2] = h[2] +% c; h[3] = h[3] +% d
+        h[4] = h[4] +% e; h[5] = h[5] +% f; h[6] = h[6] +% g; h[7] = h[7] +% hv
+        bloc += 64
+    }
+
+    var out: [n8; 32] = [0; 32]
+    pour i dans 0..8 {
+        fixe mot: Grand[n32] = Grand.depuis(h[i])
+        fixe octs = mot.octets()
+        pour j dans 0..4 {
+            out[i * 4 + j] = octs[j]
+        }
+    }
+    out
+}
+
+((( Calcule l'empreinte SHA-256 de `donnees` sous forme de chaîne hexadécimale minuscule (64 caractères). )))
+fonc sha256_hex(donnees: Liste[n8]) : Chaîne {
+    fixe d = sha256(donnees)
+    var s = Chaîne.nouvelle()
+    pour i dans 0..32 { s.pousser(std_hex_octet(d[i])) }
+    s
+}
+
+((( Calcule l'empreinte SHA-256 des octets bruts de `s` en hexadécimal minuscule. )))
+fonc sha256_texte(s: Chaîne) : Chaîne {
+    sha256_hex(std_vers_octets_texte(s))
+}
+
+((( Calcule l'empreinte SHA-1 (20 octets, FIPS 180-4) de `donnees`. )))
+fonc sha1(donnees: Liste[n8]) : [n8; 20] {
+    var h0: n32 = 0x67452301
+    var h1: n32 = 0xefcdab89
+    var h2: n32 = 0x98badcfe
+    var h3: n32 = 0x10325476
+    var h4: n32 = 0xc3d2e1f0
+
+    fixe bit_len = donnees.longueur() * 8
+    var msg: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..donnees.longueur() { msg.pousser(donnees[i]) }
+    msg.pousser(0x80)
+    tant (msg.longueur() % 64) != 56 { msg.pousser(0) }
+    fixe be_len: Grand[n64] = Grand.depuis(bit_len)
+    pour b dans be_len.octets() { msg.pousser(b) }
+
+    var w: [n32; 80] = [0; 80]
+    var bloc: n64 = 0
+    fixe total = msg.longueur()
+    tant bloc < total {
+        pour i dans 0..16 {
+            w[i] = std_lire_be32(msg, bloc + (i comme n64) * 4)
+        }
+        pour i dans 16..80 {
+            w[i] = std_rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1)
+        }
+        var a = h0; var b = h1; var c = h2; var d = h3; var e = h4
+        pour i dans 0..80 {
+            var f: n32 = 0
+            var k: n32 = 0
+            si i < 20 {
+                f = (b & c) | ((~b) & d)
+                k = 0x5a827999
+            } sinon si i < 40 {
+                f = b ^ c ^ d
+                k = 0x6ed9eba1
+            } sinon si i < 60 {
+                f = (b & c) | (b & d) | (c & d)
+                k = 0x8f1bbcdc
+            } sinon {
+                f = b ^ c ^ d
+                k = 0xca62c1d6
+            }
+            fixe temp = std_rotl32(a, 5) +% f +% e +% k +% w[i]
+            e = d; d = c; c = std_rotl32(b, 30); b = a; a = temp
+        }
+        h0 = h0 +% a; h1 = h1 +% b; h2 = h2 +% c; h3 = h3 +% d; h4 = h4 +% e
+        bloc += 64
+    }
+
+    var mots: [n32; 5] = [h0, h1, h2, h3, h4]
+    var out: [n8; 20] = [0; 20]
+    pour i dans 0..5 {
+        fixe mot: Grand[n32] = Grand.depuis(mots[i])
+        fixe octs = mot.octets()
+        pour j dans 0..4 {
+            out[i * 4 + j] = octs[j]
+        }
+    }
+    out
+}
+
+((( Calcule l'empreinte SHA-1 de `donnees` sous forme de chaîne hexadécimale minuscule (40 caractères). )))
+fonc sha1_hex(donnees: Liste[n8]) : Chaîne {
+    fixe d = sha1(donnees)
+    var s = Chaîne.nouvelle()
+    pour i dans 0..20 { s.pousser(std_hex_octet(d[i])) }
+    s
+}
+
+((( Calcule l'empreinte SHA-1 des octets bruts de `s` en hexadécimal minuscule. )))
+fonc sha1_texte(s: Chaîne) : Chaîne {
+    sha1_hex(std_vers_octets_texte(s))
+}

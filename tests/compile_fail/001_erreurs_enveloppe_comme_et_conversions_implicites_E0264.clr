@@ -1,0 +1,6 @@
+fonc f(x: e32) : e32 { x }
+fonc principal() : e64 {
+    fixe g: Grand[e32] = Grand.depuis(1)
+    f(g)
+    0
+}

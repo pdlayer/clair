@@ -1,0 +1,19 @@
+importer "std/os/linux/syscall.clr"
+
+externe "C" {
+    fonc std_popen(cmd: Ptr[n8], mode: Ptr[n8]) : PtrMut[n8] comme "popen"
+    fonc std_pclose(f: PtrMut[n8]) : e32 comme "pclose"
+    fonc std_system(cmd: Ptr[n8]) : e32 comme "system"
+}
+
+fonc std_os_decoder_statut(st: e32) : e64 {
+    si st < 0 { rendre -1 }
+    si (st & 127) == 0 {
+        rendre ((st >> 8) & 255) comme e64
+    }
+    (128 + (st & 127)) comme e64
+}
+
+fonc std_os_pid() : n64 {
+    non_sûr { Sys.appel_système(std_nr_getpid()) } comme n64
+}

@@ -1,0 +1,3 @@
+@sans_allocation
+fonc appliquer(f: fonc(e64) : e64, x: e64) : e64 { f(x) }
+fonc principal() : e64 { 0 }

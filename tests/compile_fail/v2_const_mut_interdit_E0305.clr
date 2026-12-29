@@ -1,0 +1,6 @@
+const C: e64 = 1
+
+fonc principal() : e64 {
+    C = 2
+    0
+}

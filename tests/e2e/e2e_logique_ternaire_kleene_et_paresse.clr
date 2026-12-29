@@ -1,0 +1,50 @@
+
+fonc effet(mut c: e64, r: tri) : tri {
+    c += 1
+    r
+}
+
+fonc principal() : e64 {
+    var appels = 0
+
+    ((( faux et effet(...) ne doit PAS appeler effet )))
+    fixe r1 = faux et effet(mut appels, inconnu)
+    afficher(r1)
+    afficher(appels)
+
+    ((( inconnu et faux DOIT appeler effet et renvoyer faux )))
+    fixe r2 = inconnu et effet(mut appels, faux)
+    afficher(r2)
+    afficher(appels)
+
+    ((( inconnu ou vrai DOIT appeler effet et renvoyer vrai )))
+    fixe r3 = inconnu ou effet(mut appels, vrai)
+    afficher(r3)
+    afficher(appels)
+
+    ((( vrai ou effet(...) court-circuite )))
+    fixe r4 = vrai ou effet(mut appels, faux)
+    afficher(r4)
+    afficher(appels)
+
+    ((( non inconnu == inconnu )))
+    fixe r5 = non inconnu
+    afficher(r5)
+    si r5 == inconnu { afficher("identite_ok") }
+
+    ((( comparaisons de ~e64 )))
+    fixe a: ~e64 = Présent(5)
+    fixe b: ~e64 = Attente
+    fixe c: ~e64 = Aucun
+    afficher(a == Présent(5))
+    afficher(a == b)
+    afficher(a == c)
+    afficher(c == Aucun)
+    afficher(b == Attente)
+    afficher(a > Présent(2))
+    afficher(a > b)
+    afficher(a.état())
+    afficher(b.état())
+    afficher(c.état())
+    0
+}

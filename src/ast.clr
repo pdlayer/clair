@@ -1,0 +1,265 @@
+((( Arbre syntaxique abstrait (AST) du compilateur Clair )))
+
+importer "commun.clr"
+
+copie choix ModePassage {
+    ModePret
+    ModeMut
+    ModePrendre
+}
+
+copie choix OpUnaire {
+    OpNeg
+    OpNon
+    OpNotBit
+}
+
+copie choix OpBinaire {
+    OpPlus
+    OpMoins
+    OpFois
+    OpDiv
+    OpMod
+    OpPlusWrap
+    OpMoinsWrap
+    OpFoisWrap
+    OpEgal
+    OpDiff
+    OpInf
+    OpInfEg
+    OpSup
+    OpSupEg
+    OpEt
+    OpOu
+    OpEtBit
+    OpOuBit
+    OpXorBit
+    OpDecG
+    OpDecD
+}
+
+forme FacteurDim {
+    nom: Chaîne
+    exp: e64
+}
+
+forme UniteDef {
+    nom: Chaîne
+    a_def: bool
+    facteur_num: n64
+    facteur_den: n64
+    facteurs: Liste[FacteurDim]
+}
+
+choix TypeExpr {
+    TyNomme(Chaîne, Liste[TypeExpr])
+    TyTernaire(Boîte[TypeExpr])
+    TyUnionErreur(~Chaîne, Boîte[TypeExpr])
+    TyFoncPtr(bool, Liste[ModePassage], Liste[TypeExpr], Boîte[TypeExpr])
+    TyUnite(Boîte[TypeExpr], Liste[FacteurDim])
+    TyTableau(Boîte[TypeExpr], n64, ~Chaîne)
+}
+
+forme Param {
+    mode: ModePassage
+    nom: Chaîne
+    ty: ~TypeExpr
+}
+
+forme ChampDef {
+    nom: Chaîne
+    ty: TypeExpr
+}
+
+forme StructDef {
+    est_copie: bool
+    nom: Chaîne
+    champs: Liste[ChampDef]
+}
+
+forme VarianteDef {
+    nom: Chaîne
+    champs: Liste[TypeExpr]
+}
+
+forme EnumDef {
+    est_copie: bool
+    nom: Chaîne
+    variantes: Liste[VarianteDef]
+}
+
+forme ErreurDef {
+    nom: Chaîne
+    variantes: Liste[Chaîne]
+}
+
+forme Bloc {
+    instructions: Liste[Instruction]
+    finale: ~Boîte[Expr]
+}
+
+forme Fonction {
+    nom: Chaîne
+    params: Liste[Param]
+    retour: ~TypeExpr
+    corps: Bloc
+    est_externe_c: bool
+    nom_export_c: ~Chaîne
+    sans_evasion: bool
+    sans_allocation: bool
+    sans_copie: bool
+    limite_pile: n64
+}
+
+forme ExterneFonc {
+    nom: Chaîne
+    nom_c: Chaîne
+    params: Liste[Param]
+    variadique: bool
+    retour: ~TypeExpr
+}
+
+forme ExterneBloc {
+    abi: Chaîne
+    bib: ~Chaîne
+    fonctions: Liste[ExterneFonc]
+}
+
+forme GlobaleDef {
+    est_const: bool
+    est_mut: bool
+    nom: Chaîne
+    ty: ~TypeExpr
+    init: Expr
+}
+
+choix Element {
+    ElImporter(Chaîne)
+    ElFonction(Fonction)
+    ElStruct(StructDef)
+    ElEnum(EnumDef)
+    ElErreur(ErreurDef)
+    ElUnite(UniteDef)
+    ElGlobale(GlobaleDef)
+    ElExterneBloc(ExterneBloc)
+}
+
+forme Programme {
+    elements: Liste[Element]
+}
+
+choix Instruction {
+    InstSoit(bool, Chaîne, ~TypeExpr, Expr)
+    InstAssign(Expr, ~OpBinaire, Expr)
+    InstExpr(Expr)
+}
+
+forme ArgAppel {
+    a_mode: bool
+    mode: ModePassage
+    expr: Expr
+}
+
+forme LiaisonMotif {
+    est_joker: bool
+    est_mut: bool
+    nom: Chaîne
+}
+
+choix ElemMotifOctet {
+    OctetLit(n8)
+    OctetJoker(n64)
+    OctetLiaison(Chaîne, TypeExpr)
+    OctetReste(~Chaîne)
+}
+
+choix Motif {
+    MotJoker
+    MotIdent(Chaîne)
+    MotVrai
+    MotFaux
+    MotInconnu
+    MotConflit
+    MotEntier(e64)
+    MotPresent(LiaisonMotif)
+    MotAttente
+    MotAucun
+    MotVariante(Chaîne, Chaîne, Liste[LiaisonMotif])
+    MotVarianteCourte(Chaîne, Liste[LiaisonMotif])
+    MotType(TypeExpr, LiaisonMotif)
+    MotOctets(Liste[ElemMotifOctet])
+}
+
+forme BrancheSelon {
+    motif: Motif
+    corps: Expr
+}
+
+forme ChampInit {
+    nom: Chaîne
+    valeur: Expr
+}
+
+copie choix Reaction {
+    Observer
+    Affirmer
+    Ignorer
+    Paniquer
+    Propager
+}
+
+forme Visage {
+    absence: Reaction
+    attente: Reaction
+    message: Chaîne
+}
+
+fonc visage_option(v: Visage) : bool {
+    v.absence == Reaction.Ignorer ou v.attente == Reaction.Ignorer
+}
+
+choix Expr {
+    ExEntier(n64)
+    ExFlottant(Chaîne)
+    ExUniteLit(Boîte[Expr], Chaîne)
+    ExChaine(Chaîne)
+    ExCar(n64)
+    ExVrai
+    ExFaux
+    ExInconnu
+    ExConflit
+    ExAttente
+    ExAucun
+    ExPresent(Boîte[Expr])
+    ExIdent(Chaîne)
+    ExChemin(Chaîne, Chaîne)
+    ExVarianteCourte(Chaîne, Liste[Expr])
+    ExUnaire(OpUnaire, Boîte[Expr])
+    ExBinaire(OpBinaire, Boîte[Expr], Boîte[Expr])
+    ExComme(Boîte[Expr], TypeExpr)
+    ExBloc(Bloc)
+    ExNonSur(Bloc)
+    ExSi(Boîte[Expr], Bloc, ~Boîte[Expr], ~Bloc, ~Bloc)
+    ExSelon(ModePassage, Boîte[Expr], Liste[BrancheSelon])
+    ExTant(Boîte[Expr], Bloc)
+    ExBoucle(Bloc)
+    ExPour(ModePassage, Chaîne, Boîte[Expr], Bloc)
+    ExPlage(Boîte[Expr], Boîte[Expr], bool)
+    ExAppel(Boîte[Expr], Liste[ArgAppel])
+    ExAppelMethode(Boîte[Expr], Chaîne, Liste[ArgAppel])
+    ExChamp(Boîte[Expr], Chaîne)
+    ExIndex(Boîte[Expr], Boîte[Expr])
+    ExInitStruct(Chaîne, Liste[ChampInit])
+    ExListeLit(Liste[Expr])
+    ExTableauRep(Boîte[Expr], n64, ~Chaîne)
+    ExTailleDe(TypeExpr)
+    ExAlignDe(TypeExpr)
+    ExVisage(Boîte[Expr], Visage)
+    ExEssayer(Boîte[Expr])
+    ExAttraper(Boîte[Expr], Chaîne, Bloc)
+    ExEchouer(Boîte[Expr])
+    ExRendre(~Boîte[Expr])
+    ExRompre(~Boîte[Expr])
+    ExContinuer
+    ExPanique(Boîte[Expr])
+}

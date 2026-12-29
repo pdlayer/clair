@@ -1,0 +1,12 @@
+const ART: Chaîne = """ /\
+"  "" \x41
+  \"""
+fonc principal() : e64 {
+    afficher(ART)
+    afficher("""""".longueur())
+    afficher("\xC3\xa9")
+    fixe octets = "\x00\xFf\x1bA"
+    afficher(octets.longueur())
+    pour i dans 0..octets.longueur() { afficher(octets.octet(i)) }
+    0
+}

@@ -1,0 +1,7 @@
+
+fonc maj(mut a: e64, b: e64) { a += b }
+fonc principal() : e64 {
+    var x = 10
+    maj(mut x, x)
+    0
+}

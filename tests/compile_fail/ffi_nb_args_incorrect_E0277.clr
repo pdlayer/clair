@@ -1,0 +1,10 @@
+externe "C" {
+    fonc strlen(s: Ptr[n8]) : n64
+}
+
+fonc principal() : e64 {
+    non_sûr {
+        fixe _ = strlen()
+    }
+    0
+}

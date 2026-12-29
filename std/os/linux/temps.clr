@@ -1,0 +1,11 @@
+importer "std/os/linux/syscall.clr"
+
+fonc std_clock_gettime(id: e32, temps: PtrMut[e64]) : e32 {
+    fixe rc = non_sûr { Sys.appel_système(std_nr_clock_gettime(), id comme e64, temps.comme_adresse()) }
+    si rc < 0 { -1 } sinon { 0 }
+}
+
+importer "std/interne/posix_temps.clr"
+
+((( CLOCK_BOOTTIME (7) inclut le temps de suspension. )))
+fonc depuis_démarrage() : ~n64 { std_horloge(7) }

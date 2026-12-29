@@ -1,0 +1,10 @@
+fonc vers_libre(x) {
+    x
+}
+
+fonc principal() : e64 {
+    fixe v = vers_libre("abc")
+    fixe n: e64 = v comme e64
+    afficher(n)
+    0
+}

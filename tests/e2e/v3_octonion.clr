@@ -1,0 +1,41 @@
+fonc principal() : e64 {
+    fixe e0 = octonion.base(0)
+    fixe e1 = octonion.base(1)
+    fixe e2 = octonion.base(2)
+    fixe e3 = octonion.base(3)
+    fixe e4 = octonion.base(4)
+    fixe e7 = octonion.base(7)
+
+    ((( Anti-commutativité et table de base : e1*e2 == e3, e2*e1 == -e3 )))
+    afficher((e1 * e2) == e3)
+    afficher((e2 * e1) == (-e3))
+    afficher(e1.commutateur(e2) == (2.0 * e3))
+
+    ((( Non-associativité : [e1, e2, e4] = (e1*e2)*e4 - e1*(e2*e4) = 2*e7 )))
+    fixe assoc = e1.associateur(e2, e4)
+    afficher(assoc.norme() > 1.99 et assoc.norme() < 2.01)
+    afficher(assoc.composante(7) == 2.0 ou assoc.composante(7) == -2.0)
+
+    ((( Identité des 8 carrés de Degen-Graves : N(x*y) == N(x)*N(y) )))
+    fixe x = octonion(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
+    fixe y = octonion(2.0, -1.0, 0.5, 3.0, -2.0, 1.0, -0.5, 4.0)
+    fixe diff_norm = (x * y).norme2() - (x.norme2() * y.norme2())
+    afficher(diff_norm > -0.0001 et diff_norm < 0.0001)
+
+    ((( Alternativité : [x, x, y] == 0 )))
+    fixe alt = x.associateur(x, y)
+    afficher(alt.norme2() < 0.0001)
+
+    ((( Inverse et division : x * x^-1 == 1, (x / y) * y == x )))
+    fixe un = x * x.inverse()
+    afficher((un - e0).norme2() < 0.0001)
+    fixe rec = (x / y) * y
+    afficher((rec - x).norme2() < 0.0001)
+
+    ((( Conjugué, réel, imaginaire, composante, afficher )))
+    afficher(x.réel())
+    afficher(x.imaginaire().réel())
+    afficher(x.conjugué().composante(3))
+    afficher(e1 + (2.0 * e2))
+    0
+}

@@ -1,0 +1,2 @@
+fonc f(g: Grand[e32]) : e32 { g }
+fonc principal() : e64 { 0 }

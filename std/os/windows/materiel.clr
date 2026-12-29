@@ -1,0 +1,86 @@
+importer "std/environnement.clr"
+importer "std/texte.clr"
+importer "std/octets.clr"
+
+externe "C" depuis "advapi32.dll" {
+    fonc std_win_reg_get(
+        hkey: n64,
+        subkey: Ptr[n8],
+        val: Ptr[n8],
+        flags: n32,
+        ptype: PtrMut[n32],
+        data: PtrMut[n8],
+        pcb: PtrMut[n32]
+    ) : e32 comme "RegGetValueA"
+}
+
+externe "C" depuis "kernel32.dll" {
+    fonc std_win_mem_status(buf: PtrMut[n8]) : e32 comme "GlobalMemoryStatusEx"
+    fonc std_win_sys_info(buf: PtrMut[n8]) comme "GetSystemInfo"
+    fonc std_win_disk_free(
+        chemin: Ptr[n8],
+        libre_appelant: PtrMut[n64],
+        total: PtrMut[n64],
+        libre_total: PtrMut[n64]
+    ) : e32 comme "GetDiskFreeSpaceExA"
+}
+
+fonc processeur() : ~Chaîne {
+    fixe subkey = "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0".vers_cstr()
+    fixe val = "ProcessorNameString".vers_cstr()
+    var buf: [n8; 256] = [0; 256]
+    var sz: n32 = 255
+    fixe p_sz: PtrMut[n32] = PtrMut.depuis(mut sz)
+    fixe rc = non_sûr {
+        std_win_reg_get(
+            0x80000002,
+            subkey.comme_ptr(),
+            val.comme_ptr(),
+            2,
+            PtrMut.nul(),
+            buf.comme_ptr_mut(),
+            p_sz
+        )
+    }
+    si rc == 0 {
+        fixe texte = non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) }
+        fixe modele = texte.rogner()
+        si non modele.est_vide() { rendre Présent(modele) }
+    }
+    variable("PROCESSOR_IDENTIFIER")
+}
+
+fonc mémoire_totale() : ~n64 {
+    var buf: [n8; 112] = [0; 112]
+    buf[0] = 64 ((( dwLength = sizeof(MEMORYSTATUSEX) = 64 )))
+    fixe ok = non_sûr { std_win_mem_status(buf.comme_ptr_mut()) }
+    si ok == 0 { rendre Aucun }
+    fixe total = std_le_n64(buf, 8)
+    si total == 0 { rendre Aucun }
+    Présent(total)
+}
+
+fonc coeurs_cpu() : ~n64 {
+    var buf: [n8; 112] = [0; 112]
+    non_sûr { std_win_sys_info(buf.comme_ptr_mut()) }
+    fixe n = std_le_n32(buf, 32)
+    si n == 0 { rendre Aucun }
+    Présent(n)
+}
+
+fonc disque(chemin: Chaîne) : ~Disque {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { rendre Aucun }
+    fixe nom = chemin.vers_cstr()
+    var avail: n64 = 0
+    var total: n64 = 0
+    var free_all: n64 = 0
+    fixe p_avail: PtrMut[n64] = PtrMut.depuis(mut avail)
+    fixe p_total: PtrMut[n64] = PtrMut.depuis(mut total)
+    fixe p_free: PtrMut[n64] = PtrMut.depuis(mut free_all)
+    fixe ok = non_sûr { std_win_disk_free(nom.comme_ptr(), p_avail, p_total, p_free) }
+    si ok == 0 ou total == 0 { rendre Aucun }
+    Présent(Disque(
+        total: total,
+        disponible: avail
+    ))
+}

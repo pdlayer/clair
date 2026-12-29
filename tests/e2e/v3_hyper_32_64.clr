@@ -1,0 +1,67 @@
+fonc principal() : e64 {
+    afficher(taille_de(trigintaduonion))
+    afficher(taille_de(sexagintaquatornion))
+
+    ((( Trigintaduonions (32D) )))
+    fixe e0 = trigintaduonion.base(0)
+    fixe e3 = trigintaduonion.base(3)
+    fixe e6 = trigintaduonion.base(6)
+    fixe e10 = trigintaduonion.base(10)
+    fixe e15 = trigintaduonion.base(15)
+    fixe e31 = trigintaduonion.base(31)
+
+    ((( Diviseur de zéro hérité de S : (e3 + e10) * (e6 - e15) == 0 )))
+    fixe a = e3 + e10
+    fixe b = e6 - e15
+    afficher((a * b).norme2() < 0.0001)
+
+    ((( Non-alternativité )))
+    afficher(a.associateur(a, b).norme2() > 0.0001)
+
+    ((( Constructeur Cayley-Dickson .paire(s1, s2) )))
+    fixe s1 = sédénion.base(0) + 2.0 * sédénion.base(7)
+    fixe s2 = 3.0 * sédénion.base(0) + 4.0 * sédénion.base(15)
+    fixe t = trigintaduonion.paire(s1, s2)
+    afficher(t.composante(0))
+    afficher(t.composante(7))
+    afficher(t.composante(16))
+    afficher(t.composante(31))
+    afficher(t.norme2())
+    afficher(e31.composante(31))
+
+    ((( Flexibilité et inverse sur 32D )))
+    fixe u = trigintaduonion.paire(
+        sédénion.base(2) - sédénion.base(9),
+        sédénion.base(5) + 2.0 * sédénion.base(12)
+    )
+    afficher((((t * u) * t) - (t * (u * t))).norme2() < 0.0001)
+    afficher((t * t.inverse() - e0).norme2() < 0.0001)
+
+    ((( Sexagintaquatornions (64D) )))
+    fixe g0 = sexagintaquatornion.base(0)
+    fixe g3 = sexagintaquatornion.base(3)
+    fixe g6 = sexagintaquatornion.base(6)
+    fixe g10 = sexagintaquatornion.base(10)
+    fixe g15 = sexagintaquatornion.base(15)
+    fixe g63 = sexagintaquatornion.base(63)
+
+    afficher(((g3 + g10) * (g6 - g15)).norme2() < 0.0001)
+
+    fixe w = sexagintaquatornion.paire(t, u)
+    afficher(w.composante(0))
+    afficher(w.composante(31))
+    afficher(w.composante(34))
+    afficher(w.composante(60))
+    afficher(g63.composante(63))
+
+    fixe w2 = sexagintaquatornion.paire(u, t)
+    afficher((((w * w2) * w) - (w * (w2 * w))).norme2() < 0.0001)
+    afficher((w * w.inverse() - g0).norme2() < 0.0001)
+
+    ((( Plongement O -> S -> T -> X )))
+    fixe o = octonion.base(7) * 5.0
+    fixe emb = ((o comme sédénion) comme trigintaduonion) comme sexagintaquatornion
+    afficher(emb.composante(7))
+    afficher(emb.composante(63))
+    0
+}

@@ -1,0 +1,518 @@
+((( Client, analyseur et sérialiseur HTTP/1.1 en clair (RFC 9110 / RFC 9112).
+    Les schémas autres que `http` retournent `ErreurHttp.ProtocoleNonSupporte`. )))
+
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/encodage.clr"
+importer "std/reseau.clr"
+
+((( Erreurs de validation RFC, de sécurité, de transport TCP ou de dépassement de limites HTTP. )))
+erreur ErreurHttp {
+    UrlInvalide
+    ProtocoleNonSupporte
+    Reseau
+    ReponseInvalide
+    RequeteInvalide
+    EnteteInvalide
+    LimiteDepassee
+    ReponseTronquee
+}
+
+((( Bornes de sécurité appliquées à l'analyse et au transport d'un message HTTP/1.1. )))
+copie forme LimitesHttp {
+    max_entetes_octets: n64
+    max_nb_entetes: n64
+    max_corps_octets: n64
+    delai_ms: n64
+}
+
+((( En-tête HTTP sous forme de paire nom / valeur brute. )))
+forme EnteteHttp {
+    nom: Chaîne
+    valeur: Chaîne
+}
+
+((( Requête HTTP/1.1 analysée (méthode, cible, en-têtes et corps décodé). )))
+forme RequeteHttp {
+    methode: Chaîne
+    chemin: Chaîne
+    entetes: Liste[EnteteHttp]
+    corps: Chaîne
+}
+
+((( Réponse HTTP/1.1 analysée (code de statut 100..599, phrase de raison, en-têtes et corps décodé). )))
+forme ReponseHttp {
+    statut: n64
+    raison: Chaîne
+    entetes: Liste[EnteteHttp]
+    corps: Chaîne
+}
+
+((( Retourne les limites par défaut (16 Kio d'en-têtes, 64 en-têtes, 10 Mio de corps, délai 10 s). )))
+fonc limites_http_defaut() : LimitesHttp {
+    LimitesHttp(
+        max_entetes_octets: 16384,
+        max_nb_entetes: 64,
+        max_corps_octets: 10485760,
+        delai_ms: 10000
+    )
+}
+
+((( Recherche la première valeur d'en-tête correspondant à `nom` (insensible à la casse ASCII), ou `Aucun`. )))
+fonc entete_http(entetes: Liste[EnteteHttp], nom: Chaîne) : ~Chaîne {
+    fixe cible = minuscules_ascii(nom)
+    pour i dans 0..entetes.longueur() {
+        si minuscules_ascii(entetes[i].nom) == cible {
+            rendre Présent(entetes[i].valeur.cloner())
+        }
+    }
+    Aucun
+}
+
+fonc std_http_est_tchar(b: n8) : bool {
+    si (b >= 65 et b <= 90) ou (b >= 97 et b <= 122) ou (b >= 48 et b <= 57) {
+        rendre ✅
+    }
+    b == 33 ou b == 35 ou b == 36 ou b == 37 ou b == 38 ou b == 39 ou b == 42 ou b == 43 ou b == 45 ou b == 46 ou b == 94 ou b == 95 ou b == 96 ou b == 124 ou b == 126
+}
+
+fonc std_http_valider_token(s: Chaîne) : bool {
+    si s.est_vide() { rendre ❌ }
+    pour i dans 0..s.longueur() {
+        si non std_http_est_tchar(s.octet(i)) { rendre ❌ }
+    }
+    ✅
+}
+
+fonc std_http_valider_valeur_entete(s: Chaîne) : bool {
+    pour i dans 0..s.longueur() {
+        fixe b = s.octet(i)
+        si b == 127 ou (b < 32 et b != 9) { rendre ❌ }
+    }
+    ✅
+}
+
+fonc std_http_valider_cible(s: Chaîne) : bool {
+    si s.est_vide() { rendre ❌ }
+    fixe b0 = s.octet(0)
+    si b0 != 47 et b0 != 42 { rendre ❌ }
+    pour i dans 0..s.longueur() {
+        fixe b = s.octet(i)
+        si b <= 32 ou b >= 127 { rendre ❌ }
+    }
+    ✅
+}
+
+fonc std_http_valider_hote(s: Chaîne) : bool {
+    si s.est_vide() { rendre ❌ }
+    pour i dans 0..s.longueur() {
+        fixe b = s.octet(i)
+        si b <= 32 ou b >= 127 ou b == 64 ou b == 47 ou b == 92 ou b == 63 ou b == 35 {
+            rendre ❌
+        }
+    }
+    ✅
+}
+
+fonc std_http_valider_raison(s: Chaîne) : bool {
+    pour i dans 0..s.longueur() {
+        fixe b = s.octet(i)
+        si b != 9 et (b < 32 ou b > 126) { rendre ❌ }
+    }
+    ✅
+}
+
+fonc std_http_rogner_ows(s: Chaîne) : Chaîne {
+    var deb: n64 = 0
+    var fin: n64 = s.longueur()
+    tant deb < fin et (s.octet(deb) == 32 ou s.octet(deb) == 9) { deb += 1 }
+    tant fin > deb et (s.octet(fin - 1) == 32 ou s.octet(fin - 1) == 9) { fin -= 1 }
+    s.tranche(deb, fin)
+}
+
+fonc std_http_decouper_crlf(bloc: Chaîne, err_syntaxe: ErreurHttp) : ErreurHttp!Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    var deb: n64 = 0
+    fixe n = bloc.longueur()
+    var i: n64 = 0
+    tant i < n {
+        fixe b = bloc.octet(i)
+        si b == 13 {
+            si i + 1 >= n ou bloc.octet(i + 1) != 10 { échouer err_syntaxe }
+            out.pousser(bloc.tranche(deb, i))
+            i += 2
+            deb = i
+            continuer
+        }
+        si b == 10 { échouer err_syntaxe }
+        i += 1
+    }
+    out.pousser(bloc.tranche(deb, n))
+    out
+}
+
+fonc std_http_decoder_entetes(
+    ls: Liste[Chaîne],
+    limites: LimitesHttp,
+    err_syntaxe: ErreurHttp
+) : ErreurHttp!Liste[EnteteHttp] {
+    var out: Liste[EnteteHttp] = Liste.nouvelle()
+    pour i dans 1..ls.longueur() {
+        fixe ligne = ls[i]
+        si ligne.est_vide() { échouer err_syntaxe }
+        fixe b0 = ligne.octet(0)
+        si b0 == 32 ou b0 == 9 { échouer ErreurHttp.EnteteInvalide }
+        si out.longueur() >= limites.max_nb_entetes { échouer ErreurHttp.LimiteDepassee }
+        selon trouver(ligne, ":") {
+            Présent(sep) -> {
+                fixe nom = ligne.tranche(0, sep)
+                si non std_http_valider_token(nom) { échouer ErreurHttp.EnteteInvalide }
+                fixe val = std_http_rogner_ows(ligne.tranche(sep + 1, ligne.longueur()))
+                si non std_http_valider_valeur_entete(val) { échouer ErreurHttp.EnteteInvalide }
+                out.pousser(EnteteHttp(nom: nom, valeur: val))
+            }
+            _ -> échouer err_syntaxe
+        }
+    }
+    out
+}
+
+fonc std_http_decoder_chunked(corps: Chaîne, max_corps: n64) : ErreurHttp!Chaîne {
+    var out: Chaîne = Chaîne.nouvelle()
+    var pos: n64 = 0
+    fixe n = corps.longueur()
+    tant pos < n {
+        fixe fin_ligne = selon trouver(corps.tranche(pos, n), "\r\n") {
+            Présent(rel) -> pos + rel
+            _ -> échouer ErreurHttp.ReponseTronquee
+        }
+        var hex_brut: Chaîne = corps.tranche(pos, fin_ligne)
+        selon trouver(hex_brut, ";") {
+            Présent(semi) -> { hex_brut = hex_brut.tranche(0, semi) }
+            _ -> {}
+        }
+        hex_brut = std_http_rogner_ows(hex_brut)
+        si hex_brut.est_vide() { échouer ErreurHttp.ReponseInvalide }
+        fixe taille = selon hexadécimal(hex_brut) {
+            Présent(t) -> t
+            _ -> échouer ErreurHttp.ReponseInvalide
+        }
+        pos = fin_ligne + 2
+        si taille == 0 {
+            si n - pos < 2 { échouer ErreurHttp.ReponseTronquee }
+            si corps.octet(pos) == 13 et corps.octet(pos + 1) == 10 {
+                si pos + 2 != n { échouer ErreurHttp.ReponseInvalide }
+                rendre out
+            }
+            fixe fin_tr = selon trouver(corps.tranche(pos, n), "\r\n\r\n") {
+                Présent(rel) -> pos + rel + 4
+                _ -> échouer ErreurHttp.ReponseTronquee
+            }
+            si fin_tr != n { échouer ErreurHttp.ReponseInvalide }
+            rendre out
+        }
+        si taille > max_corps ou out.longueur() > max_corps - taille {
+            échouer ErreurHttp.LimiteDepassee
+        }
+        fixe reste = n - pos
+        si reste < 2 ou reste - 2 < taille {
+            échouer ErreurHttp.ReponseTronquee
+        }
+        out.pousser(corps.tranche(pos, pos + taille))
+        pos += taille
+        si corps.octet(pos) != 13 ou corps.octet(pos + 1) != 10 {
+            échouer ErreurHttp.ReponseInvalide
+        }
+        pos += 2
+    }
+    échouer ErreurHttp.ReponseTronquee
+}
+
+fonc std_http_extraire_corps(
+    entetes: Liste[EnteteHttp],
+    corps_brut: Chaîne,
+    limites: LimitesHttp,
+    est_requete: bool
+) : ErreurHttp!Chaîne {
+    fixe err_bad = si est_requete { ErreurHttp.RequeteInvalide } sinon { ErreurHttp.ReponseInvalide }
+    var nb_cl: n64 = 0
+    var nb_te: n64 = 0
+    var val_cl: Chaîne = Chaîne.nouvelle()
+    var val_te: Chaîne = Chaîne.nouvelle()
+    pour i dans 0..entetes.longueur() {
+        fixe nom_min = minuscules_ascii(entetes[i].nom)
+        si nom_min == "content-length" {
+            nb_cl += 1
+            val_cl = entetes[i].valeur.cloner()
+        } sinon si nom_min == "transfer-encoding" {
+            nb_te += 1
+            val_te = entetes[i].valeur.cloner()
+        }
+    }
+    si nb_te > 0 et nb_cl > 0 { échouer err_bad }
+    si nb_cl > 1 ou nb_te > 1 { échouer err_bad }
+    si nb_te == 1 {
+        si minuscules_ascii(val_te) != "chunked" { échouer err_bad }
+        rendre essayer std_http_decoder_chunked(corps_brut, limites.max_corps_octets)
+    }
+    si nb_cl == 1 {
+        fixe cl = selon naturel(val_cl) {
+            Présent(v) -> v
+            _ -> échouer err_bad
+        }
+        si cl > limites.max_corps_octets { échouer ErreurHttp.LimiteDepassee }
+        si corps_brut.longueur() < cl { échouer ErreurHttp.ReponseTronquee }
+        si corps_brut.longueur() > cl { échouer err_bad }
+        rendre corps_brut.cloner()
+    }
+    si corps_brut.longueur() > limites.max_corps_octets {
+        échouer ErreurHttp.LimiteDepassee
+    }
+    corps_brut.cloner()
+}
+
+((( Sérialise une requête HTTP/1.1 après validation stricte anti-injection CRLF.
+    Ajoute `Host`, `Connection: close` et, si `corps` est non vide, `Content-Length`
+    lorsqu'ils ne sont pas déjà présents dans `entetes`. )))
+fonc construire_requete_http(
+    methode: Chaîne,
+    hote: Chaîne,
+    chemin: Chaîne,
+    entetes: Liste[EnteteHttp],
+    corps: Chaîne
+) : ErreurHttp!Chaîne {
+    si non std_http_valider_token(methode) { échouer ErreurHttp.RequeteInvalide }
+    si non std_http_valider_hote(hote) { échouer ErreurHttp.RequeteInvalide }
+    si non std_http_valider_cible(chemin) { échouer ErreurHttp.RequeteInvalide }
+    pour i dans 0..entetes.longueur() {
+        si non std_http_valider_token(entetes[i].nom) { échouer ErreurHttp.EnteteInvalide }
+        si non std_http_valider_valeur_entete(entetes[i].valeur) { échouer ErreurHttp.EnteteInvalide }
+    }
+    var out: Chaîne = Chaîne.nouvelle()
+    out.pousser(methode)
+    out.pousser(" ")
+    out.pousser(chemin)
+    out.pousser(" HTTP/1.1\r\n")
+    si entete_http(entetes, "host").état() == ❌ {
+        out.pousser("Host: ")
+        out.pousser(hote)
+        out.pousser("\r\n")
+    }
+    si entete_http(entetes, "connection").état() == ❌ {
+        out.pousser("Connection: close\r\n")
+    }
+    si non corps.est_vide() et entete_http(entetes, "content-length").état() == ❌ {
+        out.pousser("Content-Length: ")
+        out.pousser(décimal(corps.longueur()))
+        out.pousser("\r\n")
+    }
+    pour i dans 0..entetes.longueur() {
+        out.pousser(entetes[i].nom)
+        out.pousser(": ")
+        out.pousser(entetes[i].valeur)
+        out.pousser("\r\n")
+    }
+    out.pousser("\r\n")
+    out.pousser(corps)
+    out
+}
+
+((( Analyse une requête HTTP/1.1 brute en appliquant les bornes de sécurité `limites`.
+    Rejette les en-têtes malformés, les doublons `Host`/`Content-Length` et le smuggling. )))
+fonc analyser_requete_http_avec_limites(brut: Chaîne, limites: LimitesHttp) : ErreurHttp!RequeteHttp {
+    fixe fin_ent = selon trouver(brut, "\r\n\r\n") {
+        Présent(p) -> p
+        _ -> échouer ErreurHttp.RequeteInvalide
+    }
+    si fin_ent > limites.max_entetes_octets { échouer ErreurHttp.LimiteDepassee }
+    fixe entete_bloc = brut.tranche(0, fin_ent)
+    fixe corps_brut = brut.tranche(fin_ent + 4, brut.longueur())
+    fixe ls = essayer std_http_decouper_crlf(entete_bloc, ErreurHttp.RequeteInvalide)
+    si ls.est_vide() { échouer ErreurHttp.RequeteInvalide }
+    fixe parts = découper(ls[0], 32)
+    si parts.longueur() != 3 { échouer ErreurHttp.RequeteInvalide }
+    fixe methode = parts[0]
+    fixe chemin = parts[1]
+    fixe version = parts[2]
+    si non std_http_valider_token(methode) { échouer ErreurHttp.RequeteInvalide }
+    si non std_http_valider_cible(chemin) { échouer ErreurHttp.RequeteInvalide }
+    si version != "HTTP/1.1" et version != "HTTP/1.0" { échouer ErreurHttp.RequeteInvalide }
+    fixe entetes = essayer std_http_decoder_entetes(ls, limites, ErreurHttp.RequeteInvalide)
+    si version == "HTTP/1.1" {
+        var nb_host: n64 = 0
+        pour i dans 0..entetes.longueur() {
+            si minuscules_ascii(entetes[i].nom) == "host" {
+                nb_host += 1
+                si non std_http_valider_hote(entetes[i].valeur) {
+                    échouer ErreurHttp.EnteteInvalide
+                }
+            }
+        }
+        si nb_host != 1 { échouer ErreurHttp.RequeteInvalide }
+    }
+    fixe corps = essayer std_http_extraire_corps(entetes, corps_brut, limites, ✅)
+    RequeteHttp(methode: methode, chemin: chemin, entetes: entetes, corps: corps)
+}
+
+((( Analyse une requête HTTP/1.1 brute avec les limites de sécurité par défaut. )))
+fonc analyser_requete_http(brut: Chaîne) : ErreurHttp!RequeteHttp {
+    analyser_requete_http_avec_limites(brut, limites_http_defaut())
+}
+
+((( Sérialise une réponse HTTP/1.1 après validation du code de statut (`100..=599`),
+    de la phrase de raison et des en-têtes (anti-injection CRLF). )))
+fonc construire_reponse_http(
+    statut: n64,
+    raison: Chaîne,
+    entetes: Liste[EnteteHttp],
+    corps: Chaîne
+) : ErreurHttp!Chaîne {
+    si statut < 100 ou statut > 599 { échouer ErreurHttp.ReponseInvalide }
+    si non std_http_valider_raison(raison) { échouer ErreurHttp.ReponseInvalide }
+    pour i dans 0..entetes.longueur() {
+        si non std_http_valider_token(entetes[i].nom) { échouer ErreurHttp.EnteteInvalide }
+        si non std_http_valider_valeur_entete(entetes[i].valeur) { échouer ErreurHttp.EnteteInvalide }
+    }
+    var out: Chaîne = "HTTP/1.1 "
+    out.pousser(décimal(statut))
+    out.pousser(" ")
+    out.pousser(raison)
+    out.pousser("\r\n")
+    si entete_http(entetes, "content-length").état() == ❌ {
+        out.pousser("Content-Length: ")
+        out.pousser(décimal(corps.longueur()))
+        out.pousser("\r\n")
+    }
+    pour i dans 0..entetes.longueur() {
+        out.pousser(entetes[i].nom)
+        out.pousser(": ")
+        out.pousser(entetes[i].valeur)
+        out.pousser("\r\n")
+    }
+    out.pousser("\r\n")
+    out.pousser(corps)
+    out
+}
+
+((( Analyse une réponse HTTP/1.1 brute en appliquant les bornes de sécurité `limites`.
+    Vérifie la ligne de statut, la séparation CRLF stricte, l'absence de smuggling et la taille du corps. )))
+fonc analyser_reponse_http_avec_limites(brut: Chaîne, limites: LimitesHttp) : ErreurHttp!ReponseHttp {
+    fixe fin_ent = selon trouver(brut, "\r\n\r\n") {
+        Présent(p) -> p
+        _ -> échouer ErreurHttp.ReponseInvalide
+    }
+    si fin_ent > limites.max_entetes_octets { échouer ErreurHttp.LimiteDepassee }
+    fixe entete_bloc = brut.tranche(0, fin_ent)
+    fixe corps_brut = brut.tranche(fin_ent + 4, brut.longueur())
+    fixe ls = essayer std_http_decouper_crlf(entete_bloc, ErreurHttp.ReponseInvalide)
+    si ls.est_vide() { échouer ErreurHttp.ReponseInvalide }
+    fixe debut = ls[0]
+    si non commence_par(debut, "HTTP/1.1 ") et non commence_par(debut, "HTTP/1.0 ") {
+        échouer ErreurHttp.ReponseInvalide
+    }
+    si debut.longueur() < 12 { échouer ErreurHttp.ReponseInvalide }
+    fixe code_txt = debut.tranche(9, 12)
+    fixe statut = selon naturel(code_txt) {
+        Présent(s) -> s
+        _ -> échouer ErreurHttp.ReponseInvalide
+    }
+    si statut < 100 ou statut > 599 { échouer ErreurHttp.ReponseInvalide }
+    var raison: Chaîne = Chaîne.nouvelle()
+    si debut.longueur() > 12 {
+        si debut.octet(12) != 32 { échouer ErreurHttp.ReponseInvalide }
+        raison = debut.tranche(13, debut.longueur())
+        si non std_http_valider_raison(raison) { échouer ErreurHttp.ReponseInvalide }
+    }
+    fixe entetes = essayer std_http_decoder_entetes(ls, limites, ErreurHttp.ReponseInvalide)
+    fixe corps = essayer std_http_extraire_corps(entetes, corps_brut, limites, ❌)
+    ReponseHttp(statut: statut, raison: raison, entetes: entetes, corps: corps)
+}
+
+((( Analyse une réponse HTTP/1.1 brute avec les limites de sécurité par défaut. )))
+fonc analyser_reponse_http(brut: Chaîne) : ErreurHttp!ReponseHttp {
+    analyser_reponse_http_avec_limites(brut, limites_http_defaut())
+}
+
+((( Envoie une requête HTTP/1.1 en clair vers `url_texte` avec les bornes et délais `limites`.
+    Refuse tout schéma autre que `http` avec `ErreurHttp.ProtocoleNonSupporte`. )))
+fonc http_requete_avec_limites(
+    methode: Chaîne,
+    url_texte: Chaîne,
+    entetes: Liste[EnteteHttp],
+    corps: Chaîne,
+    limites: LimitesHttp
+) : ErreurHttp!ReponseHttp {
+    fixe url = analyser_url(url_texte) attraper _ { échouer ErreurHttp.UrlInvalide }
+    si minuscules_ascii(url.schéma) != "http" {
+        échouer ErreurHttp.ProtocoleNonSupporte
+    }
+    fixe port: n64 = selon url.port {
+        Présent(p) -> p
+        _ -> 80
+    }
+    var hote_hdr: Chaîne = url.hôte.cloner()
+    si url.port.état() == ✅ {
+        hote_hdr.pousser(":")
+        hote_hdr.pousser(décimal(port))
+    }
+    var cible: Chaîne = url.chemin.cloner()
+    si cible.est_vide() { cible = "/" }
+    selon url.requête {
+        Présent(q) -> {
+            cible.pousser("?")
+            cible.pousser(q)
+        }
+        _ -> {}
+    }
+    fixe req_brut = essayer construire_requete_http(methode, hote_hdr, cible, entetes, corps)
+    fixe sock = tcp_connecter(url.hôte, port) attraper _ { échouer ErreurHttp.Reseau }
+    si limites.delai_ms > 0 {
+        fixe _ = tcp_définir_délai(sock, limites.delai_ms) attraper _ {}
+    }
+    fixe _ = tcp_écrire_texte(sock, req_brut) attraper _ {
+        fixe _ = tcp_fermer(sock) attraper _ {}
+        échouer ErreurHttp.Reseau
+    }
+    fixe max_total: n64 = si limites.max_entetes_octets > 0xFFFFFFFFFFFFFFFB - limites.max_corps_octets {
+        0xFFFFFFFFFFFFFFFF
+    } sinon {
+        limites.max_entetes_octets + 4 + limites.max_corps_octets
+    }
+    var depasse = ❌
+    fixe rep_brut = tcp_lire_texte_limite(sock, max_total) attraper e {
+        fixe _ = tcp_fermer(sock) attraper _ {}
+        selon e {
+            ErreurReseau.LimiteDepassee -> { depasse = ✅ }
+            _ -> {}
+        }
+        si depasse { échouer ErreurHttp.LimiteDepassee }
+        échouer ErreurHttp.Reseau
+    }
+    fixe _ = tcp_fermer(sock) attraper _ {}
+    analyser_reponse_http_avec_limites(rep_brut, limites)
+}
+
+((( Envoie une requête HTTP/1.1 en clair vers `url_texte` avec les limites par défaut. )))
+fonc http_requete(
+    methode: Chaîne,
+    url_texte: Chaîne,
+    entetes: Liste[EnteteHttp],
+    corps: Chaîne
+) : ErreurHttp!ReponseHttp {
+    http_requete_avec_limites(methode, url_texte, entetes, corps, limites_http_defaut())
+}
+
+((( Envoie une requête `HTTP GET` en clair vers `url_texte`. )))
+fonc http_get(url_texte: Chaîne) : ErreurHttp!ReponseHttp {
+    fixe entetes: Liste[EnteteHttp] = Liste.nouvelle()
+    http_requete("GET", url_texte, entetes, "")
+}
+
+((( Envoie une requête `HTTP POST` en clair vers `url_texte` avec l'en-tête `Content-Type`. )))
+fonc http_post(url_texte: Chaîne, corps: Chaîne, type_contenu: Chaîne) : ErreurHttp!ReponseHttp {
+    var entetes: Liste[EnteteHttp] = Liste.nouvelle()
+    si non type_contenu.est_vide() {
+        entetes.pousser(EnteteHttp(nom: "Content-Type", valeur: type_contenu))
+    }
+    http_requete("POST", url_texte, entetes, corps)
+}

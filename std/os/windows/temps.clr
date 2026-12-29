@@ -1,0 +1,18 @@
+externe "C" depuis "kernel32.dll" {
+    fonc std_win_filetime(ft: PtrMut[n64]) comme "GetSystemTimeAsFileTime"
+    fonc std_win_tick64() : n64 comme "GetTickCount64"
+}
+
+fonc secondes_unix() : ~n64 {
+    var ft: n64 = 0
+    fixe p: PtrMut[n64] = PtrMut.depuis(mut ft)
+    non_sûr { std_win_filetime(p) }
+    fixe epoch: n64 = 116444736000000000
+    si ft < epoch { rendre Aucun }
+    Présent((ft - epoch) / 10000000)
+}
+
+fonc depuis_démarrage() : ~n64 {
+    fixe ms = non_sûr { std_win_tick64() }
+    Présent(ms / 1000)
+}

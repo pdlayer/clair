@@ -1,0 +1,10 @@
+
+fonc principal() : e64 {
+    fixe t: tri = inconnu
+    si t {
+        afficher("oui")
+    } sinon {
+        afficher("non")
+    }
+    0
+}

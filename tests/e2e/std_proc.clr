@@ -1,0 +1,17 @@
+importer "std/os/linux/proc.clr"
+
+fonc principal() : e64 {
+    fixe cpu = "processor\t: 0\nmodel name\t: Test: CPU \nmodel name: autre"
+    selon std_champ_proc(cpu, "model name") {
+        Présent(nom) -> afficher(nom)
+        _ -> rendre 1
+    }
+    fixe cas: Liste[Chaîne] = ["MemTotal:  16384 kB\nMemFree: 0 kB", "MemFree: 1 kB\nMemTotal: 1 kB", "MemTotal: 4 MB", "MemTotal: 18014398509481984 kB", "MemTotal: \n", ""]
+    pour texte dans cas {
+        selon std_meminfo(texte) {
+            Présent(n) -> afficher(n)
+            _ -> afficher("?")
+        }
+    }
+    0
+}

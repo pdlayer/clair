@@ -1,0 +1,4 @@
+fonc principal() : e64 {
+    fixe p = Ptr.nul()
+    0
+}

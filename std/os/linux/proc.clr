@@ -1,0 +1,43 @@
+importer "std/texte.clr"
+importer "std/nombres.clr"
+
+((( Lire la première occurrence sans construire une liste de toutes les lignes. )))
+fonc std_champ_proc(texte: Chaîne, cle: Chaîne) : ~Chaîne {
+    var debut: n64 = 0
+    var i: n64 = 0
+    tant i < texte.longueur() {
+        fixe b = texte.octet(i)
+        si b == 10 { debut = i + 1 }
+        sinon si b == 58 {
+            fixe nom = texte.tranche(debut, i).rogner()
+            i += 1
+            fixe valeur = i
+            tant i < texte.longueur() et texte.octet(i) != 10 { i += 1 }
+            si nom == cle {
+                fixe s = texte.tranche(valeur, i).rogner()
+                si s.est_vide() { rendre Aucun }
+                rendre Présent(s)
+            }
+            debut = i + 1
+        }
+        i += 1
+    }
+    Aucun
+}
+
+fonc std_meminfo(texte: Chaîne) : ~n64 {
+    selon std_champ_proc(texte, "MemTotal") {
+        Présent(s) -> {
+            si non s.finit_par(" kB") { rendre Aucun }
+            fixe nombre = s.tranche(0, s.longueur() - 3).rogner()
+            selon nombre.naturel() {
+                Présent(n) -> {
+                    si n > 18014398509481983 { rendre Aucun }
+                    Présent(n * 1024)
+                }
+                _ -> Aucun
+            }
+        }
+        _ -> Aucun
+    }
+}

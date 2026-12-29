@@ -1,0 +1,11 @@
+importer "std/os/{os}/stdio.clr"
+
+externe "C" {
+    fonc std_fopen(nom: Ptr[n8], mode: Ptr[n8]) : PtrMut[n8] comme "fopen"
+    fonc std_fclose(f: PtrMut[n8]) : e32 comme "fclose"
+    fonc std_ferror(f: PtrMut[n8]) : e32 comme "ferror"
+    fonc std_fread(buf: PtrMut[n8], taille: n64, n: n64, f: PtrMut[n8]) : n64 comme "fread"
+    fonc std_fwrite(buf: Ptr[n8], taille: n64, n: n64, f: PtrMut[n8]) : n64 comme "fwrite"
+    fonc std_remove(nom: Ptr[n8]) : e32 comme "remove"
+    fonc std_rename(ancien: Ptr[n8], nouveau: Ptr[n8]) : e32 comme "rename"
+}

@@ -1,0 +1,1182 @@
+((( Encodeur binaire x86_64 maison écrit 100% en Clair !
+    Génère directement les octets machine (REX, ModR/M, SIB, sauts rel32,
+    appels GOT RIP-relatifs, SSE2) sans aucun assembleur externe. )))
+
+importer "commun.clr"
+importer "aarch64.clr"
+
+((( Encodages matériels des 16 registres généraux x86_64 )))
+fonc RAX() : n64 { 0 }
+fonc RCX() : n64 { 1 }
+fonc RDX() : n64 { 2 }
+fonc RBX() : n64 { 3 }
+fonc RSP() : n64 { 4 }
+fonc RBP() : n64 { 5 }
+fonc RSI() : n64 { 6 }
+fonc RDI() : n64 { 7 }
+fonc R8() : n64 { 8 }
+fonc R9() : n64 { 9 }
+fonc R10() : n64 { 10 }
+fonc R11() : n64 { 11 }
+fonc R12() : n64 { 12 }
+fonc R13() : n64 { 13 }
+fonc R14() : n64 { 14 }
+fonc R15() : n64 { 15 }
+
+((( Codes de condition x86_64 pour jcc / setcc )))
+fonc CC_O() : n8 { 0x0 }
+fonc CC_B() : n8 { 0x2 }
+fonc CC_AE() : n8 { 0x3 }
+fonc CC_E() : n8 { 0x4 }
+fonc CC_NE() : n8 { 0x5 }
+fonc CC_BE() : n8 { 0x6 }
+fonc CC_A() : n8 { 0x7 }
+fonc CC_L() : n8 { 0xC }
+fonc CC_GE() : n8 { 0xD }
+fonc CC_LE() : n8 { 0xE }
+fonc CC_G() : n8 { 0xF }
+
+((( Indices des 10 symboles OS importés depuis /usr/lib/libSystem.B.dylib )))
+fonc SYM_MALLOC() : n64 { 0 }
+fonc SYM_FREE() : n64 { 1 }
+fonc SYM_REALLOC() : n64 { 2 }
+fonc SYM_WRITE() : n64 { 3 }
+fonc SYM_EXIT() : n64 { 4 }
+fonc SYM_OPEN() : n64 { 5 }
+fonc SYM_READ() : n64 { 6 }
+fonc SYM_CLOSE() : n64 { 7 }
+fonc SYM_CHMOD() : n64 { 8 }
+fonc SYM_LSEEK() : n64 { 9 }
+fonc SYM_LIBC_START_MAIN() : n64 { 10 }
+fonc SYM_BSD_INIT() : n64 { 10 }
+fonc SYM_BIONIC_INIT() : n64 { 10 }
+fonc SYM_UCRT_ENV() : n64 { 10 }
+fonc SYM_UCRT_CONFIG() : n64 { 11 }
+fonc SYM_UCRT_ARGC() : n64 { 12 }
+fonc SYM_UCRT_ARGV() : n64 { 13 }
+fonc SYM_WIN_GETMAINARGS() : n64 { 10 }
+
+copie choix RelocKind {
+    RelGot
+    RelCString
+    RelData
+    RelFonc
+}
+
+forme Reloc {
+    offset_disp: n64
+    next_rip: n64
+    kind: RelocKind
+    idx: n64
+    nom: Chaîne
+}
+
+forme Encodeur {
+    cible: Cible
+    code: TamponOctets
+    cstrings: TamponOctets
+    cstr_cles: Liste[Chaîne]
+    cstr_offs: Liste[n64]
+    data: TamponOctets
+    relocs: Liste[Reloc]
+    label_noms: Liste[Chaîne]
+    label_offs: Liste[n64]
+    patch_offs: Liste[n64]
+    patch_rips: Liste[n64]
+    patch_cibles: Liste[Chaîne]
+    sym_noms: Liste[Chaîne]
+    sym_offs: Liste[n64]
+    dylibs: Liste[Chaîne]
+    imports_sym: Liste[Chaîne]
+    imports_ord: Liste[n64]
+    exports_noms: Liste[Chaîne]
+    exports_offs: Liste[n64]
+    compteur_lbl: n64
+    ((( Par fonction, dans le même ordre que sym_noms. )))
+    debuts_patchs: Liste[n64]
+    causes_alloc: Liste[Chaîne]
+    noms_source: Liste[Chaîne]
+    contrats_alloc: Liste[n64]
+    destinations: Liste[n64]
+    dans_source: bool
+    temp_pile: n64
+    pic_temp: n64
+    contrats_copie: Liste[n64]
+    contrats_pile: Liste[n64]
+    limites_pile: Liste[n64]
+    piles_locales: Liste[n64]
+    causes_copie: Liste[Chaîne]
+    appels_opaques: Liste[Chaîne]
+    est_appel: Liste[bool]
+}
+
+fonc encodeur_nouveau(cible: Cible) : Encodeur {
+    var dy: Liste[Chaîne] = Liste.nouvelle()
+    var isym: Liste[Chaîne] = Liste.nouvelle()
+    var iord: Liste[n64] = Liste.nouvelle()
+    si cible_android(cible) {
+        dy.pousser("libc.so")
+        dy.pousser("libm.so")
+        isym = [
+            "malloc", "free", "realloc", "write", "exit",
+            "open", "read", "close", "chmod", "lseek", "__libc_init"
+        ]
+        iord = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    } sinon si cible == Cible.WindowsArm64 {
+        dy.pousser("ucrtbase.dll")
+        isym = [
+            "malloc", "free", "realloc", "_write", "exit",
+            "_open", "_read", "_close", "_chmod", "_lseeki64",
+            "_initialize_narrow_environment", "_configure_narrow_argv",
+            "__p___argc", "__p___argv"
+        ]
+        iord = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    } sinon si cible_linux(cible) {
+        dy.pousser("libc.so.6")
+        isym = [
+            "malloc", "free", "realloc", "write", "exit",
+            "open", "read", "close", "chmod", "lseek",
+            "__libc_start_main"
+        ]
+        iord = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    } sinon si cible_bsd(cible) {
+        dy.pousser(libc_bsd(cible))
+        isym = [
+            "malloc", "free", "realloc", "write", "exit",
+            "open", "read", "close", "chmod", "lseek",
+            si cible == Cible.OpenbsdX64 { "_csu_finish" } sinon { "environ" }
+        ]
+        iord = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    } sinon si cible == Cible.WindowsX64 {
+        dy.pousser("msvcrt.dll")
+        dy.pousser("kernel32.dll")
+        isym = [
+            "malloc", "free", "realloc", "_write", "exit",
+            "_open", "_read", "_close", "_chmod", "_lseeki64",
+            "__getmainargs"
+        ]
+        iord = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    } sinon {
+        dy.pousser("/usr/lib/libSystem.B.dylib")
+        isym = [
+            "_malloc", "_free", "_realloc", "_write", "_exit",
+            "_open", "_read", "_close", "_chmod", "_lseek"
+        ]
+        iord = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    }
+    Encodeur(
+        cible: cible,
+        code: tampon_nouveau(),
+        cstrings: tampon_nouveau(),
+        cstr_cles: Liste.nouvelle(),
+        cstr_offs: Liste.nouvelle(),
+        data: tampon_nouveau(),
+        relocs: Liste.nouvelle(),
+        label_noms: Liste.nouvelle(),
+        label_offs: Liste.nouvelle(),
+        patch_offs: Liste.nouvelle(),
+        patch_rips: Liste.nouvelle(),
+        patch_cibles: Liste.nouvelle(),
+        sym_noms: Liste.nouvelle(),
+        sym_offs: Liste.nouvelle(),
+        dylibs: dy,
+        imports_sym: isym,
+        imports_ord: iord,
+        exports_noms: Liste.nouvelle(),
+        exports_offs: Liste.nouvelle(),
+        compteur_lbl: 0,
+        debuts_patchs: Liste.nouvelle(),
+        causes_alloc: Liste.nouvelle(),
+        noms_source: Liste.nouvelle(),
+        contrats_alloc: Liste.nouvelle(),
+        destinations: Liste.nouvelle(),
+        dans_source: ❌,
+        temp_pile: 0,
+        pic_temp: 0,
+        contrats_copie: Liste.nouvelle(),
+        contrats_pile: Liste.nouvelle(),
+        limites_pile: Liste.nouvelle(),
+        piles_locales: Liste.nouvelle(),
+        causes_copie: Liste.nouvelle(),
+        appels_opaques: Liste.nouvelle(),
+        est_appel: Liste.nouvelle()
+    )
+}
+
+fonc enregistrer_dylib(mut ceci: Encodeur, chemin: Chaîne) : n64 {
+    pour i dans 0..ceci.dylibs.longueur() {
+        si ceci.dylibs[i] == chemin {
+            rendre i + 1
+        }
+    }
+    ceci.dylibs.pousser(chemin.cloner())
+    ceci.dylibs.longueur()
+}
+
+fonc enregistrer_import(mut ceci: Encodeur, sym: Chaîne, ord: n64) : n64 {
+    fixe eff_ord: n64 = si cible_est_elf(ceci.cible) { 1 } sinon { ord }
+    pour i dans 0..ceci.imports_sym.longueur() {
+        si cible_est_elf(ceci.cible) {
+            si ceci.imports_sym[i] == sym {
+                rendre i
+            }
+        } sinon si ceci.imports_sym[i] == sym et ceci.imports_ord[i] == eff_ord {
+            rendre i
+        }
+    }
+    fixe idx = ceci.imports_sym.longueur()
+    ceci.imports_sym.pousser(sym.cloner())
+    ceci.imports_ord.pousser(eff_ord)
+    idx
+}
+
+fonc definir_fonction_export(mut ceci: Encodeur, sym: Chaîne) {
+    ceci.definir_fonction(sym)
+    fixe off = ceci.code.longueur()
+    ceci.exports_noms.pousser(sym.cloner())
+    ceci.exports_offs.pousser(off)
+}
+
+fonc mov_rip_got(mut ceci: Encodeur, dst: n64, sym_idx: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_reloc(arm_r(dst), RelocKind.RelGot, sym_idx, "")
+        rendre
+    }
+    ceci.rex(✅, dst, 0, 0)
+    ceci.code.u8(0x8B)
+    ceci.code.u8((((dst & 7) << 3) | 5) comme n8)
+    fixe off = ceci.code.longueur()
+    ceci.code.u32(0)
+    fixe rip = ceci.code.longueur()
+    ceci.relocs.pousser(Reloc(
+        offset_disp: off,
+        next_rip: rip,
+        kind: RelocKind.RelGot,
+        idx: sym_idx,
+        nom: Chaîne.nouvelle()
+    ))
+}
+
+fonc nouveau_label(mut ceci: Encodeur, pref: Chaîne) : Chaîne {
+    fixe id = ceci.compteur_lbl
+    ceci.compteur_lbl += 1
+    var s = ".L_"
+    s.pousser(pref)
+    s.pousser("_")
+    s.pousser(n64_vers_chaine(id))
+    s
+}
+
+fonc definir_label(mut ceci: Encodeur, nom: Chaîne) {
+    fixe off = ceci.code.longueur()
+    ceci.label_noms.pousser(nom.cloner())
+    ceci.label_offs.pousser(off)
+}
+
+fonc definir_fonction(mut ceci: Encodeur, sym: Chaîne) {
+    si cible_arm(ceci.cible) {
+        tant ceci.code.longueur() % 16 != 0 { ceci.code.u32(0xD503201F) }
+    } sinon { ceci.code.aligner(16, 0x90) }
+    fixe off = ceci.code.longueur()
+    ceci.label_noms.pousser(sym.cloner())
+    ceci.label_offs.pousser(off)
+    ceci.sym_noms.pousser(sym.cloner())
+    ceci.sym_offs.pousser(off)
+    ceci.debuts_patchs.pousser(ceci.patch_cibles.longueur())
+    ceci.causes_alloc.pousser("")
+    ceci.noms_source.pousser(sym.cloner())
+    ceci.causes_copie.pousser("")
+    ceci.appels_opaques.pousser("")
+    ceci.limites_pile.pousser(0)
+    ceci.piles_locales.pousser(0)
+    ceci.dans_source = ❌
+    ceci.temp_pile = 0
+    ceci.pic_temp = 0
+}
+
+fonc ajouter_cstring(mut ceci: Encodeur, s: Chaîne) : n64 {
+    pour i dans 0..ceci.cstr_cles.longueur() {
+        si ceci.cstr_cles[i] == s {
+            rendre ceci.cstr_offs[i]
+        }
+    }
+    fixe off = ceci.cstrings.longueur()
+    ceci.cstrings.chaine_nul(s)
+    ceci.cstr_cles.pousser(s.cloner())
+    ceci.cstr_offs.pousser(off)
+    off
+}
+
+fonc allouer_data_qword(mut ceci: Encodeur) : n64 {
+    ceci.data.aligner(8, 0)
+    fixe off = ceci.data.longueur()
+    ceci.data.zeros(8)
+    off
+}
+
+fonc allouer_data_octets(mut ceci: Encodeur, octets: Liste[n8], align: n64) : n64 {
+    ceci.data.aligner(si align == 0 { 1 } sinon { align }, 0)
+    fixe off = ceci.data.longueur()
+    ceci.data.etendre(octets)
+    off
+}
+
+fonc chercher_label(ceci: Encodeur, nom: Chaîne) : ~n64 {
+    pour i dans 0..ceci.label_noms.longueur() {
+        si ceci.label_noms[i] == nom {
+            rendre Présent(ceci.label_offs[i])
+        }
+    }
+    Aucun
+}
+
+fonc resoudre_patchs(mut ceci: Encodeur) : ErreurCompil!rien {
+    pour i dans 0..ceci.patch_offs.longueur() {
+        fixe cible = ceci.patch_cibles[i].cloner()
+        selon ceci.chercher_label(cible) {
+            Présent(off_cible) -> {
+                si non ceci.contrats_alloc.est_vide() ou non ceci.contrats_copie.est_vide() ou
+                   non ceci.contrats_pile.est_vide() {
+                    ceci.destinations.pousser(off_cible)
+                }
+                fixe rip = ceci.patch_rips[i] comme e64
+                fixe rel = (off_cible comme e64) - rip
+                fixe poff = ceci.patch_offs[i]
+                si cible_arm(ceci.cible) {
+                    si rel < -134217728 ou rel >= 134217728 {
+                        signaler_erreur("E0401", "branche AArch64 hors limites")
+                        ⚠️ ErreurCompil.Generation
+                    }
+                    fixe op = (ceci.code.octets[poff + 3] comme n64) << 24
+                    ceci.code.patch_u32(poff, op | (((rel comme n64) >> 2) & 0x03FFFFFF))
+                } sinon { ceci.code.patch_i32(poff, rel) }
+            }
+            _ -> {
+                var msg = "étiquette x86_64 introuvable : '"
+                msg.pousser(cible)
+                msg.pousser("'")
+                signaler_erreur("E0401", msg)
+                ⚠️ ErreurCompil.Generation
+            }
+        }
+    }
+}
+
+fonc rex(mut ceci: Encodeur, w: bool, r: n64, x: n64, b: n64) {
+    var v: n8 = 0x40
+    si w { v = v | 0x08 }
+    si (r & 8) != 0 { v = v | 0x04 }
+    si (x & 8) != 0 { v = v | 0x02 }
+    si (b & 8) != 0 { v = v | 0x01 }
+    ceci.code.u8(v)
+}
+
+fonc modrm_mem(mut ceci: Encodeur, reg: n64, base: n64, disp: e64) {
+    fixe r = (reg & 7) comme n8
+    fixe b = (base & 7) comme n8
+    var mod_bits: n8 = 0
+    var disp_mode: n64 = 0
+    si disp == 0 et b != 5 {
+        mod_bits = 0
+        disp_mode = 0
+    } sinon si disp >= -128 et disp <= 127 {
+        mod_bits = 1
+        disp_mode = 1
+    } sinon {
+        mod_bits = 2
+        disp_mode = 4
+    }
+    ceci.code.u8((mod_bits << 6) | (r << 3) | b)
+    si b == 4 {
+        ceci.code.u8(0x24)
+    }
+    si disp_mode == 1 {
+        ceci.code.u8((disp & 255) comme n8)
+    } sinon si disp_mode == 4 {
+        ceci.code.i32(disp)
+    }
+}
+
+fonc syscall_inst(mut ceci: Encodeur) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xD4000001)
+        ceci.arm_mov(8, 0)
+        rendre
+    }
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x05)
+}
+
+fonc charger_pile(mut ceci: Encodeur, octets: n64) {
+    fixe n = ceci.piles_locales.longueur()
+    si n != 0 { ceci.piles_locales[n - 1] += octets }
+}
+
+fonc push(mut ceci: Encodeur, r: n64) {
+    ceci.charger_pile(si cible_arm(ceci.cible) et r == RBP() { 16 } sinon { 8 })
+    si cible_arm(ceci.cible) {
+        ceci.arm_pile(r, ✅)
+        rendre
+    }
+    si r >= 8 { ceci.code.u8(0x41) }
+    ceci.code.u8((0x50 + (r & 7)) comme n8)
+}
+
+fonc pop(mut ceci: Encodeur, r: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_pile(r, ❌)
+        rendre
+    }
+    si r >= 8 { ceci.code.u8(0x41) }
+    ceci.code.u8((0x58 + (r & 7)) comme n8)
+}
+
+fonc ret(mut ceci: Encodeur) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mov(0, 8)
+        ceci.code.u32(0xD65F03C0)
+        rendre
+    }
+    ceci.code.u8(0xC3)
+}
+
+fonc ud2(mut ceci: Encodeur) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xD4200000)
+        rendre
+    }
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x0B)
+}
+
+fonc mov_rr(mut ceci: Encodeur, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mov(arm_r(dst), arm_r(src))
+        rendre
+    }
+    si dst == src { rendre }
+    ceci.rex(✅, src, 0, dst)
+    ceci.code.u8(0x89)
+    ceci.code.u8((0xC0 | ((src & 7) << 3) | (dst & 7)) comme n8)
+}
+
+fonc mov_ri64(mut ceci: Encodeur, dst: n64, imm: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_imm(arm_r(dst), imm)
+        rendre
+    }
+    ceci.rex(✅, 0, 0, dst)
+    ceci.code.u8((0xB8 + (dst & 7)) comme n8)
+    ceci.code.u64(imm)
+}
+
+fonc mov_rm64(mut ceci: Encodeur, dst: n64, base: n64, disp: e64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0xF8400000, dst, base, disp)
+        rendre
+    }
+    ceci.rex(✅, dst, 0, base)
+    ceci.code.u8(0x8B)
+    ceci.modrm_mem(dst, base, disp)
+}
+
+fonc mov_mr64(mut ceci: Encodeur, base: n64, disp: e64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0xF8000000, src, base, disp)
+        rendre
+    }
+    ceci.rex(✅, src, 0, base)
+    ceci.code.u8(0x89)
+    ceci.modrm_mem(src, base, disp)
+}
+
+fonc mov_rm32_zext(mut ceci: Encodeur, dst: n64, base: n64, disp: e64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0xB8400000, dst, base, disp)
+        rendre
+    }
+    si dst >= 8 ou base >= 8 { ceci.rex(❌, dst, 0, base) }
+    ceci.code.u8(0x8B)
+    ceci.modrm_mem(dst, base, disp)
+}
+
+fonc movsxd_rm32(mut ceci: Encodeur, dst: n64, base: n64, disp: e64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0xB8800000, dst, base, disp)
+        rendre
+    }
+    ceci.rex(✅, dst, 0, base)
+    ceci.code.u8(0x63)
+    ceci.modrm_mem(dst, base, disp)
+}
+
+fonc mov_mr32(mut ceci: Encodeur, base: n64, disp: e64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0xB8000000, src, base, disp)
+        rendre
+    }
+    si src >= 8 ou base >= 8 { ceci.rex(❌, src, 0, base) }
+    ceci.code.u8(0x89)
+    ceci.modrm_mem(src, base, disp)
+}
+
+fonc mov_mr16(mut ceci: Encodeur, base: n64, disp: e64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0x78000000, src, base, disp)
+        rendre
+    }
+    ceci.code.u8(0x66)
+    si src >= 8 ou base >= 8 { ceci.rex(❌, src, 0, base) }
+    ceci.code.u8(0x89)
+    ceci.modrm_mem(src, base, disp)
+}
+
+fonc movsx_rm16(mut ceci: Encodeur, dst: n64, base: n64, disp: e64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0x78800000, dst, base, disp)
+        rendre
+    }
+    ceci.rex(✅, dst, 0, base)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0xBF)
+    ceci.modrm_mem(dst, base, disp)
+}
+
+fonc mov_rm16_zext(mut ceci: Encodeur, dst: n64, base: n64, disp: e64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0x78400000, dst, base, disp)
+        rendre
+    }
+    ceci.rex(✅, dst, 0, base)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0xB7)
+    ceci.modrm_mem(dst, base, disp)
+}
+
+fonc movzx_rm8(mut ceci: Encodeur, dst: n64, base: n64, disp: e64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0x38400000, dst, base, disp)
+        rendre
+    }
+    ceci.rex(✅, dst, 0, base)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0xB6)
+    ceci.modrm_mem(dst, base, disp)
+}
+
+fonc movsx_rm8(mut ceci: Encodeur, dst: n64, base: n64, disp: e64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0x38800000, dst, base, disp)
+        rendre
+    }
+    ceci.rex(✅, dst, 0, base)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0xBE)
+    ceci.modrm_mem(dst, base, disp)
+}
+
+fonc mov_mr8(mut ceci: Encodeur, base: n64, disp: e64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mem(0x38000000, src, base, disp)
+        rendre
+    }
+    ceci.rex(❌, src, 0, base)
+    ceci.code.u8(0x88)
+    ceci.modrm_mem(src, base, disp)
+}
+
+fonc lea_m(mut ceci: Encodeur, dst: n64, base: n64, disp: e64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_adresse(arm_r(dst), arm_r(base), disp)
+        rendre
+    }
+    ceci.rex(✅, dst, 0, base)
+    ceci.code.u8(0x8D)
+    ceci.modrm_mem(dst, base, disp)
+}
+
+fonc lea_rip_cstr(mut ceci: Encodeur, dst: n64, cstr_off: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_reloc(arm_r(dst), RelocKind.RelCString, cstr_off, "")
+        rendre
+    }
+    ceci.rex(✅, dst, 0, 0)
+    ceci.code.u8(0x8D)
+    ceci.code.u8((((dst & 7) << 3) | 5) comme n8)
+    fixe off = ceci.code.longueur()
+    ceci.code.u32(0)
+    fixe rip = ceci.code.longueur()
+    ceci.relocs.pousser(Reloc(
+        offset_disp: off,
+        next_rip: rip,
+        kind: RelocKind.RelCString,
+        idx: cstr_off,
+        nom: Chaîne.nouvelle()
+    ))
+}
+
+fonc lea_rip_data(mut ceci: Encodeur, dst: n64, data_off: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_reloc(arm_r(dst), RelocKind.RelData, data_off, "")
+        rendre
+    }
+    ceci.rex(✅, dst, 0, 0)
+    ceci.code.u8(0x8D)
+    ceci.code.u8((((dst & 7) << 3) | 5) comme n8)
+    fixe off = ceci.code.longueur()
+    ceci.code.u32(0)
+    fixe rip = ceci.code.longueur()
+    ceci.relocs.pousser(Reloc(
+        offset_disp: off,
+        next_rip: rip,
+        kind: RelocKind.RelData,
+        idx: data_off,
+        nom: Chaîne.nouvelle()
+    ))
+}
+
+fonc lea_rip_fonc(mut ceci: Encodeur, dst: n64, sym: Chaîne) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_reloc(arm_r(dst), RelocKind.RelFonc, 0, sym)
+        rendre
+    }
+    ceci.rex(✅, dst, 0, 0)
+    ceci.code.u8(0x8D)
+    ceci.code.u8((((dst & 7) << 3) | 5) comme n8)
+    fixe off = ceci.code.longueur()
+    ceci.code.u32(0)
+    fixe rip = ceci.code.longueur()
+    ceci.relocs.pousser(Reloc(
+        offset_disp: off,
+        next_rip: rip,
+        kind: RelocKind.RelFonc,
+        idx: 0,
+        nom: sym.cloner()
+    ))
+}
+
+fonc add_ri32(mut ceci: Encodeur, dst: n64, imm: e64) {
+    si ceci.dans_source et dst == RSP() et imm > 0 { ceci.temp_pile -= imm comme n64 }
+    si cible_arm(ceci.cible) {
+        ceci.arm_adresse(arm_r(dst), arm_r(dst), imm)
+        rendre
+    }
+    si imm == 0 { rendre }
+    ceci.rex(✅, 0, 0, dst)
+    ceci.code.u8(0x81)
+    ceci.code.u8((0xC0 | (dst & 7)) comme n8)
+    ceci.code.i32(imm)
+}
+
+fonc sub_ri32(mut ceci: Encodeur, dst: n64, imm: e64) {
+    si dst == RSP() et imm > 0 {
+        si ceci.dans_source {
+            ceci.temp_pile += imm comme n64
+            si ceci.temp_pile > ceci.pic_temp { ceci.pic_temp = ceci.temp_pile }
+        } sinon {
+            ((( Majoration pour les routines écrites à la main, à sorties multiples. )))
+            ceci.charger_pile(imm comme n64)
+        }
+    }
+    si cible_arm(ceci.cible) {
+        ceci.arm_adresse(arm_r(dst), arm_r(dst), 0 - imm)
+        rendre
+    }
+    si imm == 0 { rendre }
+    ceci.rex(✅, 0, 0, dst)
+    ceci.code.u8(0x81)
+    ceci.code.u8((0xE8 | (dst & 7)) comme n8)
+    ceci.code.i32(imm)
+}
+
+fonc and_ri32(mut ceci: Encodeur, dst: n64, imm: e64) {
+    si dst == RSP() et imm == -16 { ceci.charger_pile(15) }
+    si cible_arm(ceci.cible) {
+        ceci.arm_imm(16, imm comme n64)
+        ceci.code.u32(0xEA100000 | (arm_r(dst) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(✅, 0, 0, dst)
+    ceci.code.u8(0x81)
+    ceci.code.u8((0xE0 | (dst & 7)) comme n8)
+    ceci.code.i32(imm)
+}
+
+fonc hlt(mut ceci: Encodeur) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xD4200000)
+        rendre
+    }
+    ceci.code.u8(0xF4)
+}
+
+((( Émet `sub rsp, imm32` et renvoie l'offset de l'immédiat à patcher à la fin de la fonction )))
+fonc sub_rsp_patchable(mut ceci: Encodeur) : n64 {
+    si cible_arm(ceci.cible) {
+        fixe pos = ceci.code.longueur()
+        ceci.code.u32(0)
+        ceci.code.u32(0)
+        si ceci.cible == Cible.WindowsArm64 {
+            ((( Sonder chaque page de garde avant d'allouer le reste du cadre. )))
+            ceci.code.u32(0xF140061F) ((( cmp x16,#4096 )))
+            ceci.code.u32(0x540000A3) ((( b.lo reste )))
+            ceci.code.u32(0xD14007FF) ((( sub sp,sp,#4096 )))
+            ceci.code.u32(0xF94003FF) ((( ldr xzr,[sp] )))
+            ceci.code.u32(0xD1400610) ((( sub x16,x16,#4096 )))
+            ceci.code.u32(0x17FFFFFB) ((( b boucle )))
+        }
+        ceci.code.u32(0xCB3063FF)
+        si ceci.cible == Cible.WindowsArm64 { ceci.code.u32(0xF94003FF) }
+        rendre pos
+    }
+    ceci.rex(✅, 0, 0, RSP())
+    ceci.code.u8(0x81)
+    ceci.code.u8((0xE8 | (RSP() & 7)) comme n8)
+    fixe off = ceci.code.longueur()
+    ceci.code.u32(0)
+    off
+}
+
+((( Émet `mov eax, imm32` (étendu à zéro dans RAX) et renvoie l'offset à patcher )))
+fonc mov_eax_patchable(mut ceci: Encodeur) : n64 {
+    ceci.code.u8(0xB8)
+    fixe off = ceci.code.longueur()
+    ceci.code.u32(0)
+    off
+}
+
+fonc alu_rr(mut ceci: Encodeur, op: n8, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_alu(op, dst, src)
+        rendre
+    }
+    ceci.rex(✅, src, 0, dst)
+    ceci.code.u8(op)
+    ceci.code.u8((0xC0 | ((src & 7) << 3) | (dst & 7)) comme n8)
+}
+
+fonc add_rr(mut ceci: Encodeur, dst: n64, src: n64) { ceci.alu_rr(0x01, dst, src) }
+fonc sub_rr(mut ceci: Encodeur, dst: n64, src: n64) { ceci.alu_rr(0x29, dst, src) }
+fonc and_rr(mut ceci: Encodeur, dst: n64, src: n64) { ceci.alu_rr(0x21, dst, src) }
+fonc or_rr(mut ceci: Encodeur, dst: n64, src: n64) { ceci.alu_rr(0x09, dst, src) }
+fonc xor_rr(mut ceci: Encodeur, dst: n64, src: n64) { ceci.alu_rr(0x31, dst, src) }
+fonc cmp_rr(mut ceci: Encodeur, a: n64, b: n64) { ceci.alu_rr(0x39, a, b) }
+fonc test_rr(mut ceci: Encodeur, a: n64, b: n64) { ceci.alu_rr(0x85, a, b) }
+
+fonc cmp_ri32(mut ceci: Encodeur, r: n64, imm: e64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_imm(16, imm comme n64)
+        ceci.code.u32(0xEB10001F | (arm_r(r) << 5))
+        rendre
+    }
+    ceci.rex(✅, 0, 0, r)
+    ceci.code.u8(0x81)
+    ceci.code.u8((0xF8 | (r & 7)) comme n8)
+    ceci.code.i32(imm)
+}
+
+fonc imul_rr(mut ceci: Encodeur, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mul(dst, src, ✅)
+        rendre
+    }
+    ceci.rex(✅, dst, 0, src)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0xAF)
+    ceci.code.u8((0xC0 | ((dst & 7) << 3) | (src & 7)) comme n8)
+}
+
+fonc mul_r(mut ceci: Encodeur, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_mul(RAX(), src, ❌)
+        rendre
+    }
+    ceci.rex(✅, 0, 0, src)
+    ceci.code.u8(0xF7)
+    ceci.code.u8((0xE0 | (src & 7)) comme n8)
+}
+
+fonc neg_r(mut ceci: Encodeur, dst: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xEB0003E0 | (arm_r(dst) << 16) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(✅, 0, 0, dst)
+    ceci.code.u8(0xF7)
+    ceci.code.u8((0xD8 | (dst & 7)) comme n8)
+}
+
+fonc not_r(mut ceci: Encodeur, dst: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xAA2003E0 | (arm_r(dst) << 16) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(✅, 0, 0, dst)
+    ceci.code.u8(0xF7)
+    ceci.code.u8((0xD0 | (dst & 7)) comme n8)
+}
+
+fonc cqo(mut ceci: Encodeur) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x937FFD02)
+        rendre
+    }
+    ceci.code.u8(0x48)
+    ceci.code.u8(0x99)
+}
+
+fonc idiv_r(mut ceci: Encodeur, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_div(src, ✅)
+        rendre
+    }
+    ceci.rex(✅, 0, 0, src)
+    ceci.code.u8(0xF7)
+    ceci.code.u8((0xF8 | (src & 7)) comme n8)
+}
+
+fonc div_r(mut ceci: Encodeur, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_div(src, ❌)
+        rendre
+    }
+    ceci.rex(✅, 0, 0, src)
+    ceci.code.u8(0xF7)
+    ceci.code.u8((0xF0 | (src & 7)) comme n8)
+}
+
+fonc shift_cl(mut ceci: Encodeur, ext: n8, dst: n64) {
+    si cible_arm(ceci.cible) {
+        fixe ins: n64 = si ext == 4 { 0x9AC32000 } sinon si ext == 5 { 0x9AC32400 } sinon { 0x9AC32800 }
+        ceci.code.u32(ins | (arm_r(dst) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(✅, 0, 0, dst)
+    ceci.code.u8(0xD3)
+    ceci.code.u8((0xC0 | ((ext comme n64) << 3) | (dst & 7)) comme n8)
+}
+
+fonc setcc(mut ceci: Encodeur, cc: n8, dst: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x9A9F07E0 | ((arm_cc(cc) ^ 1) << 12) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(❌, 0, 0, dst)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x90 | cc)
+    ceci.code.u8((0xC0 | (dst & 7)) comme n8)
+    ceci.movzx_r64_r8(dst, dst)
+}
+
+fonc movsx_r64_r8(mut ceci: Encodeur, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x93401C00 | (arm_r(src) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(✅, dst, 0, src)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0xBE)
+    ceci.code.u8((0xC0 | ((dst & 7) << 3) | (src & 7)) comme n8)
+}
+
+fonc movzx_r64_r8(mut ceci: Encodeur, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xD3401C00 | (arm_r(src) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(✅, dst, 0, src)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0xB6)
+    ceci.code.u8((0xC0 | ((dst & 7) << 3) | (src & 7)) comme n8)
+}
+
+fonc movsxd_r64_r32(mut ceci: Encodeur, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x93407C00 | (arm_r(src) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(✅, dst, 0, src)
+    ceci.code.u8(0x63)
+    ceci.code.u8((0xC0 | ((dst & 7) << 3) | (src & 7)) comme n8)
+}
+
+fonc mov_r32_r32_zext(mut ceci: Encodeur, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xD3407C00 | (arm_r(src) << 5) | arm_r(dst))
+        rendre
+    }
+    si dst >= 8 ou src >= 8 { ceci.rex(❌, src, 0, dst) }
+    ceci.code.u8(0x89)
+    ceci.code.u8((0xC0 | ((src & 7) << 3) | (dst & 7)) comme n8)
+}
+
+fonc movsx_r64_r16(mut ceci: Encodeur, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x93403C00 | (arm_r(src) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(✅, dst, 0, src)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0xBF)
+    ceci.code.u8((0xC0 | ((dst & 7) << 3) | (src & 7)) comme n8)
+}
+
+fonc movzx_r64_r16(mut ceci: Encodeur, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xD3403C00 | (arm_r(src) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(✅, dst, 0, src)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0xB7)
+    ceci.code.u8((0xC0 | ((dst & 7) << 3) | (src & 7)) comme n8)
+}
+
+fonc rol_r16_imm8(mut ceci: Encodeur, dst: n64, imm: n8) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xDAC00400 | (arm_r(dst) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.code.u8(0x66)
+    si dst >= 8 { ceci.rex(❌, 0, 0, dst) }
+    ceci.code.u8(0xC1)
+    ceci.code.u8((0xC0 | (dst & 7)) comme n8)
+    ceci.code.u8(imm)
+}
+
+fonc bswap_r32(mut ceci: Encodeur, dst: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x5AC00800 | (arm_r(dst) << 5) | arm_r(dst))
+        rendre
+    }
+    si dst >= 8 { ceci.rex(❌, 0, 0, dst) }
+    ceci.code.u8(0x0F)
+    ceci.code.u8((0xC8 | (dst & 7)) comme n8)
+}
+
+fonc bswap_r64(mut ceci: Encodeur, dst: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xDAC00C00 | (arm_r(dst) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.rex(✅, 0, 0, dst)
+    ceci.code.u8(0x0F)
+    ceci.code.u8((0xC8 | (dst & 7)) comme n8)
+}
+
+fonc jmp(mut ceci: Encodeur, cible: Chaîne) {
+    ceci.est_appel.pousser(❌)
+    si cible_arm(ceci.cible) {
+        ceci.arm_branche(cible, 0x14000000)
+        rendre
+    }
+    ceci.code.u8(0xE9)
+    fixe off = ceci.code.longueur()
+    ceci.code.u32(0)
+    fixe rip = ceci.code.longueur()
+    ceci.patch_offs.pousser(off)
+    ceci.patch_rips.pousser(rip)
+    ceci.patch_cibles.pousser(cible.cloner())
+}
+
+fonc jcc(mut ceci: Encodeur, cc: n8, cible: Chaîne) {
+    ceci.est_appel.pousser(❌)
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x54000040 | (arm_cc(cc) ^ 1))
+        ceci.arm_branche(cible, 0x14000000)
+        rendre
+    }
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x80 | cc)
+    fixe off = ceci.code.longueur()
+    ceci.code.u32(0)
+    fixe rip = ceci.code.longueur()
+    ceci.patch_offs.pousser(off)
+    ceci.patch_rips.pousser(rip)
+    ceci.patch_cibles.pousser(cible.cloner())
+}
+
+fonc call_label(mut ceci: Encodeur, cible: Chaîne) {
+    ceci.est_appel.pousser(✅)
+    si cible_arm(ceci.cible) {
+        ceci.arm_branche(cible, 0x94000000)
+        rendre
+    }
+    ceci.code.u8(0xE8)
+    fixe off = ceci.code.longueur()
+    ceci.code.u32(0)
+    fixe rip = ceci.code.longueur()
+    ceci.patch_offs.pousser(off)
+    ceci.patch_rips.pousser(rip)
+    ceci.patch_cibles.pousser(cible.cloner())
+}
+
+fonc risque_copie(mut ceci: Encodeur, cause: Chaîne) {
+    fixe n = ceci.sym_noms.longueur()
+    si n > 0 et ceci.causes_copie[n - 1].longueur() == 0 {
+        ceci.causes_copie[n - 1] = cause.cloner()
+    }
+}
+
+fonc appel_opaque(mut ceci: Encodeur, cause: Chaîne) {
+    ceci.risque_allocation(cause)
+    ceci.risque_copie(cause)
+    fixe n = ceci.sym_noms.longueur()
+    si n > 0 { ceci.appels_opaques[n - 1] = cause.cloner() }
+}
+
+fonc risque_allocation(mut ceci: Encodeur, cause: Chaîne) {
+    fixe n = ceci.sym_noms.longueur()
+    si n > 0 et ceci.causes_alloc[n - 1].longueur() == 0 {
+        ceci.causes_alloc[n - 1] = cause.cloner()
+    }
+}
+
+fonc call_reg(mut ceci: Encodeur, r: n64) {
+    ceci.appel_opaque("appel indirect non vérifiable")
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xD63F0000 | (arm_r(r) << 5))
+        ceci.arm_mov(8, 0)
+        rendre
+    }
+    si r >= 8 { ceci.code.u8(0x41) }
+    ceci.code.u8(0xFF)
+    ceci.code.u8((0xD0 | (r & 7)) comme n8)
+}
+
+fonc call_got(mut ceci: Encodeur, sym_idx: n64) {
+    ((( Seuls les appels système internes de libération, sortie et fichiers
+        sont admis. Les imports utilisateur sont contrôlés au site FFI. )))
+    si non cible_arm(ceci.cible) { ceci.charger_pile(8) }
+    si sym_idx > SYM_LSEEK() {
+        ceci.appel_opaque(ceci.imports_sym[sym_idx])
+    } sinon si sym_idx == SYM_MALLOC() ou sym_idx == SYM_REALLOC() {
+        ceci.risque_allocation(ceci.imports_sym[sym_idx])
+    }
+    si cible_arm(ceci.cible) {
+        ceci.arm_reloc(16, RelocKind.RelGot, sym_idx, "")
+        ceci.code.u32(0xD63F0200)
+        ceci.arm_mov(8, 0)
+        rendre
+    }
+    ceci.code.u8(0xFF)
+    ceci.code.u8(0x15)
+    fixe off = ceci.code.longueur()
+    ceci.code.u32(0)
+    fixe rip = ceci.code.longueur()
+    ceci.relocs.pousser(Reloc(
+        offset_disp: off,
+        next_rip: rip,
+        kind: RelocKind.RelGot,
+        idx: sym_idx,
+        nom: Chaîne.nouvelle()
+    ))
+}
+
+fonc rep_movsb(mut ceci: Encodeur) {
+    ceci.risque_copie("copie de bloc")
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0xB40000A3)
+        ceci.code.u32(0x38401430)
+        ceci.code.u32(0x38001410)
+        ceci.code.u32(0xF1000463)
+        ceci.code.u32(0x54FFFFA1)
+        rendre
+    }
+    ceci.code.u8(0xF3)
+    ceci.code.u8(0xA4)
+}
+
+((( SSE2 pour f64 / f32 )))
+fonc movq_xmm_r(mut ceci: Encodeur, xmm: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x9E670000 | (arm_r(src) << 5) | arm_v(xmm))
+        rendre
+    }
+    ceci.code.u8(0x66)
+    ceci.rex(✅, xmm, 0, src)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x6E)
+    ceci.code.u8((0xC0 | ((xmm & 7) << 3) | (src & 7)) comme n8)
+}
+
+fonc movq_r_xmm(mut ceci: Encodeur, dst: n64, xmm: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x9E660000 | (arm_v(xmm) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.code.u8(0x66)
+    ceci.rex(✅, xmm, 0, dst)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x7E)
+    ceci.code.u8((0xC0 | ((xmm & 7) << 3) | (dst & 7)) comme n8)
+}
+
+fonc sse_sd(mut ceci: Encodeur, op: n8, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.arm_fp(op, dst, src)
+        rendre
+    }
+    ceci.code.u8(0xF2)
+    si dst >= 8 ou src >= 8 { ceci.rex(❌, dst, 0, src) }
+    ceci.code.u8(0x0F)
+    ceci.code.u8(op)
+    ceci.code.u8((0xC0 | ((dst & 7) << 3) | (src & 7)) comme n8)
+}
+
+fonc ucomisd(mut ceci: Encodeur, a: n64, b: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x1E602000 | (arm_v(b) << 16) | (arm_v(a) << 5))
+        rendre
+    }
+    ceci.code.u8(0x66)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x2E)
+    ceci.code.u8((0xC0 | ((a & 7) << 3) | (b & 7)) comme n8)
+}
+
+fonc cvtsi2sd(mut ceci: Encodeur, xmm: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x9E620000 | (arm_r(src) << 5) | arm_v(xmm))
+        rendre
+    }
+    ceci.code.u8(0xF2)
+    ceci.rex(✅, xmm, 0, src)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x2A)
+    ceci.code.u8((0xC0 | ((xmm & 7) << 3) | (src & 7)) comme n8)
+}
+
+fonc cvttsd2si(mut ceci: Encodeur, dst: n64, xmm: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x9E780000 | (arm_v(xmm) << 5) | arm_r(dst))
+        rendre
+    }
+    ceci.code.u8(0xF2)
+    ceci.rex(✅, dst, 0, xmm)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x2C)
+    ceci.code.u8((0xC0 | ((dst & 7) << 3) | (xmm & 7)) comme n8)
+}
+
+fonc cvtss2sd(mut ceci: Encodeur, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x1E22C000 | (arm_v(src) << 5) | arm_v(dst))
+        rendre
+    }
+    ceci.code.u8(0xF3)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x5A)
+    ceci.code.u8((0xC0 | ((dst & 7) << 3) | (src & 7)) comme n8)
+}
+
+fonc cvtsd2ss(mut ceci: Encodeur, dst: n64, src: n64) {
+    si cible_arm(ceci.cible) {
+        ceci.code.u32(0x1E624000 | (arm_v(src) << 5) | arm_v(dst))
+        rendre
+    }
+    ceci.code.u8(0xF2)
+    ceci.code.u8(0x0F)
+    ceci.code.u8(0x5A)
+    ceci.code.u8((0xC0 | ((dst & 7) << 3) | (src & 7)) comme n8)
+}

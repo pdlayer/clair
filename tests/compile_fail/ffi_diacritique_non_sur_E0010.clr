@@ -1,0 +1,4 @@
+fonc principal() : e64 {
+    non_sur { 1 }
+    0
+}

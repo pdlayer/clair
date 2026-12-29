@@ -1,0 +1,1198 @@
+((( Recherche par motifs : regex compacte (`motif`), DSL lisible (`motif_lisible`) et motifs de chemins (`glob`). )))
+
+((( Erreurs de compilation d'une expression régulière, d'un motif lisible ou d'un glob. )))
+erreur ErreurMotif {
+    Syntaxe
+    FinInattendue
+    ClasseInvalide
+    QuantificateurInvalide
+    GroupeInvalide
+    MotCleInconnu
+}
+
+copie forme StdMotifClasse {
+    mots: [n64; 4]
+}
+
+fonc std_motif_classe_vide() : StdMotifClasse {
+    StdMotifClasse(mots: [0, 0, 0, 0])
+}
+
+fonc std_motif_classe_ajouter(mut c: StdMotifClasse, b: n8) {
+    fixe v = b comme n64
+    fixe idx = v / 64
+    fixe bit = v % 64
+    fixe un: n64 = 1
+    c.mots[idx] = c.mots[idx] | (un << bit)
+}
+
+fonc std_motif_classe_plage(mut c: StdMotifClasse, debut: n8, fin: n8) {
+    fixe d = debut comme n64
+    fixe f = fin comme n64
+    pour v dans d..(f + 1) {
+        c.std_motif_classe_ajouter(v comme n8)
+    }
+}
+
+fonc std_motif_classe_inverser(mut c: StdMotifClasse) {
+    pour i dans 0..4 {
+        c.mots[i] = c.mots[i] ^ 0xFFFFFFFFFFFFFFFF
+    }
+}
+
+fonc std_motif_classe_contient(c: StdMotifClasse, b: n8) : bool {
+    fixe v = b comme n64
+    fixe idx = v / 64
+    fixe bit = v % 64
+    fixe un: n64 = 1
+    (c.mots[idx] & (un << bit)) != 0
+}
+
+fonc std_motif_classe_chiffre() : StdMotifClasse {
+    var c = std_motif_classe_vide()
+    c.std_motif_classe_plage(48, 57)
+    c
+}
+
+fonc std_motif_classe_lettre() : StdMotifClasse {
+    var c = std_motif_classe_vide()
+    c.std_motif_classe_plage(65, 90)
+    c.std_motif_classe_plage(97, 122)
+    c
+}
+
+fonc std_motif_classe_mot() : StdMotifClasse {
+    var c = std_motif_classe_lettre()
+    c.std_motif_classe_plage(48, 57)
+    c.std_motif_classe_ajouter(95)
+    c
+}
+
+fonc std_motif_classe_hex() : StdMotifClasse {
+    var c = std_motif_classe_chiffre()
+    c.std_motif_classe_plage(65, 70)
+    c.std_motif_classe_plage(97, 102)
+    c
+}
+
+fonc std_motif_classe_espace() : StdMotifClasse {
+    var c = std_motif_classe_vide()
+    c.std_motif_classe_ajouter(32)
+    c.std_motif_classe_ajouter(9)
+    c.std_motif_classe_ajouter(10)
+    c.std_motif_classe_ajouter(13)
+    c
+}
+
+fonc std_motif_classe_non_slash() : StdMotifClasse {
+    var c = std_motif_classe_vide()
+    c.std_motif_classe_ajouter(47)
+    c.std_motif_classe_inverser()
+    c
+}
+
+copie choix StdMotifOp {
+    OpOctet(n8)
+    OpPoint
+    OpTout
+    OpClasse(n64)
+    OpAncreDebut
+    OpAncreFin
+    OpSaut(n64)
+    OpSplit(n64, n64)
+    OpSave(n64)
+    OpMatch
+}
+
+choix StdMotifNoeud {
+    NVide
+    NOctet(n8)
+    NPoint
+    NTout
+    NClasse(n64)
+    NAncreDebut
+    NAncreFin
+    NSeq(Liste[StdMotifNoeud])
+    NAlt(Liste[StdMotifNoeud])
+    NRep(Boîte[StdMotifNoeud], n64, ~n64)
+    NGroupe(n64, Boîte[StdMotifNoeud])
+}
+
+((( Motif compilé réutilisable par `correspond`, `contient`, `trouver`, `trouver_tous`,
+    `remplacer`, `remplacer_premier` et `découper`. )))
+forme Motif {
+    ops: Liste[StdMotifOp]
+    classes: Liste[StdMotifClasse]
+    noms_groupes: Liste[Chaîne]
+}
+
+((( Résultat d'une correspondance : tranche complète (`texte`), bornes en octets
+    `[début, fin)` dans la chaîne source, et groupes capturants indexés ou nommés. )))
+forme Capture {
+    texte: Chaîne
+    début: n64
+    fin: n64
+    noms_groupes: Liste[Chaîne]
+    valeurs_groupes: Liste[~Chaîne]
+}
+
+forme StdMotifEtat {
+    src: Chaîne
+    pos: n64
+    classes: Liste[StdMotifClasse]
+    noms_groupes: Liste[Chaîne]
+}
+
+forme StdMotifFil {
+    pc: n64
+    slots: Liste[~n64]
+}
+
+fonc std_motif_etat_nouveau(src: Chaîne) : StdMotifEtat {
+    var noms: Liste[Chaîne] = Liste.nouvelle()
+    noms.pousser("0")
+    StdMotifEtat(
+        src: src,
+        pos: 0,
+        classes: Liste.nouvelle(),
+        noms_groupes: noms
+    )
+}
+
+fonc std_motif_ajouter_classe(mut st: StdMotifEtat, c: StdMotifClasse) : n64 {
+    fixe id = st.classes.longueur()
+    st.classes.pousser(c)
+    id
+}
+
+fonc std_motif_est_chiffre(b: n8) : bool {
+    b >= 48 et b <= 57
+}
+
+fonc std_motif_est_ident_deb(b: n8) : bool {
+    (b >= 65 et b <= 90) ou (b >= 97 et b <= 122) ou b == 95 ou b >= 128
+}
+
+fonc std_motif_est_ident_suite(b: n8) : bool {
+    std_motif_est_ident_deb(b) ou std_motif_est_chiffre(b)
+}
+
+fonc std_motif_echappement(b: n8) : n8 {
+    si b == 110 { rendre 10 }
+    si b == 114 { rendre 13 }
+    si b == 116 { rendre 9 }
+    si b == 48 { rendre 0 }
+    b
+}
+
+fonc std_motif_u64_texte(val: n64) : Chaîne {
+    si val == 0 { rendre "0" }
+    var rev = Chaîne.nouvelle()
+    var v = val
+    tant v > 0 {
+        rev.pousser_octet((48 + (v % 10)) comme n8)
+        v = v / 10
+    }
+    var out = Chaîne.nouvelle()
+    var i = rev.longueur()
+    tant i > 0 {
+        i -= 1
+        out.pousser_octet(rev.octet(i))
+    }
+    out
+}
+
+fonc std_motif_ajouter_groupe(mut st: StdMotifEtat, nom_opt: ~Chaîne) : n64 {
+    fixe gid = st.noms_groupes.longueur()
+    selon nom_opt {
+        Présent(nom) -> st.noms_groupes.pousser(nom)
+        _ -> st.noms_groupes.pousser(std_motif_u64_texte(gid))
+    }
+    gid
+}
+
+fonc std_motif_valider_rep(min_v: n64, max_opt: ~n64) : ErreurMotif!rien {
+    si min_v > 256 { échouer ErreurMotif.QuantificateurInvalide }
+    selon max_opt {
+        Présent(max_v) -> {
+            si max_v < min_v ou max_v > 256 { échouer ErreurMotif.QuantificateurInvalide }
+        }
+        _ -> {}
+    }
+}
+
+fonc std_motif_cloner_noeud(n: StdMotifNoeud) : StdMotifNoeud {
+    n.cloner()
+}
+
+fonc std_motif_compiler_noeud(n: StdMotifNoeud, mut ops: Liste[StdMotifOp]) {
+    selon n {
+        .NVide -> {}
+        .NOctet(b) -> ops.pousser(StdMotifOp.OpOctet(b))
+        .NPoint -> ops.pousser(StdMotifOp.OpPoint)
+        .NTout -> ops.pousser(StdMotifOp.OpTout)
+        .NClasse(ci) -> ops.pousser(StdMotifOp.OpClasse(ci))
+        .NAncreDebut -> ops.pousser(StdMotifOp.OpAncreDebut)
+        .NAncreFin -> ops.pousser(StdMotifOp.OpAncreFin)
+        .NSeq(elems) -> {
+            pour el dans elems {
+                std_motif_compiler_noeud(el, mut ops)
+            }
+        }
+        .NAlt(branches) -> {
+            fixe nb = branches.longueur()
+            si nb == 0 { rendre }
+            si nb == 1 {
+                std_motif_compiler_noeud(branches[0], mut ops)
+                rendre
+            }
+            var fins: Liste[n64] = Liste.nouvelle()
+            pour bi dans 0..(nb - 1) {
+                fixe idx_split = ops.longueur()
+                ops.pousser(StdMotifOp.OpSplit(0, 0))
+                fixe debut_br = ops.longueur()
+                std_motif_compiler_noeud(branches[bi], mut ops)
+                fins.pousser(ops.longueur())
+                ops.pousser(StdMotifOp.OpSaut(0))
+                fixe suivant = ops.longueur()
+                ops[idx_split] = StdMotifOp.OpSplit(debut_br, suivant)
+            }
+            std_motif_compiler_noeud(branches[nb - 1], mut ops)
+            fixe fin = ops.longueur()
+            pour fi dans fins {
+                ops[fi] = StdMotifOp.OpSaut(fin)
+            }
+        }
+        .NRep(sub_b, min_v, max_opt) -> {
+            fixe sub = std_motif_cloner_noeud(sub_b)
+            pour _ dans 0..min_v {
+                std_motif_compiler_noeud(sub, mut ops)
+            }
+            selon max_opt {
+                Présent(max_v) -> {
+                    pour _ dans min_v..max_v {
+                        fixe idx_split = ops.longueur()
+                        ops.pousser(StdMotifOp.OpSplit(0, 0))
+                        fixe debut_sub = ops.longueur()
+                        std_motif_compiler_noeud(sub, mut ops)
+                        fixe fin_sub = ops.longueur()
+                        ops[idx_split] = StdMotifOp.OpSplit(debut_sub, fin_sub)
+                    }
+                }
+                _ -> {
+                    fixe idx_split = ops.longueur()
+                    ops.pousser(StdMotifOp.OpSplit(0, 0))
+                    fixe debut_sub = ops.longueur()
+                    std_motif_compiler_noeud(sub, mut ops)
+                    ops.pousser(StdMotifOp.OpSaut(idx_split))
+                    fixe fin_rep = ops.longueur()
+                    ops[idx_split] = StdMotifOp.OpSplit(debut_sub, fin_rep)
+                }
+            }
+        }
+        .NGroupe(gid, sub_b) -> {
+            ops.pousser(StdMotifOp.OpSave(gid * 2))
+            std_motif_compiler_noeud(std_motif_cloner_noeud(sub_b), mut ops)
+            ops.pousser(StdMotifOp.OpSave(gid * 2 + 1))
+        }
+    }
+}
+
+fonc std_motif_finaliser(prendre st: StdMotifEtat, racine: StdMotifNoeud) : Motif {
+    var ops: Liste[StdMotifOp] = Liste.nouvelle()
+    ops.pousser(StdMotifOp.OpSave(0))
+    std_motif_compiler_noeud(racine, mut ops)
+    ops.pousser(StdMotifOp.OpSave(1))
+    ops.pousser(StdMotifOp.OpMatch)
+    Motif(ops: ops, classes: st.classes, noms_groupes: st.noms_groupes)
+}
+
+fonc std_motif_lire_entier(mut st: StdMotifEtat) : ~n64 {
+    fixe n = st.src.longueur()
+    fixe d = st.pos
+    var val: n64 = 0
+    tant st.pos < n et std_motif_est_chiffre(st.src.octet(st.pos)) {
+        val = val * 10 + ((st.src.octet(st.pos) comme n64) - 48)
+        si val > 256 { val = 257 }
+        st.pos += 1
+    }
+    si st.pos == d { rendre Aucun }
+    Présent(val)
+}
+
+fonc std_motif_classe_depuis_echap(mut st: StdMotifEtat, code: n8) : ~StdMotifNoeud {
+    si code == 100 {
+        rendre Présent(StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(std_motif_classe_chiffre())))
+    }
+    si code == 68 {
+        var c = std_motif_classe_chiffre()
+        c.std_motif_classe_inverser()
+        rendre Présent(StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(c)))
+    }
+    si code == 119 {
+        rendre Présent(StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(std_motif_classe_mot())))
+    }
+    si code == 87 {
+        var c = std_motif_classe_mot()
+        c.std_motif_classe_inverser()
+        rendre Présent(StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(c)))
+    }
+    si code == 115 {
+        rendre Présent(StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(std_motif_classe_espace())))
+    }
+    si code == 83 {
+        var c = std_motif_classe_espace()
+        c.std_motif_classe_inverser()
+        rendre Présent(StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(c)))
+    }
+    Aucun
+}
+
+fonc std_motif_ajouter_echap_classe(mut c: StdMotifClasse, code: n8) {
+    si code == 100 { c.std_motif_classe_plage(48, 57) }
+    sinon si code == 119 {
+        c.std_motif_classe_plage(65, 90)
+        c.std_motif_classe_plage(97, 122)
+        c.std_motif_classe_plage(48, 57)
+        c.std_motif_classe_ajouter(95)
+    }
+    sinon si code == 115 {
+        c.std_motif_classe_ajouter(32)
+        c.std_motif_classe_ajouter(9)
+        c.std_motif_classe_ajouter(10)
+        c.std_motif_classe_ajouter(13)
+    }
+    sinon {
+        c.std_motif_classe_ajouter(std_motif_echappement(code))
+    }
+}
+
+fonc std_motif_parser_classe(mut st: StdMotifEtat, allow_bang: bool) : ErreurMotif!StdMotifNoeud {
+    fixe n = st.src.longueur()
+    st.pos += 1
+    si st.pos >= n { échouer ErreurMotif.FinInattendue }
+    var inverser = ❌
+    fixe premier = st.src.octet(st.pos)
+    si premier == 94 ou (allow_bang et premier == 33) {
+        inverser = ✅
+        st.pos += 1
+    }
+    var c = std_motif_classe_vide()
+    var au_moins_un = ❌
+    tant st.pos < n {
+        fixe b = st.src.octet(st.pos)
+        si b == 93 et au_moins_un {
+            st.pos += 1
+            si inverser { c.std_motif_classe_inverser() }
+            rendre StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(c))
+        }
+        au_moins_un = ✅
+        var ch: n8 = b
+        si b == 92 {
+            st.pos += 1
+            si st.pos >= n { échouer ErreurMotif.FinInattendue }
+            fixe e = st.src.octet(st.pos)
+            st.pos += 1
+            si e == 100 ou e == 119 ou e == 115 {
+                c.std_motif_ajouter_echap_classe(e)
+                continuer
+            }
+            ch = std_motif_echappement(e)
+        } sinon {
+            st.pos += 1
+        }
+        si st.pos + 1 < n et st.src.octet(st.pos) == 45 et st.src.octet(st.pos + 1) != 93 {
+            st.pos += 1
+            var fin_ch = st.src.octet(st.pos)
+            st.pos += 1
+            si fin_ch == 92 {
+                si st.pos >= n { échouer ErreurMotif.FinInattendue }
+                fin_ch = std_motif_echappement(st.src.octet(st.pos))
+                st.pos += 1
+            }
+            si fin_ch < ch { échouer ErreurMotif.ClasseInvalide }
+            c.std_motif_classe_plage(ch, fin_ch)
+        } sinon {
+            c.std_motif_classe_ajouter(ch)
+        }
+    }
+    échouer ErreurMotif.FinInattendue
+}
+
+fonc std_motif_rx_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
+    fixe n = st.src.longueur()
+    si st.pos >= n { échouer ErreurMotif.FinInattendue }
+    fixe b = st.src.octet(st.pos)
+    si b == 40 {
+        st.pos += 1
+        var capturer = ✅
+        var nom_opt: ~Chaîne = Aucun
+        si st.pos < n et st.src.octet(st.pos) == 63 {
+            st.pos += 1
+            si st.pos >= n { échouer ErreurMotif.FinInattendue }
+            fixe t = st.src.octet(st.pos)
+            si t == 58 {
+                st.pos += 1
+                capturer = ❌
+            } sinon si t == 60 {
+                st.pos += 1
+                fixe d = st.pos
+                tant st.pos < n et st.src.octet(st.pos) != 62 {
+                    si non std_motif_est_ident_suite(st.src.octet(st.pos)) {
+                        échouer ErreurMotif.GroupeInvalide
+                    }
+                    st.pos += 1
+                }
+                si st.pos >= n ou st.pos == d { échouer ErreurMotif.GroupeInvalide }
+                nom_opt = Présent(st.src.tranche(d, st.pos))
+                st.pos += 1
+            } sinon {
+                échouer ErreurMotif.GroupeInvalide
+            }
+        }
+        fixe gid = si capturer { st.std_motif_ajouter_groupe(nom_opt) } sinon { 0 }
+        fixe interne = std_motif_rx_alt(mut st) @(T_T)
+        si st.pos >= n ou st.src.octet(st.pos) != 41 { échouer ErreurMotif.FinInattendue }
+        st.pos += 1
+        si capturer {
+            rendre StdMotifNoeud.NGroupe(gid, Boîte.nouvelle(interne))
+        }
+        rendre interne
+    }
+    si b == 91 { rendre std_motif_parser_classe(mut st, ❌) @(T_T) }
+    si b == 46 { st.pos += 1; rendre StdMotifNoeud.NPoint }
+    si b == 94 { st.pos += 1; rendre StdMotifNoeud.NAncreDebut }
+    si b == 36 { st.pos += 1; rendre StdMotifNoeud.NAncreFin }
+    si b == 92 {
+        st.pos += 1
+        si st.pos >= n { échouer ErreurMotif.FinInattendue }
+        fixe code = st.src.octet(st.pos)
+        st.pos += 1
+        selon st.std_motif_classe_depuis_echap(code) {
+            Présent(nd) -> rendre nd
+            _ -> rendre StdMotifNoeud.NOctet(std_motif_echappement(code))
+        }
+    }
+    si b == 42 ou b == 43 ou b == 63 ou b == 124 ou b == 41 {
+        échouer ErreurMotif.Syntaxe
+    }
+    st.pos += 1
+    StdMotifNoeud.NOctet(b)
+}
+
+fonc std_motif_rx_quant(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
+    var nd = std_motif_rx_atome(mut st) @(T_T)
+    fixe n = st.src.longueur()
+    tant st.pos < n {
+        fixe b = st.src.octet(st.pos)
+        si b == 42 {
+            st.pos += 1
+            nd = StdMotifNoeud.NRep(Boîte.nouvelle(nd), 0, Aucun)
+        } sinon si b == 43 {
+            st.pos += 1
+            nd = StdMotifNoeud.NRep(Boîte.nouvelle(nd), 1, Aucun)
+        } sinon si b == 63 {
+            st.pos += 1
+            nd = StdMotifNoeud.NRep(Boîte.nouvelle(nd), 0, Présent(1))
+        } sinon si b == 123 {
+            st.pos += 1
+            fixe min_opt = std_motif_lire_entier(mut st)
+            fixe min_v = selon min_opt {
+                Présent(v) -> v
+                _ -> { échouer ErreurMotif.QuantificateurInvalide }
+            }
+            var max_opt: ~n64 = Présent(min_v)
+            si st.pos < n et st.src.octet(st.pos) == 44 {
+                st.pos += 1
+                si st.pos < n et st.src.octet(st.pos) == 125 {
+                    max_opt = Aucun
+                } sinon {
+                    max_opt = std_motif_lire_entier(mut st)
+                    si max_opt.état() != ✅ { échouer ErreurMotif.QuantificateurInvalide }
+                }
+            }
+            si st.pos >= n ou st.src.octet(st.pos) != 125 {
+                échouer ErreurMotif.QuantificateurInvalide
+            }
+            st.pos += 1
+            std_motif_valider_rep(min_v, max_opt) @(T_T)
+            nd = StdMotifNoeud.NRep(Boîte.nouvelle(nd), min_v, max_opt)
+        } sinon {
+            rompre
+        }
+    }
+    nd
+}
+
+fonc std_motif_rx_seq(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
+    var elems: Liste[StdMotifNoeud] = Liste.nouvelle()
+    fixe n = st.src.longueur()
+    tant st.pos < n {
+        fixe b = st.src.octet(st.pos)
+        si b == 124 ou b == 41 { rompre }
+        elems.pousser(std_motif_rx_quant(mut st) @(T_T))
+    }
+    si elems.est_vide() { rendre StdMotifNoeud.NVide }
+    si elems.longueur() == 1 { rendre elems[0] }
+    StdMotifNoeud.NSeq(elems)
+}
+
+fonc std_motif_rx_alt(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
+    var branches: Liste[StdMotifNoeud] = Liste.nouvelle()
+    branches.pousser(std_motif_rx_seq(mut st) @(T_T))
+    tant st.pos < st.src.longueur() et st.src.octet(st.pos) == 124 {
+        st.pos += 1
+        branches.pousser(std_motif_rx_seq(mut st) @(T_T))
+    }
+    si branches.longueur() == 1 { rendre branches[0] }
+    StdMotifNoeud.NAlt(branches)
+}
+
+((( Compile une expression régulière compacte en `Motif`.
+    Prend en charge `.`, `*`, `+`, `?`, `|`, `{m}`, `{m,}`, `{m,n}`, `^`, `$`,
+    `\d`/`\D`, `\w`/`\W`, `\s`/`\S`, `[a-z]`, `[^...]`, `(...)`, `(?:...)` et `(?<nom>...)`.
+    Les bornes de répétition `{m,n}` sont limitées à 256. )))
+fonc motif(expr: Chaîne) : ErreurMotif!Motif {
+    var st = std_motif_etat_nouveau(expr)
+    fixe racine = std_motif_rx_alt(mut st) @(T_T)
+    si st.pos != st.src.longueur() { échouer ErreurMotif.Syntaxe }
+    std_motif_finaliser(st, racine)
+}
+
+fonc std_motif_dsl_sauter(mut st: StdMotifEtat) {
+    fixe n = st.src.longueur()
+    tant st.pos < n {
+        fixe b = st.src.octet(st.pos)
+        si b == 32 ou b == 9 ou b == 10 ou b == 13 {
+            st.pos += 1
+            continuer
+        }
+        si b == 35 {
+            st.pos += 1
+            tant st.pos < n et st.src.octet(st.pos) != 10 { st.pos += 1 }
+            continuer
+        }
+        si b == 47 et st.pos + 1 < n et st.src.octet(st.pos + 1) == 47 {
+            st.pos += 2
+            tant st.pos < n et st.src.octet(st.pos) != 10 { st.pos += 1 }
+            continuer
+        }
+        rompre
+    }
+}
+
+fonc std_motif_dsl_lire_mot(mut st: StdMotifEtat) : Chaîne {
+    fixe d = st.pos
+    fixe n = st.src.longueur()
+    tant st.pos < n et std_motif_est_ident_suite(st.src.octet(st.pos)) {
+        st.pos += 1
+    }
+    st.src.tranche(d, st.pos)
+}
+
+fonc std_motif_dsl_lire_chaine(mut st: StdMotifEtat) : ErreurMotif!Chaîne {
+    fixe n = st.src.longueur()
+    st.pos += 1
+    var out = Chaîne.nouvelle()
+    tant st.pos < n {
+        fixe b = st.src.octet(st.pos)
+        si b == 34 {
+            st.pos += 1
+            rendre out
+        }
+        si b == 92 {
+            st.pos += 1
+            si st.pos >= n { échouer ErreurMotif.FinInattendue }
+            out.pousser_octet(std_motif_echappement(st.src.octet(st.pos)))
+            st.pos += 1
+        } sinon {
+            out.pousser_octet(b)
+            st.pos += 1
+        }
+    }
+    échouer ErreurMotif.FinInattendue
+}
+
+fonc std_motif_dsl_lire_char(mut st: StdMotifEtat) : ErreurMotif!n8 {
+    fixe n = st.src.longueur()
+    si st.pos >= n ou st.src.octet(st.pos) != 39 { échouer ErreurMotif.Syntaxe }
+    st.pos += 1
+    si st.pos >= n { échouer ErreurMotif.FinInattendue }
+    var ch = st.src.octet(st.pos)
+    si ch == 92 {
+        st.pos += 1
+        si st.pos >= n { échouer ErreurMotif.FinInattendue }
+        ch = std_motif_echappement(st.src.octet(st.pos))
+    }
+    st.pos += 1
+    si st.pos >= n ou st.src.octet(st.pos) != 39 { échouer ErreurMotif.Syntaxe }
+    st.pos += 1
+    ch
+}
+
+fonc std_motif_dsl_classe_chaine(mut st: StdMotifEtat, neg: bool) : ErreurMotif!StdMotifNoeud {
+    std_motif_dsl_sauter(mut st)
+    fixe n = st.src.longueur()
+    si st.pos >= n ou st.src.octet(st.pos) != 40 { échouer ErreurMotif.Syntaxe }
+    st.pos += 1
+    std_motif_dsl_sauter(mut st)
+    si st.pos >= n ou st.src.octet(st.pos) != 34 { échouer ErreurMotif.Syntaxe }
+    fixe spec = std_motif_dsl_lire_chaine(mut st) @(T_T)
+    std_motif_dsl_sauter(mut st)
+    si st.pos >= n ou st.src.octet(st.pos) != 41 { échouer ErreurMotif.FinInattendue }
+    st.pos += 1
+    var c = std_motif_classe_vide()
+    var i: n64 = 0
+    fixe slen = spec.longueur()
+    tant i < slen {
+        fixe ch = spec.octet(i)
+        si i + 2 < slen et spec.octet(i + 1) == 45 {
+            fixe fin_ch = spec.octet(i + 2)
+            si fin_ch < ch { échouer ErreurMotif.ClasseInvalide }
+            c.std_motif_classe_plage(ch, fin_ch)
+            i += 3
+        } sinon {
+            c.std_motif_classe_ajouter(ch)
+            i += 1
+        }
+    }
+    si neg { c.std_motif_classe_inverser() }
+    StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(c))
+}
+
+fonc std_motif_dsl_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
+    std_motif_dsl_sauter(mut st)
+    fixe n = st.src.longueur()
+    si st.pos >= n { échouer ErreurMotif.FinInattendue }
+    fixe b = st.src.octet(st.pos)
+    si b == 40 {
+        st.pos += 1
+        fixe interne = std_motif_dsl_alt(mut st) @(T_T)
+        std_motif_dsl_sauter(mut st)
+        si st.pos >= n ou st.src.octet(st.pos) != 41 { échouer ErreurMotif.FinInattendue }
+        st.pos += 1
+        rendre interne
+    }
+    si b == 34 {
+        fixe lit = std_motif_dsl_lire_chaine(mut st) @(T_T)
+        si lit.est_vide() { rendre StdMotifNoeud.NVide }
+        si lit.longueur() == 1 { rendre StdMotifNoeud.NOctet(lit.octet(0)) }
+        var elems: Liste[StdMotifNoeud] = Liste.nouvelle()
+        pour i dans 0..lit.longueur() {
+            elems.pousser(StdMotifNoeud.NOctet(lit.octet(i)))
+        }
+        rendre StdMotifNoeud.NSeq(elems)
+    }
+    si b == 39 {
+        fixe c1 = std_motif_dsl_lire_char(mut st) @(T_T)
+        si st.pos + 1 < n et st.src.octet(st.pos) == 46 et st.src.octet(st.pos + 1) == 46 {
+            st.pos += 2
+            fixe c2 = std_motif_dsl_lire_char(mut st) @(T_T)
+            si c2 < c1 { échouer ErreurMotif.ClasseInvalide }
+            var cl = std_motif_classe_vide()
+            cl.std_motif_classe_plage(c1, c2)
+            rendre StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(cl))
+        }
+        rendre StdMotifNoeud.NOctet(c1)
+    }
+    si std_motif_est_ident_deb(b) {
+        fixe mot = std_motif_dsl_lire_mot(mut st)
+        si mot == "début" { rendre StdMotifNoeud.NAncreDebut }
+        si mot == "fin" { rendre StdMotifNoeud.NAncreFin }
+        si mot == "chiffre" ou mot == "chiffres" {
+            rendre StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(std_motif_classe_chiffre()))
+        }
+        si mot == "lettre" ou mot == "lettres" {
+            rendre StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(std_motif_classe_lettre()))
+        }
+        si mot == "alphanum" ou mot == "alphanums" ou mot == "mot" {
+            rendre StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(std_motif_classe_mot()))
+        }
+        si mot == "hex" {
+            rendre StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(std_motif_classe_hex()))
+        }
+        si mot == "espace" ou mot == "espaces" {
+            rendre StdMotifNoeud.NClasse(st.std_motif_ajouter_classe(std_motif_classe_espace()))
+        }
+        si mot == "tout" { rendre StdMotifNoeud.NPoint }
+        si mot == "n_importe" { rendre StdMotifNoeud.NTout }
+        si mot == "parmi" { rendre std_motif_dsl_classe_chaine(mut st, ❌) @(T_T) }
+        si mot == "sauf" { rendre std_motif_dsl_classe_chaine(mut st, ✅) @(T_T) }
+        échouer ErreurMotif.MotCleInconnu
+    }
+    échouer ErreurMotif.Syntaxe
+}
+
+fonc std_motif_dsl_item(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
+    std_motif_dsl_sauter(mut st)
+    fixe n = st.src.longueur()
+    si st.pos >= n { échouer ErreurMotif.FinInattendue }
+
+    var a_rep = ❌
+    var min_v: n64 = 1
+    var max_opt: ~n64 = Présent(1)
+
+    fixe b = st.src.octet(st.pos)
+    si b == 63 {
+        st.pos += 1
+        a_rep = ✅
+        min_v = 0
+        max_opt = Présent(1)
+    } sinon si std_motif_est_chiffre(b) {
+        fixe v1 = std_motif_lire_entier(mut st) @(>_<)("entier attendu")
+        a_rep = ✅
+        min_v = v1
+        max_opt = Présent(v1)
+        si st.pos + 1 < n et st.src.octet(st.pos) == 46 et st.src.octet(st.pos + 1) == 46 {
+            st.pos += 2
+            si st.pos < n et st.src.octet(st.pos) == 42 {
+                st.pos += 1
+                max_opt = Aucun
+            } sinon {
+                fixe v2_opt = std_motif_lire_entier(mut st)
+                si v2_opt.état() != ✅ { échouer ErreurMotif.QuantificateurInvalide }
+                max_opt = v2_opt
+            }
+        }
+        std_motif_valider_rep(min_v, max_opt) @(T_T)
+    } sinon si std_motif_est_ident_deb(b) {
+        fixe sauve = st.pos
+        fixe kw = std_motif_dsl_lire_mot(mut st)
+        si kw == "plusieurs" {
+            a_rep = ✅
+            min_v = 1
+            max_opt = Aucun
+        } sinon {
+            st.pos = sauve
+        }
+    }
+
+    var nd = std_motif_dsl_atome(mut st) @(T_T)
+    si a_rep {
+        nd = StdMotifNoeud.NRep(Boîte.nouvelle(nd), min_v, max_opt)
+    }
+
+    std_motif_dsl_sauter(mut st)
+    si st.pos + 1 < n et st.src.octet(st.pos) == 45 et st.src.octet(st.pos + 1) == 62 {
+        st.pos += 2
+        std_motif_dsl_sauter(mut st)
+        si st.pos >= n ou non std_motif_est_ident_deb(st.src.octet(st.pos)) {
+            échouer ErreurMotif.GroupeInvalide
+        }
+        fixe gnom = std_motif_dsl_lire_mot(mut st)
+        fixe gid = st.std_motif_ajouter_groupe(Présent(gnom))
+        nd = StdMotifNoeud.NGroupe(gid, Boîte.nouvelle(nd))
+    }
+    nd
+}
+
+fonc std_motif_dsl_peek_ou(st: StdMotifEtat) : bool {
+    var tmp = StdMotifEtat(
+        src: st.src,
+        pos: st.pos,
+        classes: Liste.nouvelle(),
+        noms_groupes: Liste.nouvelle()
+    )
+    std_motif_dsl_sauter(mut tmp)
+    si tmp.pos >= tmp.src.longueur() { rendre ❌ }
+    si non std_motif_est_ident_deb(tmp.src.octet(tmp.pos)) { rendre ❌ }
+    std_motif_dsl_lire_mot(mut tmp) == "ou"
+}
+
+fonc std_motif_dsl_seq(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
+    var elems: Liste[StdMotifNoeud] = Liste.nouvelle()
+    boucle {
+        std_motif_dsl_sauter(mut st)
+        si st.pos >= st.src.longueur() { rompre }
+        si st.src.octet(st.pos) == 41 { rompre }
+        si std_motif_dsl_peek_ou(st) { rompre }
+        elems.pousser(std_motif_dsl_item(mut st) @(T_T))
+    }
+    si elems.est_vide() { rendre StdMotifNoeud.NVide }
+    si elems.longueur() == 1 { rendre elems[0] }
+    StdMotifNoeud.NSeq(elems)
+}
+
+fonc std_motif_dsl_alt(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
+    var branches: Liste[StdMotifNoeud] = Liste.nouvelle()
+    branches.pousser(std_motif_dsl_seq(mut st) @(T_T))
+    tant std_motif_dsl_peek_ou(st) {
+        std_motif_dsl_sauter(mut st)
+        fixe _ = std_motif_dsl_lire_mot(mut st)
+        branches.pousser(std_motif_dsl_seq(mut st) @(T_T))
+    }
+    si branches.longueur() == 1 { rendre branches[0] }
+    StdMotifNoeud.NAlt(branches)
+}
+
+((( Compile un motif écrit dans le DSL lisible en français en `Motif`.
+    Ignore les espaces et les commentaires `#` / `//`. Prend en charge `début`, `fin`,
+    `chiffre(s)`, `lettre(s)`, `alphanum`/`mot`, `hex`, `espace(s)`, `tout`, `n_importe`,
+    `parmi(...)`, `sauf(...)`, `'a'..'z'`, `"littéral"`, les préfixes `?`, `plusieurs`,
+    `N`, `N..M`, `N..*`, l'alternative `ou` et les captures nommées `-> nom`. )))
+fonc motif_lisible(dsl: Chaîne) : ErreurMotif!Motif {
+    var st = std_motif_etat_nouveau(dsl)
+    fixe racine = std_motif_dsl_alt(mut st) @(T_T)
+    std_motif_dsl_sauter(mut st)
+    si st.pos != st.src.longueur() { échouer ErreurMotif.Syntaxe }
+    std_motif_finaliser(st, racine)
+}
+
+fonc std_motif_glob_seq(mut st: StdMotifEtat, arret_accolade: bool) : ErreurMotif!StdMotifNoeud {
+    var elems: Liste[StdMotifNoeud] = Liste.nouvelle()
+    fixe n = st.src.longueur()
+    tant st.pos < n {
+        fixe b = st.src.octet(st.pos)
+        si arret_accolade et (b == 44 ou b == 125) { rompre }
+        si b == 42 {
+            st.pos += 1
+            si st.pos < n et st.src.octet(st.pos) == 42 {
+                st.pos += 1
+                si st.pos < n et st.src.octet(st.pos) == 47 {
+                    st.pos += 1
+                    var seg: Liste[StdMotifNoeud] = Liste.nouvelle()
+                    seg.pousser(StdMotifNoeud.NRep(Boîte.nouvelle(StdMotifNoeud.NTout), 0, Aucun))
+                    seg.pousser(StdMotifNoeud.NOctet(47))
+                    elems.pousser(StdMotifNoeud.NRep(Boîte.nouvelle(StdMotifNoeud.NSeq(seg)), 0, Présent(1)))
+                } sinon {
+                    elems.pousser(StdMotifNoeud.NRep(Boîte.nouvelle(StdMotifNoeud.NTout), 0, Aucun))
+                }
+            } sinon {
+                fixe ci = st.std_motif_ajouter_classe(std_motif_classe_non_slash())
+                elems.pousser(StdMotifNoeud.NRep(Boîte.nouvelle(StdMotifNoeud.NClasse(ci)), 0, Aucun))
+            }
+        } sinon si b == 63 {
+            st.pos += 1
+            fixe ci = st.std_motif_ajouter_classe(std_motif_classe_non_slash())
+            elems.pousser(StdMotifNoeud.NClasse(ci))
+        } sinon si b == 91 {
+            elems.pousser(std_motif_parser_classe(mut st, ✅) @(T_T))
+        } sinon si b == 123 {
+            st.pos += 1
+            var branches: Liste[StdMotifNoeud] = Liste.nouvelle()
+            branches.pousser(std_motif_glob_seq(mut st, ✅) @(T_T))
+            tant st.pos < n et st.src.octet(st.pos) == 44 {
+                st.pos += 1
+                branches.pousser(std_motif_glob_seq(mut st, ✅) @(T_T))
+            }
+            si st.pos >= n ou st.src.octet(st.pos) != 125 { échouer ErreurMotif.FinInattendue }
+            st.pos += 1
+            si branches.longueur() == 1 {
+                elems.pousser(branches[0])
+            } sinon {
+                elems.pousser(StdMotifNoeud.NAlt(branches))
+            }
+        } sinon si b == 92 {
+            st.pos += 1
+            si st.pos >= n { échouer ErreurMotif.FinInattendue }
+            elems.pousser(StdMotifNoeud.NOctet(st.src.octet(st.pos)))
+            st.pos += 1
+        } sinon {
+            st.pos += 1
+            elems.pousser(StdMotifNoeud.NOctet(b))
+        }
+    }
+    si elems.est_vide() { rendre StdMotifNoeud.NVide }
+    si elems.longueur() == 1 { rendre elems[0] }
+    StdMotifNoeud.NSeq(elems)
+}
+
+((( Compile un motif de chemin (glob) ancré sur la chaîne entière.
+    Prend en charge `*`, `**/`, `**`, `?`, `[a-z]`, `[!a-z]`/`[^a-z]` et `{a,b,c}`. )))
+fonc glob(patron: Chaîne) : ErreurMotif!Motif {
+    var st = std_motif_etat_nouveau(patron)
+    var elems: Liste[StdMotifNoeud] = Liste.nouvelle()
+    elems.pousser(StdMotifNoeud.NAncreDebut)
+    elems.pousser(std_motif_glob_seq(mut st, ❌) @(T_T))
+    elems.pousser(StdMotifNoeud.NAncreFin)
+    si st.pos != st.src.longueur() { échouer ErreurMotif.Syntaxe }
+    std_motif_finaliser(st, StdMotifNoeud.NSeq(elems))
+}
+
+((( Teste directement `texte` contre un motif glob. Renvoie `faux` si le patron est invalide. )))
+fonc correspond_glob(patron: Chaîne, texte: Chaîne) : bool {
+    fixe m = glob(patron) attraper _ { rendre ❌ }
+    m.correspond(texte)
+}
+
+fonc std_motif_ajouter_fil(
+    m: Motif,
+    mut liste: Liste[StdMotifFil],
+    mut vu_gen: Liste[n64],
+    gen: n64,
+    pc: n64,
+    slots: Liste[~n64],
+    pos: n64,
+    len: n64
+) {
+    si vu_gen[pc] == gen { rendre }
+    vu_gen[pc] = gen
+    selon m.ops[pc] {
+        .OpSaut(cible) -> std_motif_ajouter_fil(m, mut liste, mut vu_gen, gen, cible, slots, pos, len)
+        .OpSplit(a, b) -> {
+            std_motif_ajouter_fil(m, mut liste, mut vu_gen, gen, a, slots.cloner(), pos, len)
+            std_motif_ajouter_fil(m, mut liste, mut vu_gen, gen, b, slots, pos, len)
+        }
+        .OpSave(sidx) -> {
+            var ns = slots.cloner()
+            ns[sidx] = Présent(pos)
+            std_motif_ajouter_fil(m, mut liste, mut vu_gen, gen, pc + 1, ns, pos, len)
+        }
+        .OpAncreDebut -> {
+            si pos == 0 {
+                std_motif_ajouter_fil(m, mut liste, mut vu_gen, gen, pc + 1, slots, pos, len)
+            }
+        }
+        .OpAncreFin -> {
+            si pos == len {
+                std_motif_ajouter_fil(m, mut liste, mut vu_gen, gen, pc + 1, slots, pos, len)
+            }
+        }
+        _ -> liste.pousser(StdMotifFil(pc: pc, slots: slots))
+    }
+}
+
+fonc std_motif_exec(m: Motif, texte: Chaîne, depart: n64, complet: bool) : ~Capture {
+    fixe n = texte.longueur()
+    si depart > n { rendre Aucun }
+    fixe n_ops = m.ops.longueur()
+    fixe n_slots = m.noms_groupes.longueur() * 2
+
+    var vu_gen: Liste[n64] = Liste.nouvelle()
+    pour _ dans 0..n_ops { vu_gen.pousser(0) }
+    var gen: n64 = 1
+
+    var actuels: Liste[StdMotifFil] = Liste.nouvelle()
+    var suivants: Liste[StdMotifFil] = Liste.nouvelle()
+    var trouve = ❌
+    var meilleur: Liste[~n64] = Liste.nouvelle()
+
+    var pos = depart
+    tant pos <= n {
+        si (non complet et non trouve) ou (complet et pos == depart) {
+            var init_slots: Liste[~n64] = Liste.nouvelle()
+            pour _ dans 0..n_slots { init_slots.pousser(Aucun) }
+            std_motif_ajouter_fil(m, mut actuels, mut vu_gen, gen, 0, init_slots, pos, n)
+        }
+
+        gen += 1
+        pour fi dans 0..actuels.longueur() {
+            fixe pc = actuels[fi].pc
+            selon m.ops[pc] {
+                .OpMatch -> {
+                    si (non complet) ou (pos == n) {
+                        meilleur = actuels[fi].slots.cloner()
+                        trouve = ✅
+                        rompre
+                    }
+                }
+                .OpOctet(x) -> {
+                    si pos < n et texte.octet(pos) == x {
+                        std_motif_ajouter_fil(m, mut suivants, mut vu_gen, gen, pc + 1, actuels[fi].slots.cloner(), pos + 1, n)
+                    }
+                }
+                .OpPoint -> {
+                    si pos < n et texte.octet(pos) != 10 {
+                        std_motif_ajouter_fil(m, mut suivants, mut vu_gen, gen, pc + 1, actuels[fi].slots.cloner(), pos + 1, n)
+                    }
+                }
+                .OpTout -> {
+                    si pos < n {
+                        std_motif_ajouter_fil(m, mut suivants, mut vu_gen, gen, pc + 1, actuels[fi].slots.cloner(), pos + 1, n)
+                    }
+                }
+                .OpClasse(ci) -> {
+                    si pos < n et std_motif_classe_contient(m.classes[ci], texte.octet(pos)) {
+                        std_motif_ajouter_fil(m, mut suivants, mut vu_gen, gen, pc + 1, actuels[fi].slots.cloner(), pos + 1, n)
+                    }
+                }
+                _ -> {}
+            }
+        }
+
+        actuels = suivants
+        suivants = Liste.nouvelle()
+        si actuels.est_vide() et (trouve ou complet) { rompre }
+        pos += 1
+    }
+
+    si non trouve { rendre Aucun }
+
+    fixe deb = meilleur[0] @(^_^)
+    fixe fin_p = meilleur[1] @(^_^)
+    var vals: Liste[~Chaîne] = Liste.nouvelle()
+    pour gi dans 0..m.noms_groupes.longueur() {
+        fixe s_opt = meilleur[gi * 2]
+        fixe e_opt = meilleur[gi * 2 + 1]
+        selon s_opt {
+            Présent(sp) -> selon e_opt {
+                Présent(ep) -> vals.pousser(Présent(texte.tranche(sp, ep)))
+                _ -> vals.pousser(Aucun)
+            }
+            _ -> vals.pousser(Aucun)
+        }
+    }
+    Présent(Capture(
+        texte: texte.tranche(deb, fin_p),
+        début: deb,
+        fin: fin_p,
+        noms_groupes: m.noms_groupes,
+        valeurs_groupes: vals
+    ))
+}
+
+((( Indique si le motif correspond à la totalité de `texte`. )))
+fonc correspond(m: Motif, texte: Chaîne) : bool {
+    std_motif_exec(m, texte, 0, ✅).état() == ✅
+}
+
+((( Indique si le motif apparaît au moins une fois dans `texte`. )))
+fonc contient(m: Motif, texte: Chaîne) : bool {
+    std_motif_exec(m, texte, 0, ❌).état() == ✅
+}
+
+((( Recherche la première occurrence du motif dans `texte` et renvoie sa capture, ou `Aucun`. )))
+fonc trouver(m: Motif, texte: Chaîne) : ~Capture {
+    std_motif_exec(m, texte, 0, ❌)
+}
+
+((( Renvoie toutes les occurrences non chevauchantes du motif dans `texte`. )))
+fonc trouver_tous(m: Motif, texte: Chaîne) : Liste[Capture] {
+    var out: Liste[Capture] = Liste.nouvelle()
+    var cur: n64 = 0
+    fixe n = texte.longueur()
+    tant cur <= n {
+        selon std_motif_exec(m, texte, cur, ❌) {
+            Présent(cap) -> {
+                fixe next_cur = si cap.fin > cap.début { cap.fin } sinon { cap.fin + 1 }
+                out.pousser(cap)
+                cur = next_cur
+            }
+            _ -> rompre
+        }
+    }
+    out
+}
+
+((( Renvoie le texte capturé par le groupe `nom` (`"0"`, `"1"`.. ou nom explicite),
+    ou `Aucun` si le groupe est absent ou n'a pas participé à la correspondance. )))
+fonc groupe(c: Capture, nom: Chaîne) : ~Chaîne {
+    pour i dans 0..c.noms_groupes.longueur() {
+        si c.noms_groupes[i] == nom {
+            rendre c.valeurs_groupes[i]
+        }
+    }
+    Aucun
+}
+
+fonc std_motif_etendre_remplacement(par: Chaîne, cap: Capture) : Chaîne {
+    var out = Chaîne.nouvelle()
+    var i: n64 = 0
+    fixe n = par.longueur()
+    tant i < n {
+        fixe b = par.octet(i)
+        si b == 36 et i + 1 < n {
+            fixe nxt = par.octet(i + 1)
+            si nxt == 36 {
+                out.pousser_octet(36)
+                i += 2
+                continuer
+            }
+            si nxt == 48 {
+                out.pousser(cap.texte)
+                i += 2
+                continuer
+            }
+            si nxt >= 49 et nxt <= 57 {
+                var gkey = Chaîne.nouvelle()
+                gkey.pousser_octet(nxt)
+                selon cap.groupe(gkey) {
+                    Présent(v) -> out.pousser(v)
+                    _ -> {}
+                }
+                i += 2
+                continuer
+            }
+            si nxt == 123 {
+                var j = i + 2
+                tant j < n et par.octet(j) != 125 { j += 1 }
+                si j < n {
+                    fixe gnom = par.tranche(i + 2, j)
+                    selon cap.groupe(gnom) {
+                        Présent(v) -> out.pousser(v)
+                        _ -> {}
+                    }
+                    i = j + 1
+                    continuer
+                }
+            }
+        }
+        out.pousser_octet(b)
+        i += 1
+    }
+    out
+}
+
+((( Remplace toutes les occurrences non chevauchantes du motif par le gabarit `par`
+    (`$0` pour la correspondance entière, `$1`..`$9` et `${nom}` pour les groupes, `$$` pour `$`). )))
+fonc remplacer(m: Motif, texte: Chaîne, par: Chaîne) : Chaîne {
+    var out = Chaîne.nouvelle()
+    var cur: n64 = 0
+    fixe n = texte.longueur()
+    tant cur <= n {
+        selon std_motif_exec(m, texte, cur, ❌) {
+            Présent(cap) -> {
+                out.pousser(texte.tranche(cur, cap.début))
+                out.pousser(std_motif_etendre_remplacement(par, cap))
+                si cap.fin > cap.début {
+                    cur = cap.fin
+                } sinon {
+                    si cap.fin < n { out.pousser_octet(texte.octet(cap.fin)) }
+                    cur = cap.fin + 1
+                }
+            }
+            _ -> {
+                si cur < n { out.pousser(texte.tranche(cur, n)) }
+                rompre
+            }
+        }
+    }
+    out
+}
+
+((( Remplace uniquement la première occurrence du motif par le gabarit `par`. )))
+fonc remplacer_premier(m: Motif, texte: Chaîne, par: Chaîne) : Chaîne {
+    selon std_motif_exec(m, texte, 0, ❌) {
+        Présent(cap) -> {
+            var out = texte.tranche(0, cap.début)
+            out.pousser(std_motif_etendre_remplacement(par, cap))
+            out.pousser(texte.tranche(cap.fin, texte.longueur()))
+            out
+        }
+        _ -> texte
+    }
+}
+
+((( Découpe `texte` à chaque occurrence du motif en conservant les segments vides. )))
+fonc découper(m: Motif, texte: Chaîne) : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    var cur: n64 = 0
+    fixe n = texte.longueur()
+    tant cur <= n {
+        selon std_motif_exec(m, texte, cur, ❌) {
+            Présent(cap) -> {
+                out.pousser(texte.tranche(cur, cap.début))
+                si cap.fin > cap.début {
+                    cur = cap.fin
+                } sinon {
+                    cur = cap.fin + 1
+                }
+            }
+            _ -> {
+                out.pousser(texte.tranche(cur, n))
+                rompre
+            }
+        }
+    }
+    out
+}

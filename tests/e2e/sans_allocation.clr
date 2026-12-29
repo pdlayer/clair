@@ -1,0 +1,22 @@
+@sans_évasion
+@sans_allocation
+fonc taille(s: Chaîne) : n64 {
+    fixe vue = s
+    vue.longueur()
+}
+
+@sans_allocation
+fonc somme(n: e64) : e64 {
+    si n == 0 { rendre 0 }
+    n + suite(n - 1)
+}
+
+fonc suite(n: e64) : e64 { somme(n) }
+
+fonc principal() : e64 {
+    var texte = "Cl"
+    texte.pousser("air")
+    afficher(taille(texte))
+    afficher(somme(5))
+    0
+}

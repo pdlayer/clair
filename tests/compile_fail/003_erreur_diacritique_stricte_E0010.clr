@@ -1,0 +1,2 @@
+fonc principal() : e64 { fixe b: Boite[e64] = Boîte.nouvelle(1)
+ 0 }

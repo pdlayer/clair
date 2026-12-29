@@ -1,0 +1,6 @@
+fonc principal() : e64 {
+    fixe a: [e64; 3] = [1, 2, 3]
+    fixe i: n64 = 3
+    afficher(a[i])
+    0
+}

@@ -1,0 +1,4 @@
+fonc principal() : e64 {
+    fixe l: Liste[Grand[e32]] = [1]
+    0
+}

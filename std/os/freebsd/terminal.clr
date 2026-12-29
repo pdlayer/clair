@@ -1,0 +1,12 @@
+externe "C" {
+    fonc std_nanosleep(req: Ptr[e64], rem: PtrMut[e64]) : e32 comme "nanosleep"
+}
+
+const STD_TIOCGWINSZ: n64 = 0x40087468
+const STD_TERMIOS_LFLAG_OFF: n64 = 12
+const STD_TERMIOS_LFLAG_TAILLE: n64 = 4
+const STD_TERMIOS_MASQUE_BRUT: n64 = 0x108
+const STD_TERMIOS_VMIN_OFF: n64 = 32
+const STD_TERMIOS_VTIME_OFF: n64 = 33
+
+importer "std/interne/posix_terminal.clr"

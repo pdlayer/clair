@@ -1,0 +1,123 @@
+forme BoiteTexte {
+    val: Chaîne
+}
+
+forme Paire {
+    gauche: Chaîne
+    droite: Chaîne
+}
+
+choix Msg {
+    Texte(Chaîne)
+    Vide
+}
+
+fonc creer_dyn() : Chaîne {
+    var s = "cl"
+    s.pousser("air")
+    s
+}
+
+fonc creer_opt() : ~Chaîne {
+    Présent(creer_dyn())
+}
+
+@sans_évasion
+fonc resume(a: Chaîne, b: Chaîne) : n64 {
+    fixe p = Paire(gauche: a, droite: b)
+    fixe alias = a
+    afficher(p.gauche.est_cristal())
+    afficher(a.nb_refs())
+    afficher(alias.nb_refs())
+    p.gauche.longueur() + p.droite.longueur()
+}
+
+fonc capturer(param: Chaîne) : BoiteTexte {
+    BoiteTexte(val: param)
+}
+
+fonc principal() : e64 {
+    ((( 1. Dernier souffle : rvalue, option locale et choix sans .cloner() )))
+    fixe r1 = selon creer_opt() {
+        Présent(t) -> t
+        Aucun -> ""
+    }
+    afficher(r1)
+    afficher(r1.est_cristal())
+    afficher(r1.nb_refs())
+
+    fixe opt = creer_opt()
+    fixe r2 = selon opt {
+        Présent(t) -> t
+        Aucun -> ""
+    }
+    afficher(r2)
+    afficher(r2.est_cristal())
+    afficher(r2.nb_refs())
+
+    fixe m_msg = Msg.Texte(creer_dyn())
+    fixe r3 = selon m_msg {
+        Msg.Texte(t) -> t
+        Msg.Vide -> ""
+    }
+    afficher(r3)
+    afficher(r3.est_cristal())
+    afficher(r3.nb_refs())
+
+    ((( 2. Ombres sans allocation ni cristal sous @sans_évasion )))
+    fixe s = creer_dyn()
+    fixe autre = creer_dyn()
+    afficher(resume(s, autre))
+
+    ((( 3. Cristaux : promotion automatique sur évasion et partage O(1) )))
+    afficher(s.est_cristal())
+    afficher(s.nb_refs())
+
+    fixe p1 = BoiteTexte(val: s)
+    afficher(s.est_cristal())
+    afficher(s.nb_refs())
+    afficher(p1.val.est_cristal())
+
+    fixe p2 = BoiteTexte(val: s)
+    fixe p3 = BoiteTexte(val: s)
+    afficher(s.nb_refs())
+
+    fixe b = capturer(s)
+    afficher(s.nb_refs())
+    afficher(b.val)
+
+    var l: Liste[Chaîne] = []
+    l.pousser(s)
+    l.pousser(s)
+    afficher(s.nb_refs())
+
+    ((( 4. Dégel automatique sur mut )))
+    var mut_s = s
+    afficher(s.nb_refs())
+    mut_s.pousser("!")
+    afficher(mut_s.est_cristal())
+    afficher(mut_s.nb_refs())
+    afficher(mut_s)
+    afficher(s)
+    afficher(s.nb_refs())
+
+    ((( 5. .geler() explicite et littéral statique )))
+    fixe g = mut_s.geler()
+    afficher(g.est_cristal())
+    afficher(g.nb_refs())
+    afficher(mut_s.est_cristal())
+    afficher("statique".est_cristal())
+    afficher("statique".nb_refs())
+
+    ((( 6. Cristal dans libre sans fuite )))
+    fixe dyn: libre = s
+    afficher(s.nb_refs())
+    selon dyn {
+        Chaîne ds -> afficher(ds)
+        _ -> {}
+    }
+
+    ((( Garder p2/p3 utilisés pour éviter les warnings )))
+    afficher(p2.val.longueur() + p3.val.longueur())
+    0
+}

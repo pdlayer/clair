@@ -1,0 +1,106 @@
+importer "std/os/linux/syscall.clr"
+
+((( Indique si `chemin` existe et peut être ouvert comme un dossier. )))
+fonc est_dossier(chemin: Chaîne) : bool {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { rendre ❌ }
+    fixe nom = chemin.vers_cstr()
+    fixe flags = STD_LINUX_O_RDONLY | std_linux_o_directory() | STD_LINUX_O_CLOEXEC
+    fixe fd = non_sûr {
+        Sys.appel_système(std_nr_openat(), STD_LINUX_AT_FDCWD, nom.comme_ptr().comme_adresse(), flags, 0)
+    }
+    si fd < 0 { rendre ❌ }
+    fixe _ = non_sûr { Sys.appel_système(std_nr_close(), fd) }
+    ✅
+}
+
+((( Renvoie les noms des entrées contenues dans `chemin`, sans `.` ni `..`. )))
+fonc lister_dossier(chemin: Chaîne) : ErreurFichier!Liste[Chaîne] {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { échouer ErreurFichier.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe flags = STD_LINUX_O_RDONLY | std_linux_o_directory() | STD_LINUX_O_CLOEXEC
+    fixe fd = non_sûr {
+        Sys.appel_système(std_nr_openat(), STD_LINUX_AT_FDCWD, nom.comme_ptr().comme_adresse(), flags, 0)
+    }
+    si fd < 0 { échouer ErreurFichier.Ouverture }
+    var entrees: Liste[Chaîne] = Liste.nouvelle()
+    var buf: [n8; 4096] = [0; 4096]
+    var erreur_lec = ❌
+    tant ✅ {
+        fixe n = non_sûr {
+            Sys.appel_système(std_nr_getdents64(), fd, buf.comme_ptr_mut().comme_adresse(), buf.longueur())
+        }
+        si n < 0 {
+            erreur_lec = ✅
+            rompre
+        }
+        si n == 0 { rompre }
+        var off: n64 = 0
+        fixe total = n comme n64
+        tant off < total {
+            ((( struct linux_dirent64 : d_reclen u16 à +16, d_name à +19. )))
+            fixe reclen = (buf[off + 16] comme n64) | ((buf[off + 17] comme n64) << 8)
+            si reclen == 0 ou off + reclen > total {
+                erreur_lec = ✅
+                rompre
+            }
+            fixe nom_e = non_sûr {
+                fixe p: Ptr[n8] = buf.comme_ptr().comme_adresse().décaler_octets(off + 19) comme Ptr[n8]
+                Chaîne.depuis_cstr(p)
+            }
+            si nom_e != "." et nom_e != ".." {
+                entrees.pousser(nom_e)
+            }
+            off += reclen
+        }
+        si erreur_lec { rompre }
+    }
+    fixe rc_close = non_sûr { Sys.appel_système(std_nr_close(), fd) }
+    si erreur_lec { échouer ErreurFichier.Lecture }
+    si rc_close < 0 { échouer ErreurFichier.Fermeture }
+    entrees
+}
+
+((( Renvoie le répertoire de travail courant, ou `Aucun`. )))
+fonc dossier_courant() : ~Chaîne {
+    var buf: [n8; 4096] = [0; 4096]
+    fixe n = non_sûr {
+        Sys.appel_système(std_nr_getcwd(), buf.comme_ptr_mut().comme_adresse(), buf.longueur())
+    }
+    si n <= 0 { rendre Aucun }
+    fixe s = non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) }
+    Présent(s)
+}
+
+((( Lit la cible d'un lien symbolique, ou `Aucun` en cas d'erreur. )))
+fonc lire_lien(chemin: Chaîne) : ~Chaîne {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { rendre Aucun }
+    fixe nom = chemin.vers_cstr()
+    var buf: [n8; 4096] = [0; 4096]
+    fixe n = non_sûr {
+        Sys.appel_système(std_nr_readlinkat(), STD_LINUX_AT_FDCWD, nom.comme_ptr().comme_adresse(), buf.comme_ptr_mut().comme_adresse(), buf.longueur())
+    }
+    si n < 0 { rendre Aucun }
+    var out: Chaîne = Chaîne.nouvelle()
+    pour i dans 0..(n comme n64) { out.pousser_octet(buf[i]) }
+    Présent(out)
+}
+
+((( Crée le dossier `chemin` (permissions `0o755`). )))
+fonc créer_dossier(chemin: Chaîne) : ErreurFichier!rien {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { échouer ErreurFichier.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe rc = non_sûr {
+        Sys.appel_système(std_nr_mkdirat(), STD_LINUX_AT_FDCWD, nom.comme_ptr().comme_adresse(), 493)
+    }
+    si rc < 0 { échouer ErreurFichier.Création }
+}
+
+((( Supprime le dossier vide `chemin`. )))
+fonc supprimer_dossier(chemin: Chaîne) : ErreurFichier!rien {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { échouer ErreurFichier.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe rc = non_sûr {
+        Sys.appel_système(std_nr_unlinkat(), STD_LINUX_AT_FDCWD, nom.comme_ptr().comme_adresse(), STD_LINUX_AT_REMOVEDIR)
+    }
+    si rc < 0 { échouer ErreurFichier.Suppression }
+}

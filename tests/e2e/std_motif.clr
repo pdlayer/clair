@@ -1,0 +1,111 @@
+importer "std/motif.clr"
+
+fonc repeter(ch: Chaîne, n: n64) : Chaîne {
+    var out = Chaîne.nouvelle()
+    pour _ dans 0..n { out.pousser(ch) }
+    out
+}
+
+fonc principal() : e64 {
+    ((( 1. Regex classique )))
+    fixe r_num = motif("^[a-z]+-[0-9]{2,4}$") @(^_^)
+    afficher(r_num.correspond("clair-42"))
+    afficher(r_num.correspond("clair-2026"))
+    afficher(r_num.correspond("clair-1"))
+    afficher(r_num.correspond("CLAIR-42"))
+
+    fixe r_kv = motif("(?<cle>\\w+)\\s*=\\s*(?<val>\\d+)") @(^_^)
+    fixe cap_kv = r_kv.trouver("port = 8080") @(^_^)
+    afficher(cap_kv.groupe("cle") @(^_^))
+    afficher(cap_kv.groupe("val") @(^_^))
+
+    fixe r_alt = motif("(?:chat|chien)") @(^_^)
+    afficher(r_alt.contient("mon chien"))
+    afficher(r_alt.contient("mon oiseau"))
+
+    fixe r_pair = motif("(\\d+)-(\\d+)") @(^_^)
+    fixe cap_pair = r_pair.trouver("id=12-345") @(^_^)
+    afficher(cap_pair.groupe("1") @(^_^))
+    afficher(cap_pair.groupe("2") @(^_^))
+
+    fixe r_neg = motif("^[^0-9]{3,}$") @(^_^)
+    afficher(r_neg.correspond("abc"))
+    afficher(r_neg.correspond("a1c"))
+
+    fixe r_min = motif("^\\d{3,}$") @(^_^)
+    afficher(r_min.correspond("12"))
+    afficher(r_min.correspond("12345"))
+
+    ((( 2. DSL lisible (motif_lisible) )))
+    fixe iso = motif_lisible("""
+        // Date ISO-8601 avec heure optionnelle
+        début
+        4 chiffres -> année
+        "-"
+        2 chiffres -> mois
+        "-"
+        2 chiffres -> jour
+        ? ("T" 2 chiffres -> heure ":" 2 chiffres -> minute)
+        fin
+    """) @(^_^)
+    fixe ci = iso.trouver("2026-12-29T21:40") @(^_^)
+    afficher(ci.groupe("année") @(^_^))
+    afficher(ci.groupe("mois") @(^_^))
+    afficher(ci.groupe("jour") @(^_^))
+    afficher(ci.groupe("heure") @(^_^))
+    afficher(ci.groupe("minute") @(^_^))
+
+    fixe ci2 = iso.trouver("2026-12-29") @(^_^)
+    afficher(ci2.groupe("heure") @(o_O))
+
+    fixe url = motif_lisible("""
+        ("http" ou "https") -> proto
+        "://"
+        1..* parmi("a-z0-9.-") -> hote
+    """) @(^_^)
+    fixe cu = url.trouver("voir https://clair.dev maintenant") @(^_^)
+    afficher(cu.groupe("proto") @(^_^))
+    afficher(cu.groupe("hote") @(^_^))
+
+    ((( 3. Résistance au ReDoS (automate Thompson / PikeVM) )))
+    fixe redos1 = motif("(a?){20}a{20}") @(^_^)
+    afficher(redos1.correspond(repeter("a", 20)))
+    afficher(redos1.correspond(repeter("a", 19)))
+
+    fixe redos2 = motif("(a+)+b") @(^_^)
+    var piege = repeter("a", 30)
+    piege.pousser("c")
+    afficher(redos2.correspond(piege))
+
+    ((( 4. Glob (chemins) )))
+    afficher(correspond_glob("src/**/*.clr", "src/principal.clr"))
+    afficher(correspond_glob("src/**/*.clr", "src/a/b/c.clr"))
+    afficher(correspond_glob("src/**/*.clr", "tests/a.clr"))
+    afficher(correspond_glob("src/**/*.clr", "src/a.txt"))
+    afficher(correspond_glob("*.{clr,md}", "README.md"))
+    afficher(correspond_glob("*.{clr,md}", "main.clr"))
+    afficher(correspond_glob("*.{clr,md}", "main.rs"))
+    afficher(correspond_glob("v[0-9]_?.clr", "v3_a.clr"))
+    afficher(correspond_glob("v[0-9]_?.clr", "v3_ab.clr"))
+    afficher(correspond_glob("[!0-9]*.clr", "abc.clr"))
+    afficher(correspond_glob("[!0-9]*.clr", "1abc.clr"))
+
+    ((( 5. trouver_tous, remplacer, remplacer_premier, découper )))
+    fixe r_dig = motif("\\d+") @(^_^)
+    fixe tous = r_dig.trouver_tous("a12b3c456")
+    afficher(tous.longueur())
+    pour c dans tous { afficher(c.texte) }
+
+    afficher(r_kv.remplacer("x=1 y=2", "${cle}:[${val}]"))
+    afficher(r_dig.remplacer_premier("a1b2c3", "[$0]"))
+
+    fixe r_sep = motif(",\\s*") @(^_^)
+    fixe parts = r_sep.découper("a, b,c,  d")
+    afficher(parts.longueur())
+    pour p dans parts { afficher(p) }
+
+    ((( 6. Erreurs de syntaxe )))
+    afficher(motif("([a-z") @(-_-) @(o_O))
+    afficher(motif_lisible("inexistant") @(-_-) @(o_O))
+    0
+}

@@ -1,0 +1,7 @@
+((( Détection de plateforme cible intégrée )))
+
+fonc principal() : e64 {
+    afficher(Sys.os())
+    afficher(Sys.arch())
+    0
+}

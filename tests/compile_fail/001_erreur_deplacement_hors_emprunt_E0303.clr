@@ -1,0 +1,6 @@
+
+fonc avaler(prendre s: Chaîne) { afficher(s) }
+fonc tenter(s: Chaîne) {
+    avaler(s)
+}
+fonc principal() : e64 { 0 }

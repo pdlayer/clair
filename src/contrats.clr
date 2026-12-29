@@ -1,0 +1,195 @@
+((( Contrats de coût sur le code généré, avant écriture du binaire. )))
+
+importer "ast.clr"
+importer "x86_64.clr"
+
+fonc contient_contrat(prog: Programme) : bool {
+    pour el dans prog.elements {
+        selon el {
+            Element.ElFonction(f) -> { si f.sans_allocation ou f.sans_copie ou f.limite_pile != 0 { rendre ✅ } }
+            _ -> {}
+        }
+    }
+    ❌
+}
+
+fonc noter_contrat(mut enc: Encodeur, f: Fonction) {
+    fixe id = enc.sym_noms.longueur() - 1
+    enc.dans_source = ✅
+    enc.noms_source[id] = f.nom.cloner()
+    si f.sans_copie { enc.contrats_copie.pousser(id) }
+    si f.limite_pile != 0 {
+        enc.limites_pile[id] = f.limite_pile
+        enc.contrats_pile.pousser(id)
+    }
+    si f.sans_allocation { enc.contrats_alloc.pousser(id) }
+}
+
+((( Les symboles sont émis par adresse croissante. Chercher la fonction
+    contenant la destination réelle, y compris pour les sauts locaux. )))
+fonc fonction_cible(enc: Encodeur, adresse: n64) : n64 {
+    var bas: n64 = 0
+    var haut = enc.sym_offs.longueur()
+    tant bas + 1 < haut {
+        fixe milieu = bas + (haut - bas) / 2
+        si enc.sym_offs[milieu] <= adresse { bas = milieu }
+        sinon { haut = milieu }
+    }
+    bas
+}
+
+fonc appel_import(mut enc: Encodeur, idx: n64) {
+    var cause = "appel externe non vérifiable : "
+    cause.pousser(enc.imports_sym[idx])
+    enc.appel_opaque(cause)
+    enc.call_got(idx)
+}
+
+fonc signaler_effet(enc: Encodeur, parents: Liste[n64], fin: n64, est_copie: bool) {
+    var chemin: Liste[n64] = []
+    var i = fin
+    tant parents[i] != i {
+        chemin.pousser(i)
+        i = parents[i]
+    }
+    var msg = si est_copie { "@sans_copie : " } sinon { "@sans_allocation : " }
+    msg.pousser(enc.noms_source[i])
+    var j = chemin.longueur()
+    tant j > 0 {
+        j -= 1
+        msg.pousser(" -> ")
+        msg.pousser(enc.noms_source[chemin[j]])
+    }
+    msg.pousser(" -> ")
+    msg.pousser(si est_copie { enc.causes_copie[fin] } sinon { enc.causes_alloc[fin] })
+    signaler_erreur(si est_copie { "E0308" } sinon { "E0307" }, msg)
+}
+
+fonc fin_patchs(enc: Encodeur, id: n64) : n64 {
+    si id + 1 < enc.sym_noms.longueur() { enc.debuts_patchs[id + 1] } sinon { enc.patch_cibles.longueur() }
+}
+
+fonc verifier_effet(enc: Encodeur, racines: Liste[n64], est_copie: bool) : ErreurCompil!rien {
+    si racines.est_vide() { rendre }
+    ((( Parcours en largeur depuis tous les contrats. Le premier parent
+        conserve un chemin minimal et évite de revisiter les cycles. )))
+    fixe n = enc.sym_noms.longueur()
+    var parents: Liste[n64] = []
+    pour _ dans 0..n { parents.pousser(n) }
+    var file: Liste[n64] = []
+    pour id dans racines {
+        parents[id] = id
+        file.pousser(id)
+    }
+    var pos: n64 = 0
+    tant pos < file.longueur() {
+        fixe id = file[pos]
+        pos += 1
+        si (est_copie et enc.causes_copie[id].longueur() != 0) ou
+           (non est_copie et enc.causes_alloc[id].longueur() != 0) {
+            signaler_effet(enc, parents, id, est_copie)
+            ⚠️ ErreurCompil.Typage
+        }
+        ((( Les patchs couvrent appels, sauts et branches conditionnelles,
+            y compris ceux des helpers de clonage et du runtime. )))
+        fixe fin = fin_patchs(enc, id)
+        pour k dans enc.debuts_patchs[id]..fin {
+            fixe j = fonction_cible(enc, enc.destinations[k])
+            si parents[j] == n {
+                parents[j] = id
+                file.pousser(j)
+            }
+        }
+    }
+}
+
+fonc pile_inconnue(enc: Encodeur, chemin: Liste[n64], cause: Chaîne) {
+    var msg = "@pile : borne inconnue pour "
+    pour id dans chemin {
+        msg.pousser(enc.noms_source[id])
+        msg.pousser(" -> ")
+    }
+    msg.pousser(cause)
+    signaler_erreur("E0309", msg)
+}
+
+((( Parcours en profondeur itératif. Un appel ajoute le cadre du fils,
+    deux appels successifs réutilisent la même pile. Les coûts terminés
+    sont partagés entre tous les contrats du programme. )))
+fonc verifier_pile(enc: Encodeur) : ErreurCompil!rien {
+    si enc.contrats_pile.est_vide() { rendre }
+    fixe n = enc.sym_noms.longueur()
+    var etats: Liste[n8] = []
+    var curseurs: Liste[n64] = []
+    var pics: Liste[n64] = []
+    var suivants: Liste[n64] = []
+    pour i dans 0..n {
+        etats.pousser(0)
+        curseurs.pousser(enc.debuts_patchs[i])
+        pics.pousser(0)
+        suivants.pousser(n)
+    }
+    fixe retour_appel: n64 = si cible_arm(enc.cible) { 0 } sinon { 8 }
+    var chemin: Liste[n64] = []
+    pour racine dans enc.contrats_pile {
+        si etats[racine] == 0 { chemin.pousser(racine) }
+        tant non chemin.est_vide() {
+            fixe id = chemin[chemin.longueur() - 1]
+            etats[id] = 1
+            si enc.appels_opaques[id].longueur() != 0 {
+                pile_inconnue(enc, chemin, enc.appels_opaques[id])
+                ⚠️ ErreurCompil.Typage
+            }
+            fixe k = curseurs[id]
+            si k == fin_patchs(enc, id) {
+                pics[id] += enc.piles_locales[id]
+                etats[id] = 2
+                fixe _ = chemin.retirer()
+                continuer
+            }
+            fixe j = fonction_cible(enc, enc.destinations[k])
+            si j == id et non enc.est_appel[k] {
+                curseurs[id] += 1
+                continuer
+            }
+            si etats[j] == 1 {
+                var cause = "récursion vers "
+                cause.pousser(enc.noms_source[j])
+                pile_inconnue(enc, chemin, cause)
+                ⚠️ ErreurCompil.Typage
+            }
+            si etats[j] == 0 {
+                chemin.pousser(j)
+                continuer
+            }
+            fixe cout = pics[j] + (si enc.est_appel[k] { retour_appel } sinon { 0 })
+            si cout > pics[id] {
+                pics[id] = cout
+                suivants[id] = j
+            }
+            curseurs[id] += 1
+        }
+        fixe borne = pics[racine] + retour_appel
+        si borne > enc.limites_pile[racine] {
+            var msg = "@pile : borne de "
+            msg.pousser(n64_vers_chaine(borne))
+            msg.pousser(" oct pour un budget de ")
+            msg.pousser(n64_vers_chaine(enc.limites_pile[racine]))
+            msg.pousser(" oct : ")
+            var id = racine
+            tant id != n {
+                msg.pousser(enc.noms_source[id])
+                id = suivants[id]
+                si id != n { msg.pousser(" -> ") }
+            }
+            signaler_erreur("E0309", msg)
+            ⚠️ ErreurCompil.Typage
+        }
+    }
+}
+
+fonc verifier_contrats(enc: Encodeur) : ErreurCompil!rien {
+    essayer verifier_effet(enc, enc.contrats_alloc, ❌)
+    essayer verifier_effet(enc, enc.contrats_copie, ✅)
+    essayer verifier_pile(enc)
+}

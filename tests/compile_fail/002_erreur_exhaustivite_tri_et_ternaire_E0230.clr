@@ -1,0 +1,9 @@
+
+fonc principal() : e64 {
+    fixe v: ~e64 = Attente
+    selon v {
+        Présent(x) -> afficher(x)
+        Aucun -> afficher("rien")
+    }
+    0
+}

@@ -1,0 +1,35 @@
+fonc principal() : e64 {
+    fixe e0 = sédénion.base(0)
+    fixe e3 = sédénion.base(3)
+    fixe e6 = sédénion.base(6)
+    fixe e10 = sédénion.base(10)
+    fixe e15 = sédénion.base(15)
+
+    ((( Diviseur de zéro célèbre : (e3 + e10) * (e6 - e15) == 0 ! )))
+    fixe a = e3 + e10
+    fixe b = e6 - e15
+    afficher(a.norme2())
+    afficher(b.norme2())
+    afficher((a * b).norme2() < 0.0001)
+
+    ((( Non-alternativité : [x, x, y] != 0 pour certains sédénions )))
+    fixe alt = a.associateur(a, b)
+    afficher(alt.norme2() > 0.0001)
+
+    ((( Flexibilité : (x * y) * x == x * (y * x) )))
+    fixe x = sédénion(1.0, 2.0, -1.0, 0.5, 3.0, -2.0, 1.0, 0.0, -0.5, 1.5, 2.0, -1.0, 0.5, 3.0, -1.0, 2.0)
+    fixe y = sédénion(-1.0, 0.5, 2.0, -1.5, 0.0, 1.0, -2.0, 3.0, 1.0, -0.5, 0.5, 2.0, -1.0, 0.5, 1.5, -0.5)
+    afficher((((x * y) * x) - (x * (y * x))).norme2() < 0.0001)
+
+    ((( Inverse : x * x^-1 == 1 )))
+    afficher((x * x.inverse() - e0).norme2() < 0.0001)
+
+    ((( Plongement octonion -> sédénion et composante )))
+    fixe o = octonion(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
+    fixe os = o comme sédénion
+    afficher(os.composante(7))
+    afficher(os.composante(15))
+    afficher(x.composante(15))
+    afficher(e15)
+    0
+}

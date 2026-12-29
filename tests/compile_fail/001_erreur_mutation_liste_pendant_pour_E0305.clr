@@ -1,0 +1,8 @@
+
+fonc principal() : e64 {
+    var l: Liste[e64] = [1, 2, 3]
+    pour x dans l {
+        l.pousser(4)
+    }
+    0
+}

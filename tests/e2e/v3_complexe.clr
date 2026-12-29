@@ -1,0 +1,21 @@
+fonc principal() : e64 {
+    fixe z = complexe(3.0, 4.0)
+    fixe i = complexe.i()
+    fixe moins_un = complexe.réel(-1.0)
+    afficher((i * i) == moins_un)
+    afficher(z.réel())
+    afficher(z.imaginaire())
+    afficher(z.module())
+    afficher(z.norme2())
+    afficher(z.conjugué())
+    afficher((z * z.conjugué()) == complexe.réel(25.0))
+    fixe un = z * z.inverse()
+    afficher((un - complexe.réel(1.0)).norme2() < 0.0001)
+    fixe w = complexe(1.0, -2.0)
+    afficher(((z / w) * w - z).norme2() < 0.0001)
+    afficher(z.normaliser().norme())
+    afficher((2.0 * z) == (z + z))
+    fixe q = z comme quaternion
+    afficher(q)
+    0
+}

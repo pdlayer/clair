@@ -1,0 +1,362 @@
+((( Module commun du compilateur Clair (écrit en Clair !)
+    Contient les erreurs, les spans, les tampons d'octets pour x86_64/Mach-O,
+    et les utilitaires de chaînes et de chemins. )))
+
+erreur ErreurCompil {
+    Lexicale
+    Syntaxe
+    Typage
+    Propriete
+    Generation
+    EntreeSortie
+}
+
+copie choix Cible {
+    MacosX64
+    LinuxX64
+    FreebsdX64
+    WindowsX64
+    LinuxArm64
+    MacosArm64
+    AndroidArm64
+    WindowsArm64
+    FreebsdArm64
+    AndroidX64
+    NetbsdX64
+    OpenbsdX64
+}
+
+fonc cible_android(c: Cible) : bool {
+    c == Cible.AndroidX64 ou c == Cible.AndroidArm64
+}
+
+fonc cible_freebsd(c: Cible) : bool {
+    c == Cible.FreebsdX64 ou c == Cible.FreebsdArm64
+}
+
+fonc cible_bsd(c: Cible) : bool {
+    cible_freebsd(c) ou c == Cible.NetbsdX64 ou c == Cible.OpenbsdX64
+}
+
+fonc libc_bsd(c: Cible) : Chaîne {
+    si c == Cible.NetbsdX64 { rendre "libc.so.12" }
+    si c == Cible.OpenbsdX64 { rendre "libc.so.104.0" }
+    "libc.so.7"
+}
+
+fonc cible_arm(c: Cible) : bool {
+    c == Cible.LinuxArm64 ou c == Cible.MacosArm64 ou
+    c == Cible.AndroidArm64 ou c == Cible.WindowsArm64 ou c == Cible.FreebsdArm64
+}
+
+fonc cible_linux(c: Cible) : bool {
+    c == Cible.LinuxX64 ou c == Cible.LinuxArm64
+}
+
+fonc cible_macos(c: Cible) : bool {
+    c == Cible.MacosX64 ou c == Cible.MacosArm64
+}
+
+fonc cible_est_elf(c: Cible) : bool {
+    cible_linux(c) ou cible_bsd(c) ou cible_android(c)
+}
+
+fonc cible_est_win(c: Cible) : bool {
+    c == Cible.WindowsX64 ou c == Cible.WindowsArm64
+}
+
+fonc cible_nom_os(c: Cible) : Chaîne {
+    si cible_linux(c) { rendre "linux" }
+    si c == Cible.NetbsdX64 { rendre "netbsd" }
+    si c == Cible.OpenbsdX64 { rendre "openbsd" }
+    si cible_freebsd(c) { rendre "freebsd" }
+    si cible_est_win(c) { rendre "windows" }
+    si cible_android(c) { rendre "android" }
+    "macos"
+}
+
+fonc chaine_cmp_ascii(a: Chaîne, b: Chaîne) : e64 {
+    fixe la = a.longueur()
+    fixe lb = b.longueur()
+    fixe n = si la < lb { la } sinon { lb }
+    pour i dans 0..n {
+        fixe ba = a.octet(i) comme n64
+        fixe bb = b.octet(i) comme n64
+        si ba < bb { rendre -1 }
+        si ba > bb { rendre 1 }
+    }
+    si la < lb { rendre -1 }
+    si la > lb { rendre 1 }
+    0
+}
+
+copie forme Span {
+    debut: n64
+    fin: n64
+}
+
+fonc span_nouveau(d: n64, f: n64) : Span {
+    Span( debut: d, fin: f )
+}
+
+fonc fusionner(ceci: Span, autre: Span) : Span {
+    fixe d = si ceci.debut < autre.debut { ceci.debut } sinon { autre.debut }
+    fixe f = si ceci.fin > autre.fin { ceci.fin } sinon { autre.fin }
+    Span( debut: d, fin: f )
+}
+
+fonc aligner_haut(val: n64, align: n64) : n64 {
+    si align <= 1 {
+        rendre val
+    }
+    fixe reste = val % align
+    si reste == 0 {
+        val
+    } sinon {
+        val + (align - reste)
+    }
+}
+
+fonc n64_vers_chaine(val: n64) : Chaîne {
+    si val == 0 {
+        rendre "0"
+    }
+    var chiffres: Liste[n8] = Liste.nouvelle()
+    var n = val
+    tant n > 0 {
+        fixe d = (n % 10) comme n8
+        chiffres.pousser(48 + d)
+        n = n / 10
+    }
+    var res = Chaîne.nouvelle()
+    var i = chiffres.longueur()
+    tant i > 0 {
+        i -= 1
+        res.pousser_octet(chiffres[i])
+    }
+    res
+}
+
+fonc e64_vers_chaine(val: e64) : Chaîne {
+    si val < 0 {
+        var s = "-"
+        fixe pos = (0 - val) comme n64
+        s.pousser(n64_vers_chaine(pos))
+        rendre s
+    }
+    n64_vers_chaine(val comme n64)
+}
+
+fonc hex_octet(b: n8) : Chaîne {
+    fixe table = "0123456789abcdef"
+    var s = Chaîne.nouvelle()
+    fixe hi = ((b >> 4) & 15) comme n64
+    fixe lo = (b & 15) comme n64
+    s.pousser_octet(table.octet(hi))
+    s.pousser_octet(table.octet(lo))
+    s
+}
+
+fonc est_sep_chemin(b: n8) : bool {
+    b == 47 ou b == 92 ((( '/' ou '\\' )))
+}
+
+fonc est_chemin_absolu_util(chemin: Chaîne) : bool {
+    fixe n = chemin.longueur()
+    si n == 0 { rendre ❌ }
+    fixe b0 = chemin.octet(0)
+    si b0 == 47 { rendre ✅ }
+    si n >= 2 et b0 == 92 et chemin.octet(1) == 92 { rendre ✅ }
+    si n >= 3 et ((b0 >= 65 et b0 <= 90) ou (b0 >= 97 et b0 <= 122)) et
+       chemin.octet(1) == 58 et est_sep_chemin(chemin.octet(2)) {
+        rendre ✅
+    }
+    ❌
+}
+
+fonc dossier_parent(chemin: Chaîne) : Chaîne {
+    var i = chemin.longueur()
+    tant i > 0 {
+        i -= 1
+        si est_sep_chemin(chemin.octet(i)) {
+            rendre chemin.tranche(0, i)
+        }
+    }
+    "."
+}
+
+fonc joindre_chemin(dossier: Chaîne, relatif: Chaîne) : Chaîne {
+    si est_chemin_absolu_util(relatif) {
+        rendre relatif.cloner()
+    }
+    si dossier == "." ou dossier.est_vide() {
+        rendre relatif.cloner()
+    }
+    var a_bs = ❌
+    var a_sl = ❌
+    pour i dans 0..dossier.longueur() {
+        fixe b = dossier.octet(i)
+        si b == 92 { a_bs = ✅ }
+        sinon si b == 47 { a_sl = ✅ }
+    }
+    fixe sep: Chaîne = si a_bs et non a_sl { "\\" } sinon { "/" }
+    var res = dossier.cloner()
+    si non est_sep_chemin(res.octet(res.longueur() - 1)) {
+        res.pousser(sep)
+    }
+    res.pousser(relatif)
+    res
+}
+
+fonc nom_fichier_base(chemin: Chaîne) : Chaîne {
+    var i = chemin.longueur()
+    tant i > 0 {
+        i -= 1
+        si est_sep_chemin(chemin.octet(i)) {
+            rendre chemin.tranche(i + 1, chemin.longueur())
+        }
+    }
+    chemin.cloner()
+}
+
+fonc signaler_erreur(code: Chaîne, msg: Chaîne) {
+    var out = "Erreur ["
+    out.pousser(code)
+    out.pousser("]: ")
+    out.pousser(msg)
+    afficher_erreur(out)
+}
+
+fonc est_espace(b: n8) : bool {
+    b == 32 ou b == 9 ou b == 13
+}
+
+fonc est_chiffre(b: n8) : bool {
+    b >= 48 et b <= 57
+}
+
+fonc est_hex(b: n8) : bool {
+    (b >= 48 et b <= 57) ou (b >= 65 et b <= 70) ou (b >= 97 et b <= 102)
+}
+
+fonc valeur_hex(b: n8) : n64 {
+    si b >= 48 et b <= 57 { rendre (b - 48) comme n64 }
+    si b >= 65 et b <= 70 { rendre (b - 55) comme n64 }
+    (b - 87) comme n64
+}
+
+fonc est_lettre_ascii(b: n8) : bool {
+    (b >= 65 et b <= 90) ou (b >= 97 et b <= 122) ou b == 95
+}
+
+((( Tampon binaire utilisé par l'encodeur x86_64 et l'émetteur Mach-O )))
+forme TamponOctets {
+    octets: Liste[n8]
+}
+
+fonc tampon_nouveau() : TamponOctets {
+    TamponOctets( octets: Liste.nouvelle() )
+}
+
+fonc longueur(ceci: TamponOctets) : n64 {
+    ceci.octets.longueur()
+}
+
+fonc u8(mut ceci: TamponOctets, v: n8) {
+    ceci.octets.pousser(v)
+}
+
+fonc u16(mut ceci: TamponOctets, v: n64) {
+    ceci.octets.pousser((v & 255) comme n8)
+    ceci.octets.pousser(((v >> 8) & 255) comme n8)
+}
+
+fonc u32(mut ceci: TamponOctets, v: n64) {
+    ceci.octets.pousser((v & 255) comme n8)
+    ceci.octets.pousser(((v >> 8) & 255) comme n8)
+    ceci.octets.pousser(((v >> 16) & 255) comme n8)
+    ceci.octets.pousser(((v >> 24) & 255) comme n8)
+}
+
+fonc i32(mut ceci: TamponOctets, v: e64) {
+    ceci.u32(v comme n64)
+}
+
+fonc u64(mut ceci: TamponOctets, v: n64) {
+    ceci.u32(v & 0xFFFFFFFF)
+    ceci.u32((v >> 32) & 0xFFFFFFFF)
+}
+
+fonc u32_be(mut ceci: TamponOctets, v: n64) {
+    ceci.octets.pousser(((v >> 24) & 255) comme n8)
+    ceci.octets.pousser(((v >> 16) & 255) comme n8)
+    ceci.octets.pousser(((v >> 8) & 255) comme n8)
+    ceci.octets.pousser((v & 255) comme n8)
+}
+
+fonc u64_be(mut ceci: TamponOctets, v: n64) {
+    ceci.u32_be((v >> 32) & 0xFFFFFFFF)
+    ceci.u32_be(v & 0xFFFFFFFF)
+}
+
+fonc chaine_brute(mut ceci: TamponOctets, s: Chaîne) {
+    pour i dans 0..s.longueur() {
+        ceci.octets.pousser(s.octet(i))
+    }
+}
+
+fonc chaine_nul(mut ceci: TamponOctets, s: Chaîne) {
+    ceci.chaine_brute(s)
+    ceci.octets.pousser(0)
+}
+
+fonc nom8(mut ceci: TamponOctets, s: Chaîne) {
+    fixe n = si s.longueur() < 8 { s.longueur() } sinon { 8 }
+    pour i dans 0..n {
+        ceci.octets.pousser(s.octet(i))
+    }
+    fixe reste = 8 - n
+    pour _ dans 0..reste {
+        ceci.octets.pousser(0)
+    }
+}
+
+fonc nom16(mut ceci: TamponOctets, s: Chaîne) {
+    fixe n = si s.longueur() < 16 { s.longueur() } sinon { 16 }
+    pour i dans 0..n {
+        ceci.octets.pousser(s.octet(i))
+    }
+    fixe reste = 16 - n
+    pour _ dans 0..reste {
+        ceci.octets.pousser(0)
+    }
+}
+
+fonc zeros(mut ceci: TamponOctets, n: n64) {
+    pour _ dans 0..n {
+        ceci.octets.pousser(0)
+    }
+}
+
+fonc aligner(mut ceci: TamponOctets, align: n64, pad: n8) {
+    tant (ceci.octets.longueur() % align) != 0 {
+        ceci.octets.pousser(pad)
+    }
+}
+
+fonc etendre(mut ceci: TamponOctets, autre: Liste[n8]) {
+    pour i dans 0..autre.longueur() {
+        ceci.octets.pousser(autre[i])
+    }
+}
+
+fonc patch_u32(mut ceci: TamponOctets, off: n64, v: n64) {
+    ceci.octets[off] = (v & 255) comme n8
+    ceci.octets[off + 1] = ((v >> 8) & 255) comme n8
+    ceci.octets[off + 2] = ((v >> 16) & 255) comme n8
+    ceci.octets[off + 3] = ((v >> 24) & 255) comme n8
+}
+
+fonc patch_i32(mut ceci: TamponOctets, off: n64, v: e64) {
+    ceci.patch_u32(off, v comme n64)
+}

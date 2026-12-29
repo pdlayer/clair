@@ -1,0 +1,3 @@
+forme Point { x: e32 }
+forme S { g: Grand[Point] }
+fonc principal() : e64 { 0 }

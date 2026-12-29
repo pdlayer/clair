@@ -1,0 +1,15 @@
+externe "C" depuis "/usr/lib/libz.1.dylib" {
+    fonc zlibVersion() : Ptr[n8]
+    fonc crc32(crc: n64, buf: Ptr[n8], len: n32) : n64
+}
+
+fonc principal() : e64 {
+    fixe vptr = non_sûr { zlibVersion() }
+    fixe ver = non_sûr { Chaîne.depuis_cstr(vptr) }
+    afficher(ver.longueur() > 0)
+
+    fixe msg = "123456789"
+    fixe c = non_sûr { crc32(0, msg.comme_ptr(), 9 comme n32) }
+    afficher(c)
+    0
+}

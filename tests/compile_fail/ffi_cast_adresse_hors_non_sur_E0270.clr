@@ -1,0 +1,6 @@
+fonc principal() : e64 {
+    fixe a = Adresse.nulle()
+    fixe p: Ptr[e64] = a comme Ptr[e64]
+    afficher(p.est_nul())
+    0
+}

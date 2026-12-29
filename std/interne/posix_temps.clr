@@ -1,0 +1,8 @@
+fonc std_horloge(id: e32) : ~n64 {
+    var ts: [e64; 2] = [0; 2]
+    fixe rc = non_sûr { std_clock_gettime(id, ts.comme_ptr_mut()) }
+    si rc != 0 ou ts[0] < 0 { rendre Aucun }
+    Présent(ts[0] comme n64)
+}
+
+fonc secondes_unix() : ~n64 { std_horloge(0) }

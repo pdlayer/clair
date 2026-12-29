@@ -1,0 +1,52 @@
+((( Unités physiques SI et personnalisées (zéro surcoût à l'exécution) )))
+
+unité paire = 2 m
+unité 💰
+
+fonc calculer_vitesse(d: f64[m], t: f64[s]) : f64[m/s] {
+    d / t
+}
+
+fonc principal() : e64 {
+    fixe d = 120.0 m
+    fixe t = 4.0 s
+    fixe v = calculer_vitesse(d, t)
+    afficher(d)
+    afficher(t)
+    afficher(v)
+
+    fixe a = v / 2.0 s
+    afficher(a)
+
+    fixe d2: f64[m] = 1.5 km + 500.0 m
+    afficher(d2)
+
+    fixe d3 = 2 * d
+    afficher(d3)
+
+    fixe neg = -d
+    afficher(neg)
+
+    afficher(d2 > d)
+    afficher(v.valeur())
+
+    fixe f: f64[kg*m/s^2] = 5.0 kg * 2.0 m / (1.0 s * 1.0 s)
+    afficher(f)
+
+    fixe cm_val: f64[m] = 50 cm
+    afficher(cm_val)
+
+    fixe freq: f64[1/s] = 1.0 / (2.0 s)
+    afficher(freq)
+
+    fixe sz: e64[oct] = 4 Ko
+    afficher(sz)
+
+    fixe px = 3 paire
+    afficher(px)
+
+    fixe budget: e64[💰] = 42 💰
+    afficher(budget)
+
+    0
+}

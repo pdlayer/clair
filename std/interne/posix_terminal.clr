@@ -1,0 +1,81 @@
+externe "C" {
+    fonc std_isatty(fd: e32) : e32 comme "isatty"
+    fonc std_ioctl(fd: e32, req: n64, ...) : e32 comme "ioctl"
+    fonc std_write(fd: e32, buf: Ptr[n8], n: n64) : e64 comme "write"
+    fonc std_read(fd: e32, buf: PtrMut[n8], n: n64) : e64 comme "read"
+    fonc std_tcgetattr(fd: e32, buf: PtrMut[n8]) : e32 comme "tcgetattr"
+    fonc std_tcsetattr(fd: e32, opt: e32, buf: Ptr[n8]) : e32 comme "tcsetattr"
+    fonc std_signal(sig: e32, gestionnaire: externe "C" fonc(e32)) : Adresse comme "signal"
+}
+
+fonc est_terminal(fd: e32) : bool {
+    non_sûr { std_isatty(fd) != 0 }
+}
+
+fonc taille_terminal(fd: e32) : ~TailleTerminal {
+    var ws: [n16; 4] = [0; 4]
+    fixe rc = non_sûr { std_ioctl(fd, STD_TIOCGWINSZ, ws.comme_ptr_mut()) }
+    si rc != 0 ou ws[0] == 0 ou ws[1] == 0 { rendre Aucun }
+    Présent(TailleTerminal(
+        colonnes: ws[1] comme n64,
+        lignes: ws[0] comme n64
+    ))
+}
+
+fonc activer_mode_brut(fd: e32) : ~EtatTerminal {
+    var orig: [n8; 72] = [0; 72]
+    fixe rc = non_sûr { std_tcgetattr(fd, orig.comme_ptr_mut()) }
+    si rc != 0 { rendre Aucun }
+    var brut = orig
+    var lflag: n64 = 0
+    pour i dans 0..STD_TERMIOS_LFLAG_TAILLE {
+        lflag = lflag | ((brut[STD_TERMIOS_LFLAG_OFF + i] comme n64) << (i * 8))
+    }
+    lflag = lflag & (~STD_TERMIOS_MASQUE_BRUT)
+    pour i dans 0..STD_TERMIOS_LFLAG_TAILLE {
+        brut[STD_TERMIOS_LFLAG_OFF + i] = ((lflag >> (i * 8)) & 255) comme n8
+    }
+    brut[STD_TERMIOS_VMIN_OFF] = 0
+    brut[STD_TERMIOS_VTIME_OFF] = 0
+    fixe rc2 = non_sûr { std_tcsetattr(fd, 0, brut.comme_ptr()) }
+    si rc2 != 0 { rendre Aucun }
+    Présent(EtatTerminal(octets: orig, valide: ✅))
+}
+
+fonc restaurer_terminal(fd: e32, etat: EtatTerminal) : bool {
+    si non etat.valide { rendre ❌ }
+    non_sûr { std_tcsetattr(fd, 0, etat.octets.comme_ptr()) == 0 }
+}
+
+fonc lire_touche(fd: e32) : ~n8 {
+    var b: [n8; 1] = [0; 1]
+    fixe n = non_sûr { std_read(fd, b.comme_ptr_mut(), 1) }
+    si n == 1 { rendre Présent(b[0]) }
+    Aucun
+}
+
+fonc installer_signal(sig: e32, gestionnaire: externe "C" fonc(e32)) : bool {
+    fixe prec = non_sûr { std_signal(sig, gestionnaire) }
+    prec.comme_entier() != ((0 - 1) comme n64)
+}
+
+fonc dormir_ms(ms: n64) {
+    var ts: [e64; 2] = [(ms / 1000) comme e64, ((ms % 1000) * 1000000) comme e64]
+    non_sûr {
+        fixe _ = std_nanosleep(ts.comme_ptr(), PtrMut.nul())
+    }
+}
+
+fonc écrire_stdout(donnees: Liste[n8]) : n64 {
+    fixe total = donnees.longueur()
+    var ecrit: n64 = 0
+    tant ecrit < total {
+        fixe n = non_sûr {
+            fixe p: Ptr[n8] = donnees.comme_ptr().décaler(ecrit)
+            std_write(1, p, total - ecrit)
+        }
+        si n <= 0 { rompre }
+        ecrit += n comme n64
+    }
+    ecrit
+}

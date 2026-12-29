@@ -1,0 +1,2 @@
+forme S { g: Grand }
+fonc principal() : e64 { 0 }

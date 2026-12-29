@@ -1,0 +1,7 @@
+externe "C" {
+    fonc std_clock_gettime(id: e32, temps: PtrMut[e64]) : e32 comme "__clock_gettime50"
+}
+
+importer "std/interne/posix_temps.clr"
+
+fonc depuis_démarrage() : ~n64 { std_horloge(3) }

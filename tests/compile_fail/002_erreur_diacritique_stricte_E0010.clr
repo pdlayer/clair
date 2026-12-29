@@ -1,0 +1,2 @@
+fonc principal() : e64 { fixe s: Chaine = "a"
+ 0 }

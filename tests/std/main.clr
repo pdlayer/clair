@@ -1,0 +1,28 @@
+importer "std/std.clr"
+importer "std/texte.clr"
+
+fonc principal() : e64 {
+    fixe octets: Liste[n8] = [0, 255, 65, 10]
+    écrire_octets("test.bin", octets) attraper _ { rendre 1 }
+    si non existe("test.bin") ou existe("test.bin\0a") { rendre 2 }
+    fixe lus = lire_octets("test.bin") attraper _ { rendre 3 }
+    si lus.longueur() != octets.longueur() { rendre 4 }
+    pour i dans 0..lus.longueur() {
+        si lus[i] != octets[i] { rendre 5 }
+    }
+    fixe vide: Liste[n8] = Liste.nouvelle()
+    écrire_octets("test.bin", vide) attraper _ { rendre 6 }
+    fixe t = lire_fichier("test.bin") attraper _ { rendre 7 }
+    si non t.est_vide() { rendre 8 }
+    fixe flux = lire_fichier("/dev/stdin") attraper _ { rendre 9 }
+    si flux.longueur() != 8193 ou flux.octet(8192) != 90 { rendre 10 }
+    fixe absent = lire_fichier("absent") attraper _ { "ok" }
+    si absent != "ok" { rendre 11 }
+    fixe nul = lire_fichier("test.bin\0suffixe") attraper _ { "ok" }
+    si nul != "ok" { rendre 12 }
+    si environnement("CLAIR_TEST", "?") != "é" { rendre 13 }
+    si environnement("CLAIR_TEST\0", "?") != "?" { rendre 14 }
+    si environnement("VIDE", "?") != "" { rendre 15 }
+    afficher("ok")
+    0
+}

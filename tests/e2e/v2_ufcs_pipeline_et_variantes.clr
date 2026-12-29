@@ -1,0 +1,72 @@
+((( Syntaxe Clair v2 : forme, choix, [T], : Ret, Nom(champ: val), .Variante, UFCS pur, pipeline |> )))
+
+forme Point {
+    x: f64
+    y: f64
+}
+
+forme Rect {
+    w: f64
+    h: f64
+}
+
+choix Couleur {
+    Rouge
+    Vert
+    Rgb(n8, n8, n8)
+}
+
+fonc norm2(p: Point) : f64 {
+    p.x * p.x + p.y * p.y
+}
+
+fonc aire(p: Point) : f64 {
+    p.x * p.y
+}
+
+fonc aire(r: Rect) : f64 {
+    r.w * r.h
+}
+
+fonc doubler_e(x: e64) : e64 {
+    x * 2
+}
+
+fonc ajouter_e(a: e64, b: e64) : e64 {
+    a + b
+}
+
+fonc nom_couleur(c: Couleur) : Chaîne {
+    selon c {
+        .Rouge -> "rouge"
+        .Vert -> "vert"
+        .Rgb(_, _, _) -> "rgb"
+    }
+}
+
+fonc lire_boite(x: e64) : e64 {
+    x
+}
+
+fonc principal() : e64 {
+    fixe p = Point(x: 3.0, y: 4.0)
+    fixe r = Rect(w: 5.0, h: 6.0)
+    afficher(p.norm2())
+    afficher(p.aire())
+    afficher(r.aire())
+
+    fixe c1: Couleur = .Rouge
+    fixe c2: Couleur = Couleur.Rgb(1, 2, 3)
+    afficher(nom_couleur(c1))
+    afficher(nom_couleur(c2))
+
+    3 |> doubler_e |> ajouter_e(4) |> afficher
+
+    var nums: Liste[e64] = Liste.nouvelle()
+    nums.pousser(7)
+    nums.pousser(8)
+    fixe b: Boîte[e64] = Boîte.nouvelle(99)
+    afficher(nums.longueur())
+    afficher(b.lire_boite())
+    0
+}

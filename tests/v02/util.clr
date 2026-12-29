@@ -1,0 +1,5 @@
+((( Module importé par le test v02 )))
+fonc verifier_prefixe(s: Chaîne) : bool {
+    fixe p = s.tranche(0, 7)
+    p == "bonjour"
+}

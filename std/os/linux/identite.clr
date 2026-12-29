@@ -1,0 +1,22 @@
+importer "std/os/linux/syscall.clr"
+
+((( Retourne le nom d'hôte, la version du noyau et l'architecture. )))
+fonc systeme() : Systeme {
+    var buf: [n8; 512] = [0; 512]
+    fixe rc = non_sûr { Sys.appel_système(std_nr_uname(), buf.comme_ptr_mut().comme_adresse()) }
+    si rc != 0 {
+        rendre Systeme(hote: Chaîne.nouvelle(), noyau: Chaîne.nouvelle(), machine: Chaîne.nouvelle())
+    }
+    ((( struct utsname Linux : 6 champs de 65 octets (nodename +65, release +130, machine +260). )))
+    non_sûr {
+        fixe base = buf.comme_ptr().comme_adresse()
+        fixe p_hote: Ptr[n8] = base.décaler_octets(65) comme Ptr[n8]
+        fixe p_noyau: Ptr[n8] = base.décaler_octets(130) comme Ptr[n8]
+        fixe p_mach: Ptr[n8] = base.décaler_octets(260) comme Ptr[n8]
+        Systeme(
+            hote: Chaîne.depuis_cstr(p_hote),
+            noyau: Chaîne.depuis_cstr(p_noyau),
+            machine: Chaîne.depuis_cstr(p_mach)
+        )
+    }
+}

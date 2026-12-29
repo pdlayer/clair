@@ -1,0 +1,7 @@
+
+fonc inc(mut x: e64) { x += 1 }
+fonc principal() : e64 {
+    var a = 0
+    inc(a)
+    a
+}

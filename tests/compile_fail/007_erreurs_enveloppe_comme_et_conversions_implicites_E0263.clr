@@ -1,0 +1,5 @@
+fonc principal() : e64 {
+    fixe g: Grand[e32] = Grand.depuis(1)
+fixe x: e32 = g comme e32
+ 0
+}

@@ -1,0 +1,170 @@
+((( Lecture, écriture, ajout, copie, renommage, suppression et taille des fichiers binaires ou texte. )))
+
+importer "std/octets.clr"
+importer "std/interne/stdio.clr"
+
+((( Erreurs retournées par les opérations sur les fichiers et les dossiers. )))
+erreur ErreurFichier {
+    CheminInvalide
+    Ouverture
+    Lecture
+    Écriture
+    Fermeture
+    Création
+    Suppression
+    Renommage
+}
+
+((( Indique si le chemin existe (fichier, lien ou dossier) et est accessible. )))
+fonc existe(chemin: Chaîne) : bool {
+    si contient_octet(chemin, 0) { rendre ❌ }
+    fixe nom = chemin.vers_cstr()
+    non_sûr { std_access(nom.comme_ptr(), 0) == 0 }
+}
+
+fonc std_ouvrir(chemin: Chaîne, mode: Chaîne) : ErreurFichier!PtrMut[n8] {
+    si contient_octet(chemin, 0) { échouer ErreurFichier.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe m = mode.vers_cstr()
+    fixe f = non_sûr { std_fopen(nom.comme_ptr(), m.comme_ptr()) }
+    si f.est_nul() { échouer ErreurFichier.Ouverture }
+    f
+}
+
+((( Lit un fichier en mode binaire par blocs de 4 Kio jusqu'à EOF (accepte les flux sans taille connue). )))
+fonc lire_fichier(chemin: Chaîne) : ErreurFichier!Chaîne {
+    fixe f = essayer std_ouvrir(chemin, "rb")
+    var buf: [n8; 4096] = [0; 4096]
+    var texte = Chaîne.nouvelle()
+    tant ✅ {
+        fixe n = non_sûr { std_fread(buf.comme_ptr_mut(), 1, buf.longueur(), f) }
+        pour i dans 0..n { texte.pousser_octet(buf[i]) }
+        si n < buf.longueur() { rompre }
+    }
+    fixe erreur_lecture = non_sûr { std_ferror(f) }
+    fixe fermeture = non_sûr { std_fclose(f) }
+    si erreur_lecture != 0 { échouer ErreurFichier.Lecture }
+    si fermeture != 0 { échouer ErreurFichier.Fermeture }
+    texte
+}
+
+((( Lit intégralement un fichier en mode binaire dans une `Liste[n8]`. )))
+fonc lire_octets(chemin: Chaîne) : ErreurFichier!Liste[n8] {
+    fixe texte = essayer lire_fichier(chemin)
+    var resultat: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..texte.longueur() { resultat.pousser(texte.octet(i)) }
+    resultat
+}
+
+((( Crée ou tronque `chemin` en mode binaire et y écrit `donnees`. )))
+fonc écrire_octets(chemin: Chaîne, donnees: Liste[n8]) : ErreurFichier!rien {
+    fixe f = essayer std_ouvrir(chemin, "wb")
+    var n: n64 = 0
+    si non donnees.est_vide() {
+        n = non_sûr { std_fwrite(donnees.comme_ptr(), 1, donnees.longueur(), f) }
+    }
+    fixe fermeture = non_sûr { std_fclose(f) }
+    si n != donnees.longueur() { échouer ErreurFichier.Écriture }
+    si fermeture != 0 { échouer ErreurFichier.Fermeture }
+}
+
+((( Crée ou tronque `chemin` en mode binaire et y écrit les octets bruts de `texte`. )))
+fonc écrire_fichier(chemin: Chaîne, texte: Chaîne) : ErreurFichier!rien {
+    fixe f = essayer std_ouvrir(chemin, "wb")
+    var n: n64 = 0
+    si non texte.est_vide() {
+        n = non_sûr { std_fwrite(texte.comme_ptr(), 1, texte.longueur(), f) }
+    }
+    fixe fermeture = non_sûr { std_fclose(f) }
+    si n != texte.longueur() { échouer ErreurFichier.Écriture }
+    si fermeture != 0 { échouer ErreurFichier.Fermeture }
+}
+
+((( Ajoute `donnees` à la fin de `chemin` en mode binaire (crée le fichier s'il n'existe pas). )))
+fonc ajouter_octets(chemin: Chaîne, donnees: Liste[n8]) : ErreurFichier!rien {
+    fixe f = essayer std_ouvrir(chemin, "ab")
+    var n: n64 = 0
+    si non donnees.est_vide() {
+        n = non_sûr { std_fwrite(donnees.comme_ptr(), 1, donnees.longueur(), f) }
+    }
+    fixe fermeture = non_sûr { std_fclose(f) }
+    si n != donnees.longueur() { échouer ErreurFichier.Écriture }
+    si fermeture != 0 { échouer ErreurFichier.Fermeture }
+}
+
+((( Ajoute les octets bruts de `texte` à la fin de `chemin` (crée le fichier s'il n'existe pas). )))
+fonc ajouter_fichier(chemin: Chaîne, texte: Chaîne) : ErreurFichier!rien {
+    fixe f = essayer std_ouvrir(chemin, "ab")
+    var n: n64 = 0
+    si non texte.est_vide() {
+        n = non_sûr { std_fwrite(texte.comme_ptr(), 1, texte.longueur(), f) }
+    }
+    fixe fermeture = non_sûr { std_fclose(f) }
+    si n != texte.longueur() { échouer ErreurFichier.Écriture }
+    si fermeture != 0 { échouer ErreurFichier.Fermeture }
+}
+
+((( Supprime le fichier désigné par `chemin`. )))
+fonc supprimer_fichier(chemin: Chaîne) : ErreurFichier!rien {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { échouer ErreurFichier.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe rc = non_sûr { std_remove(nom.comme_ptr()) }
+    si rc != 0 { échouer ErreurFichier.Suppression }
+}
+
+((( Renomme ou déplace `ancien` vers `nouveau`. )))
+fonc renommer(ancien: Chaîne, nouveau: Chaîne) : ErreurFichier!rien {
+    si contient_octet(ancien, 0) ou contient_octet(nouveau, 0) {
+        échouer ErreurFichier.CheminInvalide
+    }
+    si ancien.est_vide() ou nouveau.est_vide() { échouer ErreurFichier.CheminInvalide }
+    fixe src = ancien.vers_cstr()
+    fixe dst = nouveau.vers_cstr()
+    fixe rc = non_sûr { std_rename(src.comme_ptr(), dst.comme_ptr()) }
+    si rc != 0 { échouer ErreurFichier.Renommage }
+}
+
+((( Copie `source` vers `destination`. )))
+fonc copier_fichier(source: Chaîne, destination: Chaîne) : ErreurFichier!rien {
+    fixe fin = essayer std_ouvrir(source, "rb")
+    fixe fout = std_ouvrir(destination, "wb") attraper e {
+        fixe _ = non_sûr { std_fclose(fin) }
+        échouer e
+    }
+    var buf: [n8; 4096] = [0; 4096]
+    var err_lec = ❌
+    var err_ecr = ❌
+    tant ✅ {
+        fixe n = non_sûr { std_fread(buf.comme_ptr_mut(), 1, buf.longueur(), fin) }
+        si n > 0 {
+            fixe e = non_sûr { std_fwrite(buf.comme_ptr(), 1, n, fout) }
+            si e != n {
+                err_ecr = ✅
+                rompre
+            }
+        }
+        si n < buf.longueur() {
+            si non_sûr { std_ferror(fin) } != 0 { err_lec = ✅ }
+            rompre
+        }
+    }
+    fixe c_in = non_sûr { std_fclose(fin) }
+    fixe c_out = non_sûr { std_fclose(fout) }
+    si err_lec { échouer ErreurFichier.Lecture }
+    si err_ecr { échouer ErreurFichier.Écriture }
+    si c_in != 0 ou c_out != 0 { échouer ErreurFichier.Fermeture }
+}
+
+((( Renvoie la taille en octets d'un fichier régulier. )))
+fonc taille_fichier(chemin: Chaîne) : ErreurFichier!n64 {
+    fixe f = essayer std_ouvrir(chemin, "rb")
+    fixe rc_seek = non_sûr { std_fseek64(f, 0, 2) }
+    var pos: e64 = -1
+    si rc_seek == 0 {
+        pos = non_sûr { std_ftell64(f) }
+    }
+    fixe fermeture = non_sûr { std_fclose(f) }
+    si rc_seek != 0 ou pos < 0 { échouer ErreurFichier.Lecture }
+    si fermeture != 0 { échouer ErreurFichier.Fermeture }
+    pos comme n64
+}

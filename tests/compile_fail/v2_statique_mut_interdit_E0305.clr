@@ -1,0 +1,6 @@
+statique S: e64 = 1
+
+fonc principal() : e64 {
+    S = 2
+    0
+}

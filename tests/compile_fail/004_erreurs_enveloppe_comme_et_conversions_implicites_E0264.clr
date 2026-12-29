@@ -1,0 +1,5 @@
+copie forme S { g: Grand[e32] }
+fonc principal() : e64 {
+    fixe s: S = S( g: 1 )
+    0
+}

@@ -1,0 +1,36 @@
+((( Numéros d'appels système Linux (`x86_64` et `aarch64`) et enveloppes fines sur `Sys.appel_système`. )))
+
+const STD_LINUX_AT_FDCWD: e64 = -100
+const STD_LINUX_AT_REMOVEDIR: e64 = 0x200
+const STD_LINUX_O_RDONLY: e64 = 0
+const STD_LINUX_O_CLOEXEC: e64 = 0x80000
+
+fonc std_linux_est_arm() : bool { Sys.arch() == "aarch64" }
+
+fonc std_linux_o_directory() : e64 {
+    si std_linux_est_arm() { 0x4000 } sinon { 0x10000 }
+}
+
+fonc std_nr_close() : e64 { si std_linux_est_arm() { 57 } sinon { 3 } }
+fonc std_nr_getcwd() : e64 { si std_linux_est_arm() { 17 } sinon { 79 } }
+fonc std_nr_mkdirat() : e64 { si std_linux_est_arm() { 34 } sinon { 258 } }
+fonc std_nr_unlinkat() : e64 { si std_linux_est_arm() { 35 } sinon { 263 } }
+fonc std_nr_statfs() : e64 { si std_linux_est_arm() { 43 } sinon { 137 } }
+fonc std_nr_faccessat() : e64 { si std_linux_est_arm() { 48 } sinon { 269 } }
+fonc std_nr_openat() : e64 { si std_linux_est_arm() { 56 } sinon { 257 } }
+fonc std_nr_getdents64() : e64 { si std_linux_est_arm() { 61 } sinon { 217 } }
+fonc std_nr_readlinkat() : e64 { si std_linux_est_arm() { 78 } sinon { 267 } }
+fonc std_nr_nanosleep() : e64 { si std_linux_est_arm() { 101 } sinon { 35 } }
+fonc std_nr_clock_gettime() : e64 { si std_linux_est_arm() { 113 } sinon { 228 } }
+fonc std_nr_uname() : e64 { si std_linux_est_arm() { 160 } sinon { 63 } }
+fonc std_nr_getpid() : e64 { si std_linux_est_arm() { 172 } sinon { 39 } }
+fonc std_nr_socket() : e64 { si std_linux_est_arm() { 198 } sinon { 41 } }
+fonc std_nr_bind() : e64 { si std_linux_est_arm() { 200 } sinon { 49 } }
+fonc std_nr_listen() : e64 { si std_linux_est_arm() { 201 } sinon { 50 } }
+fonc std_nr_accept() : e64 { si std_linux_est_arm() { 202 } sinon { 43 } }
+fonc std_nr_connect() : e64 { si std_linux_est_arm() { 203 } sinon { 42 } }
+fonc std_nr_getsockname() : e64 { si std_linux_est_arm() { 204 } sinon { 51 } }
+fonc std_nr_sendto() : e64 { si std_linux_est_arm() { 206 } sinon { 44 } }
+fonc std_nr_recvfrom() : e64 { si std_linux_est_arm() { 207 } sinon { 45 } }
+fonc std_nr_setsockopt() : e64 { si std_linux_est_arm() { 208 } sinon { 54 } }
+fonc std_nr_getrandom() : e64 { si std_linux_est_arm() { 278 } sinon { 318 } }

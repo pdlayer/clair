@@ -1,0 +1,9 @@
+externe "C" {
+    fonc std_opendir(nom: Ptr[n8]) : PtrMut[n8] comme "__opendir30"
+    fonc std_readdir(dir: PtrMut[n8]) : PtrMut[n8] comme "__readdir30"
+    fonc std_closedir(dir: PtrMut[n8]) : e32 comme "closedir"
+}
+
+const STD_DIRENT_NOM_OFF: n64 = 13
+
+importer "std/interne/posix_dossier.clr"

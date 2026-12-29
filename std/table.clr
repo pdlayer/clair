@@ -1,0 +1,152 @@
+((( Table de hachage `Chaîne -> libre`. )))
+
+((( Dictionnaire associant des clés `Chaîne` à des valeurs dynamiques `libre`. )))
+forme Table {
+    etats: Liste[n8]
+    cles: Liste[Chaîne]
+    valeurs: Liste[libre]
+    compte: n64
+    utilises: n64
+}
+
+fonc std_fnv1a(s: Chaîne) : n64 {
+    var h: n64 = 14695981039346656037
+    pour i dans 0..s.longueur() {
+        h = h ^ (s.octet(i) comme n64)
+        h = h *% 1099511628211
+    }
+    h
+}
+
+((( Crée une table de hachage vide. )))
+fonc table_nouvelle() : Table {
+    Table(
+        etats: Liste.nouvelle(),
+        cles: Liste.nouvelle(),
+        valeurs: Liste.nouvelle(),
+        compte: 0,
+        utilises: 0
+    )
+}
+
+((( Renvoie le nombre de paires clé/valeur actuellement présentes. )))
+fonc longueur(ceci: Table) : n64 { ceci.compte }
+((( Indique si la table ne contient aucune entrée. )))
+fonc est_vide(ceci: Table) : bool { ceci.compte == 0 }
+
+fonc std_table_reindexer(mut ceci: Table, nouv_cap: n64) {
+    var n_etats: Liste[n8] = Liste.nouvelle()
+    var n_cles: Liste[Chaîne] = Liste.nouvelle()
+    var n_vals: Liste[libre] = Liste.nouvelle()
+    pour _ dans 0..nouv_cap {
+        n_etats.pousser(0)
+        n_cles.pousser("")
+        n_vals.pousser(0)
+    }
+    var n_compte: n64 = 0
+    pour i dans 0..ceci.etats.longueur() {
+        si ceci.etats[i] == 1 {
+            var idx = std_fnv1a(ceci.cles[i]) % nouv_cap
+            tant n_etats[idx] == 1 {
+                idx = (idx + 1) % nouv_cap
+            }
+            n_etats[idx] = 1
+            n_cles[idx] = ceci.cles[i].cloner()
+            n_vals[idx] = ceci.valeurs[i].cloner()
+            n_compte += 1
+        }
+    }
+    ceci.etats = n_etats
+    ceci.cles = n_cles
+    ceci.valeurs = n_vals
+    ceci.compte = n_compte
+    ceci.utilises = n_compte
+}
+
+((( Insère ou remplace la valeur associée à `cle` (réindexe lorsque le taux de charge atteint 70 %). )))
+fonc mettre(mut ceci: Table, cle: Chaîne, valeur: libre) {
+    fixe cap = ceci.etats.longueur()
+    si cap == 0 {
+        std_table_reindexer(mut ceci, 16)
+    } sinon si (ceci.utilises + 1) * 10 >= cap * 7 {
+        std_table_reindexer(mut ceci, cap * 2)
+    }
+    fixe n = ceci.etats.longueur()
+    var idx = std_fnv1a(cle) % n
+    var premier_suppr: ~n64 = Aucun
+    tant ✅ {
+        fixe st = ceci.etats[idx]
+        si st == 0 {
+            fixe cible: n64 = selon premier_suppr {
+                Présent(ps) -> ps
+                _ -> idx
+            }
+            si ceci.etats[cible] == 0 { ceci.utilises += 1 }
+            ceci.etats[cible] = 1
+            ceci.cles[cible] = cle.cloner()
+            ceci.valeurs[cible] = valeur.cloner()
+            ceci.compte += 1
+            rendre
+        }
+        si st == 1 et ceci.cles[idx] == cle {
+            ceci.valeurs[idx] = valeur.cloner()
+            rendre
+        }
+        si st == 2 et premier_suppr.état() == ❌ {
+            premier_suppr = Présent(idx)
+        }
+        idx = (idx + 1) % n
+    }
+}
+
+((( Renvoie un clone de la valeur associée à `cle`, ou `Aucun` si la clé est absente. )))
+fonc obtenir(ceci: Table, cle: Chaîne) : ~libre {
+    fixe n = ceci.etats.longueur()
+    si n == 0 { rendre Aucun }
+    var idx = std_fnv1a(cle) % n
+    pour _ dans 0..n {
+        fixe st = ceci.etats[idx]
+        si st == 0 { rendre Aucun }
+        si st == 1 et ceci.cles[idx] == cle {
+            rendre Présent(ceci.valeurs[idx].cloner())
+        }
+        idx = (idx + 1) % n
+    }
+    Aucun
+}
+
+((( Indique si `cle` est présente dans la table. )))
+fonc contient(ceci: Table, cle: Chaîne) : bool {
+    obtenir(ceci, cle).état() == ✅
+}
+
+((( Supprime `cle` si elle est présente et renvoie `vrai` en cas de suppression. )))
+fonc supprimer(mut ceci: Table, cle: Chaîne) : bool {
+    fixe n = ceci.etats.longueur()
+    si n == 0 { rendre ❌ }
+    var idx = std_fnv1a(cle) % n
+    pour _ dans 0..n {
+        fixe st = ceci.etats[idx]
+        si st == 0 { rendre ❌ }
+        si st == 1 et ceci.cles[idx] == cle {
+            ceci.etats[idx] = 2
+            ceci.cles[idx] = ""
+            ceci.valeurs[idx] = 0
+            ceci.compte -= 1
+            rendre ✅
+        }
+        idx = (idx + 1) % n
+    }
+    ❌
+}
+
+((( Renvoie la liste clonée de toutes les clés actives (ordre non garanti). )))
+fonc clés(ceci: Table) : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    pour i dans 0..ceci.etats.longueur() {
+        si ceci.etats[i] == 1 {
+            out.pousser(ceci.cles[i].cloner())
+        }
+    }
+    out
+}

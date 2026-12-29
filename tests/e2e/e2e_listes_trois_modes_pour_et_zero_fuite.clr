@@ -1,0 +1,29 @@
+
+fonc principal() : e64 {
+    var nums: Liste[e64] = [10, 20, 30]
+    pour mut x dans mut nums {
+        x = x * 2
+    }
+    var somme = 0
+    pour x dans nums {
+        somme += x
+    }
+    afficher(somme)
+
+    ((( Liste de chaînes allouées sur le tas consommée par `pour prendre` )))
+    var mots: Liste[Chaîne] = Liste.nouvelle()
+    pour i dans 0..3 {
+        var m = "mot_"
+        m.pousser("tas")
+        mots.pousser(m)
+    }
+    var nb = 0
+    pour prendre mot dans mots {
+        nb += 1
+        si nb == 3 {
+            afficher(mot)
+        }
+    }
+    afficher(nb)
+    0
+}

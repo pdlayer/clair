@@ -1,0 +1,5 @@
+fonc principal() : e64 {
+    fixe a: [e64; 3] = [1, 2]
+    afficher(a.longueur())
+    0
+}

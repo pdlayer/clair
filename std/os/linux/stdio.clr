@@ -1,0 +1,13 @@
+importer "std/os/linux/syscall.clr"
+
+fonc std_access(nom: Ptr[n8], mode: e32) : e32 {
+    fixe rc = non_sûr {
+        Sys.appel_système(std_nr_faccessat(), STD_LINUX_AT_FDCWD, nom.comme_adresse(), mode comme e64, 0)
+    }
+    si rc < 0 { -1 } sinon { 0 }
+}
+
+externe "C" {
+    fonc std_fseek64(f: PtrMut[n8], off: e64, whence: e32) : e32 comme "fseeko"
+    fonc std_ftell64(f: PtrMut[n8]) : e64 comme "ftello"
+}

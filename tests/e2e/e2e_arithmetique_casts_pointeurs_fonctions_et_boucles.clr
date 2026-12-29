@@ -1,0 +1,47 @@
+
+copie forme Point {
+    x: e64
+    y: e64
+}
+
+fonc doubler(v: e64) : e64 { v * 2 }
+fonc appliquer(f: fonc(e64) : e64, x: e64) : e64 { f(x) }
+
+fonc principal() : e64 {
+    ((( Trois parenthèses imbriquées en math sans conflit avec les commentaires )))
+    fixe m = (((1 + 2) * 3) + 4)
+    afficher(m)
+
+    ((( Wrapping arithmetic sur n8 )))
+    fixe a: n8 = 250
+    fixe b: n8 = 10
+    fixe w: n8 = a +% b
+    afficher(w)
+
+    ((( Cast explicite `comme` et conversion vérifiée `essayer_depuis` )))
+    fixe grand: e64 = 300
+    fixe ok_conv = n8.essayer_depuis(200) attraper _ { 0 }
+    afficher(ok_conv)
+    fixe err_conv = n8.essayer_depuis(grand) attraper _ { 99 }
+    afficher(err_conv)
+    fixe tronque = grand comme n8
+    afficher(tronque)
+
+    ((( Pointeur de fonction + copie struct )))
+    fixe p1 = Point( x: 3, y: 4 )
+    fixe p2 = p1
+    afficher(appliquer(doubler, p1.x + p2.y))
+
+    ((( boucle expression + rompre valeur + plage inclusive )))
+    var acc = 0
+    pour i dans 1..=5 { acc += i }
+    afficher(acc)
+
+    var k = 0
+    fixe trouve = boucle {
+        k += 1
+        si k == 7 { rompre k * 10 }
+    }
+    afficher(trouve)
+    0
+}

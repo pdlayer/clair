@@ -1,0 +1,3 @@
+@sans_copie
+fonc dupliquer(t: [n64; 4]) : [n64; 4] { t }
+fonc principal() : e64 { 0 }

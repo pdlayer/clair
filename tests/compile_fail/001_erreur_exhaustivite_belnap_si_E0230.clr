@@ -1,0 +1,4 @@
+fonc principal() : e64 {
+    fixe x: belnap = ⚡
+    si x { 1 } sinon { 0 } ❓ { 2 }
+}

@@ -1,0 +1,116 @@
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/chemin.clr"
+importer "std/maths.clr"
+importer "std/table.clr"
+importer "std/crypto.clr"
+
+fonc principal() : e64 {
+    ((( texte )))
+    afficher(trouver("bonjour monde", "monde").état())
+    selon trouver("bonjour monde", "monde") {
+        Présent(i) -> afficher(i)
+        _ -> afficher(999)
+    }
+    afficher(contient("clair", "ai"))
+    afficher(contient("clair", "zz"))
+    afficher(joindre(["a", "b", "c"], "-"))
+    afficher(remplacer("foo-bar-foo", "foo", "baz"))
+    afficher(minuscules_ascii("ClAiR!"))
+    afficher(majuscules_ascii("ClAiR!"))
+
+    ((( nombres )))
+    selon entier("-42") {
+        Présent(v) -> afficher(entier_texte(v))
+        _ -> afficher("err")
+    }
+    selon hexadécimal("cafe") {
+        Présent(v) -> afficher(vers_hex(v))
+        _ -> afficher("err")
+    }
+    afficher(hexadécimal("xyz").état())
+    afficher(vers_hex(0))
+
+    ((( chemin )))
+    afficher(est_absolu("/usr/bin"))
+    afficher(est_absolu("rel/a"))
+    afficher(joindre_chemin("/usr/", "bin/clair"))
+    afficher(dossier_parent("/usr/local/bin/"))
+    afficher(nom_fichier("/usr/local/bin/clair/"))
+    selon extension("/tmp/demo.clr") {
+        Présent(e) -> afficher(e)
+        _ -> afficher("none")
+    }
+    afficher(extension("/tmp/.gitignore").état())
+
+    ((( chemin Windows )))
+    afficher(est_absolu("C:\\Users"))
+    afficher(est_absolu("C:/Users"))
+    afficher(est_absolu("\\\\srv\\share"))
+    afficher(est_absolu("C:rel"))
+    afficher(est_absolu("rel\\a"))
+    afficher(joindre_chemin("C:\\Users\\", "clair\\doc.txt"))
+    afficher(joindre_chemin("C:\\", "Windows"))
+    afficher(joindre_chemin("C:/Users/", "clair"))
+    afficher(joindre_chemin("\\\\srv\\share\\", "dir"))
+    afficher(joindre_chemin("C:\\a", "D:\\b"))
+    afficher(dossier_parent("C:\\Users\\clair\\"))
+    afficher(dossier_parent("C:\\Users"))
+    afficher(dossier_parent("C:\\"))
+    afficher(dossier_parent("C:/Users"))
+    afficher(dossier_parent("C:/"))
+    afficher(dossier_parent("\\\\srv\\share\\dir\\file.txt"))
+    afficher(dossier_parent("\\\\srv\\share\\dir"))
+    afficher(dossier_parent("\\\\srv\\share"))
+    afficher(dossier_parent("C:a\\b"))
+    afficher(dossier_parent("C:a"))
+    afficher(dossier_parent("a\\b\\c"))
+    afficher(nom_fichier("C:\\Users\\clair\\"))
+    afficher(nom_fichier("C:\\Users\\doc.txt"))
+    afficher(nom_fichier("C:doc.txt"))
+    afficher(nom_fichier("C:\\"))
+    afficher(nom_fichier("\\\\srv\\share\\a\\b.txt"))
+    afficher(extension("C:\\dir.v1\\file").état())
+    selon extension("C:\\dir.v1\\app.exe") {
+        Présent(e) -> afficher(e)
+        _ -> afficher("none")
+    }
+    afficher(extension("C:\\Users\\.gitignore").état())
+    afficher(extension("\\\\srv.local\\share").état())
+
+    ((( maths )))
+    afficher(plancher(racine(9.0)))
+    afficher(plafond(2.1))
+    afficher(abs_e64(-7))
+    afficher(borner_e64(50, 0, 10))
+    afficher(sinus(0.0))
+    afficher(cosinus(0.0))
+
+    ((( table + réindexation sur 25 clés )))
+    var t = table_nouvelle()
+    pour i dans 0..25 {
+        var k = "k"
+        k.pousser(décimal(i comme n64))
+        t.mettre(k, i * 2)
+    }
+    t.mettre("k3", "modifié")
+    afficher(t.longueur())
+    selon t.obtenir("k3") {
+        Présent(v) -> selon v {
+            Chaîne s -> afficher(s)
+            _ -> afficher("bad")
+        }
+        _ -> afficher("miss")
+    }
+    afficher(t.supprimer("k5"))
+    afficher(t.contient("k5"))
+    afficher(t.longueur())
+    afficher(t.clés().longueur())
+
+    ((( crypto : vecteurs officiels NIST FIPS 180-4 )))
+    afficher(sha256_texte(""))
+    afficher(sha256_texte("abc"))
+    afficher(sha1_texte(""))
+    afficher(sha1_texte("abc"))
+    0
+}

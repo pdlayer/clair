@@ -1,0 +1,172 @@
+((( Calculatrice idiomatique en Clair
+    Démontre :
+      - visages postfixes (`@(T_T)`, `@(^_^)`, `@(o_O)`, `@(-_-)`)
+      - Ombres & Cristaux (zéro `.cloner()` routinier sur `Chaîne`)
+      - contrats de coût (`@sans_évasion`, `@sans_allocation`, `@sans_copie`, `@pile`)
+      - logique ternaire à deux niveaux (`tri` et `~e64`)
+      - erreurs (`erreur`, `échouer`, `attraper`), pipelines (`|>`) et variantes courtes
+      - propriété sûre sans GC ni lifetimes (`Boîte[Expr]`, `Liste[Chaîne]`, `prêt`/`mut`/`prendre`)
+      - identifiants et alias emoji (`🧮`, `🥖`, `✅`, `❌`, `❓`, `⏳`, `⚠️`)
+      - commentaires imbriqués ((( même avec f(g(h(1))) à l'intérieur )))
+)))
+
+erreur ErreurCalc {
+    DivisionParZéro
+    ExpressionVide
+}
+
+copie choix Opération {
+    Plus
+    Moins
+    Fois
+    Diviser
+}
+
+choix Expr {
+    Nombre(e64)
+    EnAttente
+    Vide
+    Binaire(Boîte[Expr], Opération, Boîte[Expr])
+}
+
+forme Calculatrice {
+    mémoire: ~e64
+    historique: Liste[Chaîne]
+}
+
+fonc Calculatrice_nouvelle() : Calculatrice {
+    Calculatrice(
+        mémoire: ⏳,
+        historique: Liste.nouvelle()
+    )
+}
+
+@sans_évasion @sans_allocation @pile(4 Ko)
+fonc appliquer_op(x: e64, op: Opération, y: e64) : ErreurCalc!e64 {
+    selon op {
+        .Plus -> x + y
+        .Moins -> x - y
+        .Fois -> x * y
+        .Diviser -> {
+            si y == 0 {
+                ⚠️ ErreurCalc.DivisionParZéro
+            }
+            x / y
+        }
+    }
+}
+
+fonc Calculatrice_évaluer(expr: Expr) : ErreurCalc!~e64 {
+    selon expr {
+        Expr.Nombre(n) -> Présent(n)
+        Expr.EnAttente -> ⏳
+        Expr.Vide -> Aucun
+        Expr.Binaire(gauche, op, droite) -> {
+            fixe g = Calculatrice_évaluer(gauche) @(T_T)
+            fixe d = Calculatrice_évaluer(droite) @(T_T)
+
+            fixe x = selon g {
+                Présent(v) -> v
+                ⏳ -> rendre ⏳
+                Aucun -> rendre Aucun
+            }
+            fixe y = selon d {
+                Présent(v) -> v
+                ⏳ -> rendre ⏳
+                Aucun -> rendre Aucun
+            }
+
+            Présent(appliquer_op(x, op, y) @(T_T))
+        }
+    }
+}
+
+fonc exécuter(mut ceci: Calculatrice, label: Chaîne, expr: Expr) : ErreurCalc!~e64 {
+    fixe res = Calculatrice_évaluer(expr) @(T_T)
+    ceci.mémoire = res
+    ceci.historique.pousser(label)
+    res
+}
+
+@sans_évasion @sans_allocation @sans_copie @pile(4 Ko)
+fonc est_positive(ceci: Calculatrice) : tri {
+    ((( Comparaison de `~e64` : renvoie `tri` (`vrai` / `faux` / `inconnu`) )))
+    ceci.mémoire > Présent(0)
+}
+
+fonc afficher_historique(ceci: Calculatrice) {
+    pour entrée dans ceci.historique {
+        afficher(entrée)
+    }
+}
+
+fonc binaire(prendre g: Expr, op: Opération, prendre d: Expr) : Expr {
+    Expr.Binaire(Boîte.nouvelle(g), op, Boîte.nouvelle(d))
+}
+
+fonc principal() : e64 {
+    var 🧮 = Calculatrice_nouvelle()
+
+    ((( 1. (12 * 4) / (2 + 4) = 8 )))
+    fixe expr1 = binaire(
+        binaire(Expr.Nombre(12), .Fois, Expr.Nombre(4)),
+        .Diviser,
+        binaire(Expr.Nombre(2), .Plus, Expr.Nombre(4))
+    )
+
+    fixe r1 = 🧮.exécuter("(12 * 4) / (2 + 4)", expr1) attraper err {
+        selon err {
+            ErreurCalc.DivisionParZéro -> afficher("erreur : division par zéro")
+            ErreurCalc.ExpressionVide -> afficher("erreur : expression vide")
+        }
+        rendre 1
+    }
+
+    r1 @(^_^) |> afficher
+
+    si 🧮.est_positive() et ✅ {
+        afficher("mémoire > 0")
+    } sinon {
+        afficher("mémoire <= 0")
+    } ❓ {
+        afficher("signe inconnu")
+    }
+
+    ((( 2. Sous-expression en attente : état valide, pas une erreur )))
+    fixe 🥖 = binaire(Expr.Nombre(10), .Plus, Expr.EnAttente)
+    fixe 🧾 = 🧮.exécuter("10 + attente", 🥖) attraper _ {
+        rendre 1
+    }
+
+    si 🧾 @(o_O) {
+        afficher(🧾 @(^_^))
+    } sinon {
+        afficher("aucun")
+    } ❓ {
+        afficher("donnée en attente")
+    }
+
+    si 🧮.est_positive() et ✅ {
+        afficher("mémoire > 0")
+    } sinon {
+        afficher("mémoire <= 0")
+    } ❓ {
+        afficher("signe inconnu : donnée en attente")
+    }
+
+    ((( 3. Division par zéro proprement attrapée ou absorbée via @(-_-) @(o_O) )))
+    fixe expr_err = binaire(Expr.Nombre(99), .Diviser, Expr.Nombre(0))
+    fixe _ = 🧮.exécuter("99 / 0", expr_err) attraper err {
+        selon err {
+            ErreurCalc.DivisionParZéro -> afficher("division par zéro interceptée")
+            ErreurCalc.ExpressionVide -> afficher("vide")
+        }
+        Aucun
+    }
+
+    fixe expr_abs = binaire(Expr.Nombre(99), .Diviser, Expr.Nombre(0))
+    afficher(🧮.exécuter("99 / 0", expr_abs) @(-_-) @(o_O))
+
+    🧮.afficher_historique()
+    0
+}

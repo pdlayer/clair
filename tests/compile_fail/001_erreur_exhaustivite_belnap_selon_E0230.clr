@@ -1,0 +1,8 @@
+fonc principal() : e64 {
+    fixe x: belnap = ⚡
+    selon x {
+        vrai -> 1
+        faux -> 0
+        inconnu -> 2
+    }
+}

@@ -1,0 +1,5 @@
+@sans_allocation
+externe "C" {
+    fonc getpid() : e32
+}
+fonc principal() : e64 { 0 }

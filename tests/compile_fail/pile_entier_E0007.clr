@@ -1,0 +1,2 @@
+@pile(18446744073709551616 oct)
+fonc principal() : e64 { 0 }

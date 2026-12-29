@@ -1,0 +1,670 @@
+((( Émetteur binaire Mach-O 64-bit (`x86_64-macos`) 100% écrit en Clair !
+    Supporte les exécutables (`MH_EXECUTE`) et bibliothèques dynamiques (`MH_DYLIB`),
+    multi-`LC_LOAD_DYLIB`, `LC_ID_DYLIB`, `LC_DYLD_CHAINED_FIXUPS` multi-pages,
+    `LC_DYLD_EXPORTS_TRIE` réel (ULEB128), `LC_SYMTAB`, `LC_DYSYMTAB`, et signature
+    ad-hoc SHA-256 `LC_CODE_SIGNATURE` via `src/sha256.clr`. )))
+
+importer "sha256.clr"
+importer "x86_64.clr"
+
+fonc chercher_sym_fonc(enc: Encodeur, nom: Chaîne) : ~n64 {
+    pour i dans 0..enc.sym_noms.longueur() {
+        si enc.sym_noms[i] == nom {
+            rendre Présent(enc.sym_offs[i])
+        }
+    }
+    Aucun
+}
+
+((( Sérialisation little-endian des champs d'en-tête Mach-O via `Petit<T>` )))
+fonc ajouter_petit32(mut buf: TamponOctets, valeur: n64) {
+    fixe p: Petit[n32] = Petit.depuis(valeur comme n32)
+    buf.etendre(p.octets())
+}
+
+fonc ajouter_petit64(mut buf: TamponOctets, valeur: n64) {
+    fixe p: Petit[n64] = Petit.depuis(valeur)
+    buf.etendre(p.octets())
+}
+
+fonc ecrire_uleb128(mut buf: TamponOctets, val: n64) {
+    var v = val
+    boucle {
+        var b = (v & 0x7F) comme n8
+        v = v >> 7
+        si v != 0 {
+            b = b | 0x80
+        }
+        buf.u8(b)
+        si v == 0 { rompre }
+    }
+}
+
+fonc taille_uleb128(val: n64) : n64 {
+    var v = val
+    var n: n64 = 1
+    tant v >= 128 {
+        v = v >> 7
+        n += 1
+    }
+    n
+}
+
+forme NoeudTrie {
+    a_export: bool
+    export_off: n64
+    aretes_octets: Liste[n8]
+    aretes_enfants: Liste[n64]
+    offset_sortie: n64
+}
+
+fonc inserer_dans_trie(mut noeuds: Liste[NoeudTrie], nom: Chaîne, off: n64) {
+    var cur: n64 = 0
+    pour i dans 0..nom.longueur() {
+        fixe c = nom.octet(i)
+        var trouve: ~n64 = Aucun
+        pour ei dans 0..noeuds[cur].aretes_octets.longueur() {
+            si noeuds[cur].aretes_octets[ei] == c {
+                trouve = Présent(noeuds[cur].aretes_enfants[ei])
+                rompre
+            }
+        }
+        selon trouve {
+            Présent(nxt) -> { cur = nxt }
+            _ -> {
+                fixe nid = noeuds.longueur()
+                noeuds.pousser(NoeudTrie(
+                    a_export: ❌,
+                    export_off: 0,
+                    aretes_octets: Liste.nouvelle(),
+                    aretes_enfants: Liste.nouvelle(),
+                    offset_sortie: 0
+                ))
+                noeuds[cur].aretes_octets.pousser(c)
+                noeuds[cur].aretes_enfants.pousser(nid)
+                cur = nid
+            }
+        }
+    }
+    noeuds[cur].a_export = ✅
+    noeuds[cur].export_off = off
+}
+
+fonc trier_aretes_noeud(mut n: NoeudTrie) {
+    fixe len = n.aretes_octets.longueur()
+    pour i dans 1..len {
+        fixe cle_b = n.aretes_octets[i]
+        fixe cle_e = n.aretes_enfants[i]
+        var j = i
+        tant j > 0 et n.aretes_octets[j - 1] > cle_b {
+            n.aretes_octets[j] = n.aretes_octets[j - 1]
+            n.aretes_enfants[j] = n.aretes_enfants[j - 1]
+            j -= 1
+        }
+        n.aretes_octets[j] = cle_b
+        n.aretes_enfants[j] = cle_e
+    }
+}
+
+fonc construire_exports_trie(
+    noms: Liste[Chaîne],
+    offs: Liste[n64],
+    text_fileoff: n64
+) : Liste[n8] {
+    si noms.est_vide() {
+        var vide = tampon_nouveau()
+        vide.zeros(8)
+        rendre vide.octets.cloner()
+    }
+
+    var noeuds: Liste[NoeudTrie] = Liste.nouvelle()
+    noeuds.pousser(NoeudTrie(
+        a_export: ❌,
+        export_off: 0,
+        aretes_octets: Liste.nouvelle(),
+        aretes_enfants: Liste.nouvelle(),
+        offset_sortie: 0
+    ))
+
+    pour i dans 0..noms.longueur() {
+        inserer_dans_trie(mut noeuds, noms[i], text_fileoff + offs[i])
+    }
+    pour ni dans 0..noeuds.longueur() {
+        trier_aretes_noeud(mut noeuds[ni])
+    }
+
+    ((( Sérialisation itérative jusqu'à convergence des offsets ULEB128 )))
+    var out = tampon_nouveau()
+    pour _ dans 0..16 {
+        var cur_off: n64 = 0
+        var change = ❌
+        pour ni dans 0..noeuds.longueur() {
+            si noeuds[ni].offset_sortie != cur_off {
+                noeuds[ni].offset_sortie = cur_off
+                change = ✅
+            }
+            si noeuds[ni].a_export {
+                fixe tsz = taille_uleb128(0) + taille_uleb128(noeuds[ni].export_off)
+                cur_off += taille_uleb128(tsz) + tsz
+            } sinon {
+                cur_off += 1
+            }
+            cur_off += 1 ((( nombre d'arêtes )))
+            pour ei dans 0..noeuds[ni].aretes_octets.longueur() {
+                fixe enf = noeuds[ni].aretes_enfants[ei]
+                cur_off += 2 + taille_uleb128(noeuds[enf].offset_sortie)
+            }
+        }
+        si non change { rompre }
+    }
+
+    pour ni dans 0..noeuds.longueur() {
+        si noeuds[ni].a_export {
+            fixe tsz = taille_uleb128(0) + taille_uleb128(noeuds[ni].export_off)
+            ecrire_uleb128(mut out, tsz)
+            ecrire_uleb128(mut out, 0) ((( EXPORT_SYMBOL_FLAGS_KIND_REGULAR )))
+            ecrire_uleb128(mut out, noeuds[ni].export_off)
+        } sinon {
+            out.u8(0)
+        }
+        fixe n_ar = noeuds[ni].aretes_octets.longueur()
+        out.u8(n_ar comme n8)
+        pour ei dans 0..n_ar {
+            out.u8(noeuds[ni].aretes_octets[ei])
+            out.u8(0)
+            fixe enf = noeuds[ni].aretes_enfants[ei]
+            ecrire_uleb128(mut out, noeuds[enf].offset_sortie)
+        }
+    }
+    out.aligner(8, 0)
+    out.octets.cloner()
+}
+
+fonc ecrire_seg64(
+    mut buf: TamponOctets,
+    nom: Chaîne,
+    vmaddr: n64,
+    vmsize: n64,
+    fileoff: n64,
+    filesize: n64,
+    prot: n64,
+    nsects: n64
+) {
+    ajouter_petit32(mut buf, 0x19) ((( LC_SEGMENT_64 )))
+    ajouter_petit32(mut buf, 72 + nsects * 80)
+    buf.nom16(nom)
+    ajouter_petit64(mut buf, vmaddr)
+    ajouter_petit64(mut buf, vmsize)
+    ajouter_petit64(mut buf, fileoff)
+    ajouter_petit64(mut buf, filesize)
+    ajouter_petit32(mut buf, prot)
+    ajouter_petit32(mut buf, prot)
+    ajouter_petit32(mut buf, nsects)
+    ajouter_petit32(mut buf, 0)
+}
+
+fonc ecrire_sect64(
+    mut buf: TamponOctets,
+    sect: Chaîne,
+    seg: Chaîne,
+    addr: n64,
+    size: n64,
+    off: n64,
+    align: n64,
+    flags: n64
+) {
+    buf.nom16(sect)
+    buf.nom16(seg)
+    ajouter_petit64(mut buf, addr)
+    ajouter_petit64(mut buf, size)
+    ajouter_petit32(mut buf, off)
+    ajouter_petit32(mut buf, align)
+    ajouter_petit32(mut buf, 0)
+    ajouter_petit32(mut buf, 0)
+    ajouter_petit32(mut buf, flags)
+    ajouter_petit32(mut buf, 0)
+    ajouter_petit32(mut buf, 0)
+    ajouter_petit32(mut buf, 0)
+}
+
+fonc ecrire_linkedit_cmd(mut buf: TamponOctets, cmd: n64, off: n64, size: n64) {
+    ajouter_petit32(mut buf, cmd)
+    ajouter_petit32(mut buf, 16)
+    ajouter_petit32(mut buf, off)
+    ajouter_petit32(mut buf, size)
+}
+
+fonc ecrire_dylib_cmd(mut buf: TamponOctets, cmd: n64, chemin: Chaîne) {
+    fixe sz = aligner_haut(24 + chemin.longueur() + 1, 8)
+    ajouter_petit32(mut buf, cmd)
+    ajouter_petit32(mut buf, sz)
+    ajouter_petit32(mut buf, 24)
+    ajouter_petit32(mut buf, 2)
+    ajouter_petit32(mut buf, 1 << 16)
+    ajouter_petit32(mut buf, 1 << 16)
+    buf.chaine_nul(chemin)
+    buf.aligner(8, 0)
+}
+
+fonc construire_chained_fixups(
+    imports_sym: Liste[Chaîne],
+    imports_ord: Liste[n64],
+    data_off_from_text: n64,
+    page_sz: n64,
+    est_dylib: bool
+) : Liste[n8] {
+    var pool = tampon_nouveau()
+    pool.u8(0)
+    var name_offs: Liste[n64] = Liste.nouvelle()
+    pour sym dans imports_sym {
+        name_offs.pousser(pool.longueur())
+        pool.chaine_nul(sym)
+    }
+
+    fixe seg_count: n64 = si est_dylib { 3 } sinon { 4 }
+    fixe data_seg_idx: n64 = si est_dylib { 1 } sinon { 2 }
+    fixe seg_starts_sz = aligner_haut(4 + seg_count * 4, 8)
+    fixe n_imports = imports_sym.longueur()
+    fixe got_bytes = n_imports * 8
+    fixe page_count = si got_bytes == 0 { 1 } sinon { aligner_haut(got_bytes, page_sz) / page_sz }
+    fixe seg_info_sz = aligner_haut(22 + page_count * 2, 8)
+
+    fixe starts_off: n64 = 32
+    fixe imports_off = starts_off + seg_starts_sz + seg_info_sz
+    fixe syms_off = imports_off + n_imports * 4
+
+    var out = tampon_nouveau()
+    ((( dyld_chained_fixups_header )))
+    out.u32(0)
+    out.u32(starts_off)
+    out.u32(imports_off)
+    out.u32(syms_off)
+    out.u32(n_imports)
+    out.u32(1) ((( DYLD_CHAINED_IMPORT )))
+    out.u32(0)
+    out.u32(0) ((( pad -> 32 )))
+
+    ((( dyld_chained_starts_in_image )))
+    out.u32(seg_count)
+    pour si_idx dans 0..seg_count {
+        si si_idx == data_seg_idx {
+            out.u32(seg_starts_sz)
+        } sinon {
+            out.u32(0)
+        }
+    }
+    out.aligner(8, 0)
+
+    ((( dyld_chained_starts_in_segment )))
+    out.u32(seg_info_sz)
+    out.u16(page_sz)
+    out.u16(2) ((( DYLD_CHAINED_PTR_64 )))
+    out.u64(data_off_from_text)
+    out.u32(0)
+    out.u16(page_count)
+    pour _ dans 0..page_count {
+        out.u16(0)
+    }
+    out.aligner(8, 0)
+
+    pour i dans 0..n_imports {
+        fixe ord = imports_ord[i]
+        fixe ord_byte: n64 = si ord == 0 { 0xFE } sinon { ord & 0xFF }
+        fixe entree = ord_byte | (name_offs[i] << 9)
+        out.u32(entree)
+    }
+    out.etendre(pool.octets)
+    out.aligner(8, 0)
+    out.octets.cloner()
+}
+
+fonc emettre_macho(
+    enc: Encodeur,
+    entry_off: n64,
+    ident: Chaîne,
+    est_dylib: bool,
+    install_name: Chaîne
+) : ErreurCompil!Liste[n8] {
+    fixe page_sz: n64 = si cible_arm(enc.cible) { 0x4000 } sinon { 0x1000 }
+    fixe base_vm: n64 = si est_dylib { 0 } sinon { 0x100000000 }
+    fixe n_imports = enc.imports_sym.longueur()
+    fixe got_size = n_imports * 8
+
+    var a_flat = ❌
+    pour ord dans enc.imports_ord {
+        si ord == 0 { a_flat = ✅ }
+    }
+
+    var dylib_cmds_sz: n64 = 0
+    pour d dans enc.dylibs {
+        dylib_cmds_sz += aligner_haut(24 + d.longueur() + 1, 8)
+    }
+    fixe id_dylib_sz: n64 = si est_dylib { aligner_haut(24 + install_name.longueur() + 1, 8) } sinon { 0 }
+    fixe dylinker_sz: n64 = 32
+
+    fixe ncmds: n64 = si est_dylib {
+        11 + enc.dylibs.longueur()
+    } sinon {
+        13 + enc.dylibs.longueur()
+    }
+    fixe sizeofcmds: n64 = si est_dylib {
+        (72 + 160) + (72 + 160) + 72 + id_dylib_sz + 16 + 16 + 24 + 80 +
+        24 + 24 + dylib_cmds_sz + 16
+    } sinon {
+        72 + (72 + 160) + (72 + 160) + 72 + 16 + 16 + 24 + 80 +
+        dylinker_sz + 24 + 24 + 24 + dylib_cmds_sz + 16
+    }
+    fixe header_and_cmds = 32 + sizeofcmds
+
+    fixe text_fileoff = aligner_haut(header_and_cmds, 16)
+    fixe text_vmaddr = base_vm + text_fileoff
+
+    var code = TamponOctets( octets: enc.code.octets.cloner() )
+    fixe text_size = code.longueur()
+
+    var cstrings = TamponOctets( octets: enc.cstrings.octets.cloner() )
+    si cstrings.longueur() == 0 {
+        cstrings.u8(0)
+    }
+    fixe cstring_fileoff = aligner_haut(text_fileoff + text_size, 8)
+    fixe cstring_vmaddr = base_vm + cstring_fileoff
+    fixe cstring_size = cstrings.longueur()
+
+    fixe text_seg_sz = aligner_haut(cstring_fileoff + cstring_size, page_sz)
+
+    fixe data_seg_fileoff = text_seg_sz
+    fixe data_seg_vmaddr = base_vm + text_seg_sz
+    fixe got_vmaddr = data_seg_vmaddr
+
+    var data_sec = TamponOctets( octets: enc.data.octets.cloner() )
+    si data_sec.longueur() == 0 {
+        data_sec.zeros(8)
+    }
+    fixe data_sect_fileoff = aligner_haut(data_seg_fileoff + got_size, 8)
+    fixe data_sect_vmaddr = data_seg_vmaddr + (data_sect_fileoff - data_seg_fileoff)
+    fixe data_sect_size = data_sec.longueur()
+    fixe data_seg_sz = aligner_haut((data_sect_fileoff - data_seg_fileoff) + data_sect_size, page_sz)
+
+    ((( Patcher toutes les relocalisations RIP-relatives dans `code` )))
+    pour rel dans enc.relocs {
+        fixe rip_vm = text_vmaddr + rel.next_rip
+        var cible_vm: n64 = 0
+        selon rel.kind {
+            RelocKind.RelGot -> { cible_vm = got_vmaddr + rel.idx * 8 }
+            RelocKind.RelCString -> { cible_vm = cstring_vmaddr + rel.idx }
+            RelocKind.RelData -> { cible_vm = data_sect_vmaddr + rel.idx }
+            RelocKind.RelFonc -> {
+                selon chercher_sym_fonc(enc, rel.nom) {
+                    Présent(foff) -> { cible_vm = text_vmaddr + foff }
+                    _ -> {
+                        signaler_erreur("E0402", "symbole fonction introuvable lors de l'édition Mach-O")
+                        ⚠️ ErreurCompil.Generation
+                    }
+                }
+            }
+        }
+        patch_adresse(mut code, enc.cible, rel.offset_disp, rip_vm, cible_vm)
+    }
+
+    ((( Construire les tables __LINKEDIT )))
+    fixe fixups = construire_chained_fixups(enc.imports_sym, enc.imports_ord, data_seg_vmaddr - base_vm, page_sz, est_dylib)
+    fixe exports = construire_exports_trie(enc.exports_noms, enc.exports_offs, text_fileoff)
+
+    var strtab = tampon_nouveau()
+    strtab.u8(0)
+    var symtab = tampon_nouveau()
+    fixe n_extdef = enc.sym_noms.longueur()
+    pour i dans 0..n_extdef {
+        fixe strx = strtab.longueur()
+        strtab.chaine_nul(enc.sym_noms[i])
+        symtab.u32(strx)
+        symtab.u8(0x0F) ((( N_SECT | N_EXT )))
+        symtab.u8(1)
+        symtab.u16(0)
+        symtab.u64(text_vmaddr + enc.sym_offs[i])
+    }
+    var indirect = tampon_nouveau()
+    pour i dans 0..n_imports {
+        fixe strx = strtab.longueur()
+        strtab.chaine_nul(enc.imports_sym[i])
+        fixe ord = enc.imports_ord[i]
+        fixe ord_byte: n64 = si ord == 0 { 0xFE } sinon { ord & 0xFF }
+        symtab.u32(strx)
+        symtab.u8(0x01) ((( N_UNDF | N_EXT )))
+        symtab.u8(0)
+        symtab.u16(ord_byte << 8)
+        symtab.u64(0)
+        indirect.u32(n_extdef + i)
+    }
+    strtab.aligner(8, 0)
+
+    fixe linkedit_fileoff = data_seg_fileoff + data_seg_sz
+    fixe linkedit_vmaddr = data_seg_vmaddr + data_seg_sz
+    var le_cur = linkedit_fileoff
+
+    fixe fixups_off = le_cur
+    fixe fixups_sz = fixups.longueur()
+    le_cur = aligner_haut(le_cur + fixups_sz, 8)
+
+    fixe exports_off = le_cur
+    fixe exports_sz = exports.longueur()
+    le_cur = aligner_haut(le_cur + exports_sz, 8)
+
+    fixe sym_off = le_cur
+    fixe nsyms = n_extdef + n_imports
+    le_cur = aligner_haut(le_cur + symtab.longueur(), 8)
+
+    fixe indirect_off = le_cur
+    le_cur = aligner_haut(le_cur + indirect.longueur(), 8)
+
+    fixe str_off = le_cur
+    fixe str_sz = strtab.longueur()
+    le_cur = aligner_haut(le_cur + str_sz, 16)
+
+    fixe sig_off = le_cur
+    fixe n_code_slots = (sig_off + page_sz - 1) / page_sz
+    fixe cd_len = 88 + ident.longueur() + 1 + n_code_slots * 32
+    fixe sig_sz = 20 + cd_len
+
+    fixe total_file_sz = sig_off + sig_sz
+    fixe linkedit_filesz = total_file_sz - linkedit_fileoff
+    fixe linkedit_vmsz = aligner_haut(linkedit_filesz, page_sz)
+
+    ((( Écrire tout le binaire Mach-O séquentiellement )))
+    var 📦 = tampon_nouveau()
+
+    fixe filetype: n64 = si est_dylib { 6 } sinon { 2 }
+    fixe flags_base: n64 = si est_dylib { 0x00000005 } sinon { 0x00200005 }
+    fixe flags: n64 = si a_flat { flags_base } sinon { flags_base | 0x80 }
+
+    ((( mach_header_64 )))
+    📦.u32(0xFEEDFACF)
+    si cible_arm(enc.cible) {
+        📦.u32(0x0100000C)
+        📦.u32(0)
+    } sinon {
+        📦.u32(0x01000007)
+        📦.u32(3)
+    }
+    📦.u32(filetype)
+    📦.u32(ncmds)
+    📦.u32(sizeofcmds)
+    📦.u32(flags)
+    📦.u32(0)
+
+    si non est_dylib {
+        ((( __PAGEZERO )))
+        ecrire_seg64(mut 📦, "__PAGEZERO", 0, base_vm, 0, 0, 0, 0)
+    }
+
+    ((( __TEXT )))
+    ecrire_seg64(mut 📦, "__TEXT", base_vm, text_seg_sz, 0, text_seg_sz, 5, 2)
+    ecrire_sect64(mut 📦, "__text", "__TEXT", text_vmaddr, text_size, text_fileoff, 4, 0x80000400)
+    ecrire_sect64(mut 📦, "__cstring", "__TEXT", cstring_vmaddr, cstring_size, cstring_fileoff, 0, 2)
+
+    ((( __DATA )))
+    ecrire_seg64(mut 📦, "__DATA", data_seg_vmaddr, data_seg_sz, data_seg_fileoff, data_seg_sz, 3, 2)
+    ecrire_sect64(mut 📦, "__got", "__DATA", got_vmaddr, got_size, data_seg_fileoff, 3, 6)
+    ecrire_sect64(mut 📦, "__data", "__DATA", data_sect_vmaddr, data_sect_size, data_sect_fileoff, 3, 0)
+
+    ((( __LINKEDIT )))
+    ecrire_seg64(mut 📦, "__LINKEDIT", linkedit_vmaddr, linkedit_vmsz, linkedit_fileoff, linkedit_filesz, 1, 0)
+
+    si est_dylib {
+        ((( LC_ID_DYLIB )))
+        ecrire_dylib_cmd(mut 📦, 0x0D, install_name)
+    }
+
+    ((( LC_DYLD_CHAINED_FIXUPS & LC_DYLD_EXPORTS_TRIE )))
+    ecrire_linkedit_cmd(mut 📦, 0x80000034, fixups_off, fixups_sz)
+    ecrire_linkedit_cmd(mut 📦, 0x80000033, exports_off, exports_sz)
+
+    ((( LC_SYMTAB )))
+    📦.u32(0x02)
+    📦.u32(24)
+    📦.u32(sym_off)
+    📦.u32(nsyms)
+    📦.u32(str_off)
+    📦.u32(str_sz)
+
+    ((( LC_DYSYMTAB )))
+    📦.u32(0x0B)
+    📦.u32(80)
+    📦.u32(0)
+    📦.u32(0)
+    📦.u32(0)
+    📦.u32(n_extdef)
+    📦.u32(n_extdef)
+    📦.u32(n_imports)
+    📦.u32(0)
+    📦.u32(0)
+    📦.u32(0)
+    📦.u32(0)
+    📦.u32(0)
+    📦.u32(0)
+    📦.u32(indirect_off)
+    📦.u32(n_imports)
+    📦.u32(0)
+    📦.u32(0)
+    📦.u32(0)
+    📦.u32(0)
+
+    si non est_dylib {
+        ((( LC_LOAD_DYLINKER )))
+        📦.u32(0x0E)
+        📦.u32(dylinker_sz)
+        📦.u32(12)
+        📦.chaine_nul("/usr/lib/dyld")
+        📦.aligner(8, 0)
+    }
+
+    ((( LC_UUID déterministe par SHA-256 du code )))
+    fixe uuid = sha256_complet(code.octets)
+    📦.u32(0x1B)
+    📦.u32(24)
+    pour i dans 0..16 {
+        var b = uuid[i]
+        si i == 6 { b = (b & 0x0F) | 0x40 }
+        si i == 8 { b = (b & 0x3F) | 0x80 }
+        📦.u8(b)
+    }
+
+    ((( LC_BUILD_VERSION macOS 14.0 )))
+    📦.u32(0x32)
+    📦.u32(24)
+    📦.u32(1)
+    📦.u32(0x000E0000)
+    📦.u32(0x000E0000)
+    📦.u32(0)
+
+    si non est_dylib {
+        ((( LC_MAIN )))
+        📦.u32(0x80000028)
+        📦.u32(24)
+        📦.u64(text_fileoff + entry_off)
+        📦.u64(0)
+    }
+
+    ((( LC_LOAD_DYLIB pour chaque bibliothèque dépendante )))
+    pour d dans enc.dylibs {
+        ecrire_dylib_cmd(mut 📦, 0x0C, d)
+    }
+
+    ((( LC_CODE_SIGNATURE )))
+    ecrire_linkedit_cmd(mut 📦, 0x1D, sig_off, sig_sz)
+
+    ((( Sections __text et __cstring )))
+    📦.zeros(text_fileoff - 📦.longueur())
+    📦.etendre(code.octets)
+    📦.zeros(cstring_fileoff - 📦.longueur())
+    📦.etendre(cstrings.octets)
+    📦.zeros(data_seg_fileoff - 📦.longueur())
+
+    ((( __DATA,__got : pointeurs chaînés DYLD_CHAINED_PTR_64_BIND (chaîne par page de 4096 octets) )))
+    pour i dans 0..n_imports {
+        fixe fin_page = ((i + 1) % (page_sz / 8)) == 0
+        fixe next: n64 = si (i + 1 < n_imports) et non fin_page { 2 } sinon { 0 }
+        fixe ptr_val: n64 = (1 << 63) | (next << 51) | i
+        📦.u64(ptr_val)
+    }
+    📦.zeros(data_sect_fileoff - 📦.longueur())
+    📦.etendre(data_sec.octets)
+    📦.zeros(linkedit_fileoff - 📦.longueur())
+
+    ((( Contenu __LINKEDIT avant la signature )))
+    📦.etendre(fixups)
+    📦.zeros(exports_off - 📦.longueur())
+    📦.etendre(exports)
+    📦.zeros(sym_off - 📦.longueur())
+    📦.etendre(symtab.octets)
+    📦.zeros(indirect_off - 📦.longueur())
+    📦.etendre(indirect.octets)
+    📦.zeros(str_off - 📦.longueur())
+    📦.etendre(strtab.octets)
+    📦.zeros(sig_off - 📦.longueur())
+
+    ((( Signature ad-hoc SHA-256 `LC_CODE_SIGNATURE` (Big-Endian) )))
+    var sig = tampon_nouveau()
+    sig.u32_be(0xFADE0CC0)
+    sig.u32_be(sig_sz)
+    sig.u32_be(1)
+    sig.u32_be(0)
+    sig.u32_be(20)
+
+    fixe ident_off: n64 = 88
+    fixe hash_off: n64 = 88 + ident.longueur() + 1
+    fixe exec_flags: n64 = si est_dylib { 0 } sinon { 1 }
+    sig.u32_be(0xFADE0C02)
+    sig.u32_be(cd_len)
+    sig.u32_be(0x00020400)
+    sig.u32_be(0x00020002) ((( CS_ADHOC | CS_LINKER_SIGNED )))
+    sig.u32_be(hash_off)
+    sig.u32_be(ident_off)
+    sig.u32_be(0)
+    sig.u32_be(n_code_slots)
+    sig.u32_be(sig_off)
+    sig.u8(32)
+    sig.u8(2)
+    sig.u8(0)
+    si cible_arm(enc.cible) { sig.u8(14) } sinon { sig.u8(12) }
+    sig.u32_be(0)
+    sig.u32_be(0)
+    sig.u32_be(0)
+    sig.u32_be(0)
+    sig.u64_be(0)
+    sig.u64_be(0)
+    sig.u64_be(text_seg_sz)
+    sig.u64_be(exec_flags)
+    sig.chaine_nul(ident)
+
+    var p_off: n64 = 0
+    tant p_off < sig_off {
+        fixe p_fin = si p_off + page_sz < sig_off { p_off + page_sz } sinon { sig_off }
+        fixe dig = sha256_tranche(📦.octets, p_off, p_fin)
+        sig.etendre(dig)
+        p_off += page_sz
+    }
+
+    📦.etendre(sig.octets)
+    📦.octets.cloner()
+}

@@ -1,0 +1,110 @@
+externe "C" depuis "kernel32.dll" {
+    fonc std_win_get_handle(num: e32) : Adresse comme "GetStdHandle"
+    fonc std_win_get_cmode(h: Adresse, mode: PtrMut[n32]) : e32 comme "GetConsoleMode"
+    fonc std_win_set_cmode(h: Adresse, mode: n32) : e32 comme "SetConsoleMode"
+    fonc std_win_csbi(h: Adresse, info: PtrMut[n8]) : e32 comme "GetConsoleScreenBufferInfo"
+    fonc std_win_read_file(h: Adresse, buf: PtrMut[n8], n: n32, lus: PtrMut[n32], ov: Adresse) : e32 comme "ReadFile"
+    fonc std_win_write_file(h: Adresse, buf: Ptr[n8], n: n32, ecrits: PtrMut[n32], ov: Adresse) : e32 comme "WriteFile"
+    fonc std_win_sleep(ms: n32) comme "Sleep"
+}
+
+externe "C" depuis "msvcrt.dll" {
+    fonc std_signal(sig: e32, gestionnaire: externe "C" fonc(e32)) : Adresse comme "signal"
+}
+
+fonc std_win_handle_fd(fd: e32) : Adresse {
+    si fd == 0 { rendre non_sûr { std_win_get_handle(-10) } }
+    si fd == 2 { rendre non_sûr { std_win_get_handle(-12) } }
+    non_sûr { std_win_get_handle(-11) }
+}
+
+fonc std_win_le_n16(buf: [n8; 24], off: n64) : n64 {
+    (buf[off] comme n64) | ((buf[off + 1] comme n64) << 8)
+}
+
+fonc est_terminal(fd: e32) : bool {
+    fixe h = std_win_handle_fd(fd)
+    var mode: n32 = 0
+    fixe p: PtrMut[n32] = PtrMut.depuis(mut mode)
+    non_sûr { std_win_get_cmode(h, p) != 0 }
+}
+
+fonc taille_terminal(fd: e32) : ~TailleTerminal {
+    fixe h = std_win_handle_fd(fd)
+    var info: [n8; 24] = [0; 24]
+    fixe ok = non_sûr { std_win_csbi(h, info.comme_ptr_mut()) }
+    si ok == 0 { rendre Aucun }
+    fixe left = std_win_le_n16(info, 10)
+    fixe top = std_win_le_n16(info, 12)
+    fixe right = std_win_le_n16(info, 14)
+    fixe bottom = std_win_le_n16(info, 16)
+    si right < left ou bottom < top { rendre Aucun }
+    Présent(TailleTerminal(
+        colonnes: right - left + 1,
+        lignes: bottom - top + 1
+    ))
+}
+
+fonc activer_mode_brut(fd: e32) : ~EtatTerminal {
+    fixe h = std_win_handle_fd(fd)
+    var mode: n32 = 0
+    fixe p: PtrMut[n32] = PtrMut.depuis(mut mode)
+    fixe ok = non_sûr { std_win_get_cmode(h, p) }
+    si ok == 0 { rendre Aucun }
+    var orig: [n8; 72] = [0; 72]
+    orig[0] = (mode & 255) comme n8
+    orig[1] = ((mode >> 8) & 255) comme n8
+    orig[2] = ((mode >> 16) & 255) comme n8
+    orig[3] = ((mode >> 24) & 255) comme n8
+    fixe brut = mode & (~(0x0007 comme n32))
+    fixe ok2 = non_sûr { std_win_set_cmode(h, brut) }
+    si ok2 == 0 { rendre Aucun }
+    Présent(EtatTerminal(octets: orig, valide: ✅))
+}
+
+fonc restaurer_terminal(fd: e32, etat: EtatTerminal) : bool {
+    si non etat.valide { rendre ❌ }
+    fixe h = std_win_handle_fd(fd)
+    fixe mode: n32 = (etat.octets[0] comme n32) |
+                     ((etat.octets[1] comme n32) << 8) |
+                     ((etat.octets[2] comme n32) << 16) |
+                     ((etat.octets[3] comme n32) << 24)
+    non_sûr { std_win_set_cmode(h, mode) != 0 }
+}
+
+fonc lire_touche(fd: e32) : ~n8 {
+    fixe h = std_win_handle_fd(fd)
+    var b: [n8; 1] = [0; 1]
+    var lus: n32 = 0
+    fixe p_lus: PtrMut[n32] = PtrMut.depuis(mut lus)
+    fixe ok = non_sûr { std_win_read_file(h, b.comme_ptr_mut(), 1, p_lus, Adresse.nulle()) }
+    si ok != 0 et lus == 1 { rendre Présent(b[0]) }
+    Aucun
+}
+
+fonc installer_signal(sig: e32, gestionnaire: externe "C" fonc(e32)) : bool {
+    fixe prec = non_sûr { std_signal(sig, gestionnaire) }
+    prec.comme_entier() != ((0 - 1) comme n64)
+}
+
+fonc dormir_ms(ms: n64) {
+    non_sûr { std_win_sleep(ms comme n32) }
+}
+
+fonc écrire_stdout(donnees: Liste[n8]) : n64 {
+    fixe total = donnees.longueur()
+    si total == 0 { rendre 0 }
+    fixe h = std_win_handle_fd(1)
+    var ecrit: n64 = 0
+    tant ecrit < total {
+        var n_ecrits: n32 = 0
+        fixe p_n: PtrMut[n32] = PtrMut.depuis(mut n_ecrits)
+        fixe ok = non_sûr {
+            fixe p: Ptr[n8] = donnees.comme_ptr().décaler(ecrit)
+            std_win_write_file(h, p, (total - ecrit) comme n32, p_n, Adresse.nulle())
+        }
+        si ok == 0 ou n_ecrits == 0 { rompre }
+        ecrit += n_ecrits comme n64
+    }
+    ecrit
+}

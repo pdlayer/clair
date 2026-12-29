@@ -1,0 +1,23 @@
+importer "std/texte.clr"
+importer "std/nombres.clr"
+
+fonc principal() : e64 {
+    fixe texte = " \tété\r\n".rogner()
+    afficher(texte)
+    afficher(texte.commence_par("ét"))
+    afficher(texte.finit_par("té"))
+    afficher(texte.finit_par("été!"))
+    afficher("  ".rogner().longueur())
+    afficher(imprimable("A\x1b\rB\x7f"))
+    pour x dans "a::b:".découper(58) { afficher(x.longueur()) }
+    pour l dans "a\r\n\nété\n".lignes() { afficher(l.longueur()) }
+    afficher("".lignes().longueur())
+    fixe cas: Liste[Chaîne] = ["0", "00042", "18446744073709551615", "18446744073709551616", "99999999999999999999", "", "-1", "1a"]
+    pour s dans cas {
+        selon s.naturel() {
+            Présent(n) -> afficher(n.décimal())
+            _ -> afficher("?")
+        }
+    }
+    0
+}

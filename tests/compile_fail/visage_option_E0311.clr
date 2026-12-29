@@ -1,0 +1,6 @@
+erreur E { A }
+fonc f() : E!e64 { échouer E.A }
+fonc principal() : e64 {
+    fixe _ = Présent(1) @(T_T)
+    0
+}

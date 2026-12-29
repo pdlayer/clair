@@ -1,0 +1,21 @@
+
+fonc principal() : e64 {
+    var s = "bonjour"
+    afficher(s.longueur())
+    s.pousser(", ")
+    s.pousser("Clair")
+    s.pousser_car('!')
+    afficher(s)
+    afficher(s.longueur())
+    si s == "bonjour, Clair!" {
+        afficher("egal")
+    }
+    ((( Écrasement d'une Chaîne sur le tas : l'ancien tampon doit être libéré )))
+    s = "remplacée"
+    s.pousser(" proprement")
+    afficher(s)
+
+    fixe copie_tas = s.cloner()
+    afficher(copie_tas)
+    0
+}

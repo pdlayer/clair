@@ -1,0 +1,118 @@
+erreur E { Boom }
+
+copie forme Enveloppes {
+    g: Grand[e32]
+    p: Petit[n16]
+}
+
+copie choix Variante {
+    G(Grand[e32])
+    P(Petit[e64])
+    Vide
+}
+
+fonc montrer_octets(l: Liste[n8]) {
+    pour b dans l {
+        écrire(b)
+        écrire(",")
+    }
+    afficher("")
+}
+
+fonc lire_g(g: Grand[e32]) : e32 {
+    g.natif()
+}
+
+fonc changer_g(mut g: Grand[e32]) {
+    g = Grand.depuis(g.natif() + 1)
+}
+
+fonc octets_g(g: Grand[e32]) : Liste[n8] {
+    g.octets()
+}
+
+fonc fabriquer_g(x: e32) : Grand[e32] {
+    Grand.depuis(x)
+}
+
+fonc fabriquer_struct(x: e32) : Enveloppes {
+    Enveloppes( g: Grand.depuis(x), p: Petit.depuis(4660) )
+}
+
+fonc fabriquer_opt(x: e32) : ~Grand[e32] {
+    Présent(Grand.depuis(x))
+}
+
+fonc fabriquer_res(x: e32) : E!~Grand[e32] {
+    Présent(Grand.depuis(x))
+}
+
+fonc principal() : e64 {
+    var g1: Grand[e32] = Grand.depuis(0x01020304)
+    montrer_octets(g1.octets())
+    afficher(lire_g(g1))
+    changer_g(mut g1)
+    afficher(g1.natif())
+    montrer_octets(g1.octets())
+    montrer_octets(octets_g(g1))
+    afficher(fabriquer_g(-2).natif())
+
+    var s = Enveloppes( g: Grand.depuis(0x11223344), p: Petit.depuis(0x5566) )
+    montrer_octets(s.g.octets())
+    montrer_octets(s.p.octets())
+    var s2 = s
+    changer_g(mut s2.g)
+    afficher(s.g.natif())
+    afficher(s2.g.natif())
+    montrer_octets(s2.g.octets())
+    fixe s3 = fabriquer_struct(0x0A0B0C0D)
+    afficher(s3.g.natif())
+    montrer_octets(s3.g.octets())
+    montrer_octets(s3.p.octets())
+
+    var e: Variante = Variante.G(Grand.depuis(0x01020304))
+    selon e {
+        Variante.G(x) -> { afficher(x.natif()); montrer_octets(x.octets()) }
+        Variante.P(_) -> afficher("p")
+        Variante.Vide -> afficher("vide")
+    }
+    e = Variante.P(Petit.depuis(0x0102030405060708))
+    selon e {
+        Variante.G(_) -> afficher("g")
+        Variante.P(x) -> { afficher(x.natif()); montrer_octets(x.octets()) }
+        Variante.Vide -> afficher("vide")
+    }
+
+    var l: Liste[Grand[e32]] = [Grand.depuis(1), Grand.depuis(0x01020304)]
+    montrer_octets(l[1].octets())
+    l[1] = Grand.depuis(0xA1B2C3D4)
+    montrer_octets(l[1].octets())
+    afficher(l[1].natif())
+    l.pousser(Grand.depuis(-2))
+    afficher(l[2].natif())
+    montrer_octets(l[2].octets())
+
+    fixe b: Boîte[Grand[e32]] = Boîte.nouvelle(Grand.depuis(0x01020304))
+    afficher(lire_g(b))
+    montrer_octets(octets_g(b))
+
+    fixe o: ~Grand[e32] = Présent(Grand.depuis(0x01020304))
+    selon o {
+        Présent(x) -> { afficher(x.natif()); montrer_octets(x.octets()) }
+        Attente -> afficher("attente")
+        Aucun -> afficher("aucun")
+    }
+    fixe o2 = fabriquer_opt(-3)
+    selon o2 {
+        Présent(x) -> afficher(x.natif())
+        Attente -> afficher("attente")
+        Aucun -> afficher("aucun")
+    }
+    fixe r = fabriquer_res(0x0A0B0C0D) attraper _ { afficher("err"); Aucun }
+    selon r {
+        Présent(x) -> { afficher(x.natif()); montrer_octets(x.octets()) }
+        Attente -> afficher("attente")
+        Aucun -> afficher("aucun")
+    }
+    0
+}

@@ -1,0 +1,32 @@
+
+fonc principal() : e64 {
+    var v: ~e64 = Présent(10)
+    selon mut v {
+        Présent(mut n) -> { n += 5 }
+        Attente -> {}
+        Aucun -> {}
+    }
+    selon v {
+        Présent(n) -> afficher(n)
+        Attente -> {}
+        Aucun -> {}
+    }
+
+    var s = "pile"
+    s.pousser("_tas")
+    fixe opt: ~Chaîne = Présent(s)
+    selon prendre opt {
+        Présent(texte) -> afficher(texte)
+        Attente -> {}
+        Aucun -> {}
+    }
+
+    ((( Wildcard `_` avec `selon prendre` doit aussi libérer la mémoire sans fuite )))
+    var s2 = "a_liberer"
+    s2.pousser("!")
+    fixe opt2: ~Chaîne = Présent(s2)
+    selon prendre opt2 {
+        _ -> afficher("joker_ok")
+    }
+    0
+}

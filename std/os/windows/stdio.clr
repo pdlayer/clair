@@ -1,0 +1,5 @@
+externe "C" depuis "msvcrt.dll" {
+    fonc std_access(nom: Ptr[n8], mode: e32) : e32 comme "_access"
+    fonc std_fseek64(f: PtrMut[n8], off: e64, whence: e32) : e32 comme "_fseeki64"
+    fonc std_ftell64(f: PtrMut[n8]) : e64 comme "_ftelli64"
+}

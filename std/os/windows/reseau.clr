@@ -1,0 +1,127 @@
+externe "C" depuis "ws2_32.dll" {
+    fonc std_wsa_startup(version: n16, data: PtrMut[n8]) : e32 comme "WSAStartup"
+    fonc std_socket(domaine: e32, genre: e32, proto: e32) : n64 comme "socket"
+    fonc std_connect(fd: n64, addr: Ptr[n8], addrlen: e32) : e32 comme "connect"
+    fonc std_bind(fd: n64, addr: Ptr[n8], addrlen: e32) : e32 comme "bind"
+    fonc std_listen(fd: n64, backlog: e32) : e32 comme "listen"
+    fonc std_accept(fd: n64, addr: PtrMut[n8], addrlen: PtrMut[e32]) : n64 comme "accept"
+    fonc std_send(fd: n64, buf: Ptr[n8], len: e32, flags: e32) : e32 comme "send"
+    fonc std_recv(fd: n64, buf: PtrMut[n8], len: e32, flags: e32) : e32 comme "recv"
+    fonc std_setsockopt(fd: n64, level: e32, optname: e32, optval: Ptr[e32], optlen: e32) : e32 comme "setsockopt"
+    fonc std_setsockopt_bytes(fd: n64, level: e32, optname: e32, optval: Ptr[n8], optlen: e32) : e32 comme "setsockopt"
+    fonc std_getsockname(fd: n64, addr: PtrMut[n8], addrlen: PtrMut[e32]) : e32 comme "getsockname"
+    fonc std_closesocket(fd: n64) : e32 comme "closesocket"
+    fonc std_gethostbyname(nom: Ptr[n8]) : PtrMut[n8] comme "gethostbyname"
+}
+
+statique mut std_win_wsa_pret: bool = ❌
+
+fonc std_net_init() : bool {
+    si std_win_wsa_pret { rendre ✅ }
+    var data: [n8; 512] = [0; 512]
+    fixe rc = non_sûr { std_wsa_startup(0x0202, data.comme_ptr_mut()) }
+    si rc != 0 { rendre ❌ }
+    std_win_wsa_pret = ✅
+    ✅
+}
+
+fonc std_net_ecrire_sockaddr(mut buf: [n8; 16], ip: [n8; 4], port: n64) {
+    pour i dans 0..16 { buf[i] = 0 }
+    buf[0] = 2
+    buf[1] = 0
+    buf[2] = ((port >> 8) & 255) comme n8
+    buf[3] = (port & 255) comme n8
+    buf[4] = ip[0]
+    buf[5] = ip[1]
+    buf[6] = ip[2]
+    buf[7] = ip[3]
+}
+
+fonc std_net_socket() : e64 {
+    fixe s = non_sûr { std_socket(2, 1, 6) }
+    si s == ((0 - 1) comme n64) { rendre -1 }
+    s comme e64
+}
+
+fonc std_net_setsockopt_reuse(fd: e64) {
+    var un: e32 = 1
+    fixe p_un: Ptr[e32] = non_sûr { PtrMut.depuis(mut un).comme_adresse() comme Ptr[e32] }
+    fixe _ = non_sûr { std_setsockopt(fd comme n64, 0xFFFF, 4, p_un, 4) }
+}
+
+fonc std_net_definir_delai(fd: e64, ms: n64) : bool {
+    var val: n32 = ms comme n32
+    fixe p_val: Ptr[n8] = non_sûr { PtrMut.depuis(mut val).comme_adresse() comme Ptr[n8] }
+    fixe r1 = non_sûr { std_setsockopt_bytes(fd comme n64, 0xFFFF, 0x1006, p_val, 4) }
+    fixe r2 = non_sûr { std_setsockopt_bytes(fd comme n64, 0xFFFF, 0x1005, p_val, 4) }
+    r1 == 0 et r2 == 0
+}
+
+fonc std_net_connect(fd: e64, ip: [n8; 4], port: n64) : bool {
+    var sa: [n8; 16] = [0; 16]
+    std_net_ecrire_sockaddr(mut sa, ip, port)
+    non_sûr { std_connect(fd comme n64, sa.comme_ptr(), 16) == 0 }
+}
+
+fonc std_net_bind(fd: e64, ip: [n8; 4], port: n64) : bool {
+    var sa: [n8; 16] = [0; 16]
+    std_net_ecrire_sockaddr(mut sa, ip, port)
+    non_sûr { std_bind(fd comme n64, sa.comme_ptr(), 16) == 0 }
+}
+
+fonc std_net_listen(fd: e64, backlog: e32) : bool {
+    non_sûr { std_listen(fd comme n64, backlog) == 0 }
+}
+
+fonc std_net_accept(fd: e64) : e64 {
+    var sa: [n8; 16] = [0; 16]
+    var slen: e32 = 16
+    fixe p_len: PtrMut[e32] = PtrMut.depuis(mut slen)
+    fixe s = non_sûr { std_accept(fd comme n64, sa.comme_ptr_mut(), p_len) }
+    si s == ((0 - 1) comme n64) { rendre -1 }
+    s comme e64
+}
+
+fonc std_net_getsockname_port(fd: e64) : ~n64 {
+    var sa: [n8; 16] = [0; 16]
+    var slen: e32 = 16
+    fixe p_len: PtrMut[e32] = PtrMut.depuis(mut slen)
+    fixe rc = non_sûr { std_getsockname(fd comme n64, sa.comme_ptr_mut(), p_len) }
+    si rc != 0 { rendre Aucun }
+    fixe port = ((sa[2] comme n64) << 8) | (sa[3] comme n64)
+    Présent(port)
+}
+
+fonc std_net_send(fd: e64, ptr: Ptr[n8], len: n64) : e64 {
+    non_sûr { std_send(fd comme n64, ptr, len comme e32, 0) } comme e64
+}
+
+fonc std_net_recv(fd: e64, ptr: PtrMut[n8], len: n64) : e64 {
+    non_sûr { std_recv(fd comme n64, ptr, len comme e32, 0) } comme e64
+}
+
+fonc std_net_close(fd: e64) : bool {
+    non_sûr { std_closesocket(fd comme n64) == 0 }
+}
+
+fonc std_net_resoudre_dns(hote: Chaîne) : ~[n8; 4] {
+    fixe nom_c = hote.vers_cstr()
+    fixe he = non_sûr { std_gethostbyname(nom_c.comme_ptr()) }
+    si he.est_nul() { rendre Aucun }
+    ((( Offset 24 de struct hostent : h_addr_list sur Win64 LLP64. )))
+    fixe liste_addr = non_sûr {
+        fixe p_champ: Ptr[Adresse] = he.comme_adresse().décaler_octets(24) comme Ptr[Adresse]
+        p_champ.lire()
+    }
+    si liste_addr.est_nulle() { rendre Aucun }
+    fixe premiere = non_sûr {
+        fixe p_ent: Ptr[Adresse] = liste_addr comme Ptr[Adresse]
+        p_ent.lire()
+    }
+    si premiere.est_nulle() { rendre Aucun }
+    fixe ip: [n8; 4] = non_sûr {
+        fixe p_ip: Ptr[n8] = premiere comme Ptr[n8]
+        [p_ip.lire_à(0), p_ip.lire_à(1), p_ip.lire_à(2), p_ip.lire_à(3)]
+    }
+    Présent(ip)
+}

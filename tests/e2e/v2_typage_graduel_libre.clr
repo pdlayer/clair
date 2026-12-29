@@ -1,0 +1,55 @@
+((( Typage graduel Clair v2 : type `libre`, fonctions non annotées, listes hétérogènes, `selon` dynamique )))
+
+fonc doubler(x) {
+    x + x
+}
+
+fonc ajouter(a, b) {
+    a + b
+}
+
+fonc decrire(v) : Chaîne {
+    selon v {
+        e64 _ -> "entier"
+        f64 _ -> "flottant"
+        bool _ -> "bool"
+        Chaîne _ -> "chaine"
+        Liste _ -> "liste"
+        ⏳ -> "attente"
+        rien -> "rien"
+        _ -> "autre"
+    }
+}
+
+fonc principal() : e64 {
+    afficher(doubler(21))
+    afficher(doubler(1.5))
+    afficher(doubler("cl"))
+    afficher(ajouter(10, 2.5))
+    afficher(10 == 10)
+    afficher(10 != 20)
+    afficher(3 < 5)
+
+    var l = [1, "bonjour", ✅, ⏳]
+    l.pousser(2.5)
+    afficher(l.longueur())
+    afficher(l[0])
+    afficher(l[1])
+    afficher(l[2])
+    afficher(l[3])
+    afficher(l[4])
+    afficher(l)
+
+    var d = 10
+    afficher(decrire(d))
+    d = "salut"
+    afficher(decrire(d))
+    afficher(d)
+    d = 3.5
+    afficher(decrire(d))
+    d = ⏳
+    afficher(decrire(d))
+    d = [10, "x"]
+    afficher(decrire(d))
+    0
+}

@@ -1,0 +1,4 @@
+fonc principal() : e64 { fixe a: n8 = 250
+ fixe b: n8 = 10
+ fixe _ = a + b
+ 0 }

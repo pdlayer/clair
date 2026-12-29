@@ -1,0 +1,48 @@
+externe "C" depuis "kernel32.dll" {
+    fonc std_win_computer_name(buf: PtrMut[n8], taille: PtrMut[n32]) : e32 comme "GetComputerNameA"
+    fonc std_win_version() : n32 comme "GetVersion"
+}
+
+fonc std_win_n64_texte(v: n64) : Chaîne {
+    si v == 0 { rendre "0" }
+    var d: Liste[n8] = Liste.nouvelle()
+    var n = v
+    tant n > 0 {
+        d.pousser((48 + (n % 10)) comme n8)
+        n = n / 10
+    }
+    var s = Chaîne.nouvelle()
+    var i = d.longueur()
+    tant i > 0 {
+        i -= 1
+        s.pousser_octet(d[i])
+    }
+    s
+}
+
+fonc systeme() : Systeme {
+    var buf: [n8; 256] = [0; 256]
+    var n: n32 = 255
+    fixe p_n: PtrMut[n32] = PtrMut.depuis(mut n)
+    fixe ok = non_sûr { std_win_computer_name(buf.comme_ptr_mut(), p_n) }
+    fixe hote = si ok != 0 {
+        non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) }
+    } sinon {
+        "?"
+    }
+    fixe ver = (non_sûr { std_win_version() }) comme n64
+    fixe maj = ver & 0xFF
+    fixe min = (ver >> 8) & 0xFF
+    fixe build = (ver >> 16) & 0xFFFF
+    var noyau = "Windows "
+    noyau.pousser(std_win_n64_texte(maj))
+    noyau.pousser(".")
+    noyau.pousser(std_win_n64_texte(min))
+    noyau.pousser(".")
+    noyau.pousser(std_win_n64_texte(build))
+    Systeme(
+        hote: hote,
+        noyau: noyau,
+        machine: Sys.arch()
+    )
+}

@@ -1,0 +1,13 @@
+build/
+.backups/
+.DS_Store
+sortie
+sortie.exe
+sortie.dll
+*.o
+*.so
+*.dylib
+*.dll
+*.exe
+*.tmp
+test.bin

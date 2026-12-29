@@ -1,0 +1,5 @@
+fonc principal() : e64 {
+    fixe o: ~Grand[e32] = Aucun
+    fixe r = o <= Aucun
+    0
+}

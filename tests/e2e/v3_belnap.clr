@@ -1,0 +1,50 @@
+fonc enc_belnap(x: belnap) : Chaîne {
+    selon x {
+        vrai -> "V"
+        faux -> "F"
+        inconnu -> "N"
+        conflit -> "B"
+    }
+}
+
+fonc br_si(x: belnap) : Chaîne {
+    si x { "V" } sinon { "F" } ❓ { "N" } ⚡ { "B" }
+}
+
+fonc principal() : e64 {
+    fixe vals: [belnap; 4] = [❌, ✅, ❓, ⚡]
+
+    ((( 4x4 : et )))
+    pour a dans vals {
+        var ligne = Chaîne.nouvelle()
+        pour b dans vals { ligne.pousser(enc_belnap(a et b)) }
+        afficher(ligne)
+    }
+    ((( 4x4 : ou )))
+    pour a dans vals {
+        var ligne = Chaîne.nouvelle()
+        pour b dans vals { ligne.pousser(enc_belnap(a ou b)) }
+        afficher(ligne)
+    }
+    ((( 4x4 : fusion )))
+    pour a dans vals {
+        var ligne = Chaîne.nouvelle()
+        pour b dans vals { ligne.pousser(enc_belnap(a.fusion(b))) }
+        afficher(ligne)
+    }
+    ((( 4x4 : consensus )))
+    pour a dans vals {
+        var ligne = Chaîne.nouvelle()
+        pour b dans vals { ligne.pousser(enc_belnap(a.consensus(b))) }
+        afficher(ligne)
+    }
+    ((( non, conflation, est_conflit, est_connu, si 4 branches, afficher )))
+    pour a dans vals {
+        afficher(non a)
+        afficher(enc_belnap(a.conflation()))
+        afficher(a.est_conflit())
+        afficher(a.est_connu())
+        afficher(br_si(a))
+    }
+    0
+}

@@ -1,0 +1,2 @@
+forme S { p: Petit[e32, e64] }
+fonc principal() : e64 { 0 }

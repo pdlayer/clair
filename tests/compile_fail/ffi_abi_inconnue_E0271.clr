@@ -1,0 +1,5 @@
+externe "Rust" {
+    fonc foo()
+}
+
+fonc principal() : e64 { 0 }

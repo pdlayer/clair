@@ -1,0 +1,19 @@
+externe "C" depuis "advapi32.dll" {
+    fonc std_win_rtl_gen_random(buf: PtrMut[n8], len: n32) : n8 comme "SystemFunction036"
+}
+
+fonc std_os_remplir_aleatoire(buf: PtrMut[n8], n: n64) : bool {
+    var lu: n64 = 0
+    fixe tranche_max: n64 = 0x40000000
+    tant lu < n {
+        fixe reste = n - lu
+        fixe bloc = si reste > tranche_max { tranche_max } sinon { reste }
+        fixe ok = non_sûr {
+            fixe cible: PtrMut[n8] = buf.comme_adresse().décaler_octets(lu) comme PtrMut[n8]
+            std_win_rtl_gen_random(cible, bloc comme n32)
+        }
+        si ok == 0 { rendre ❌ }
+        lu += bloc
+    }
+    ✅
+}

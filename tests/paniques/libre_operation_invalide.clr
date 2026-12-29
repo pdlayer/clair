@@ -1,0 +1,9 @@
+fonc sub_libre(a, b) {
+    a - b
+}
+
+fonc principal() : e64 {
+    fixe r = sub_libre("abc", 1)
+    afficher(r)
+    0
+}

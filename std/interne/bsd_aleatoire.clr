@@ -1,0 +1,9 @@
+externe "C" {
+    fonc std_arc4random_buf(buf: PtrMut[n8], n: n64) comme "arc4random_buf"
+}
+
+fonc std_os_remplir_aleatoire(buf: PtrMut[n8], n: n64) : bool {
+    si n == 0 { rendre ✅ }
+    non_sûr { std_arc4random_buf(buf, n) }
+    ✅
+}

@@ -1,0 +1,12 @@
+forme NonCopie {
+    nom: Chaîne
+}
+
+fonc principal() : e64 {
+    fixe nc = NonCopie( nom: "x" )
+    fixe p: Ptr[NonCopie] = Ptr.depuis(nc)
+    non_sûr {
+        fixe _ = p.lire()
+    }
+    0
+}

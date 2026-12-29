@@ -1,0 +1,69 @@
+externe "C" depuis "kernel32.dll" {
+    fonc std_win_file_attrs(nom: Ptr[n8]) : n32 comme "GetFileAttributesA"
+    fonc std_win_find_first(motif: Ptr[n8], data: PtrMut[n8]) : Adresse comme "FindFirstFileA"
+    fonc std_win_find_next(handle: Adresse, data: PtrMut[n8]) : e32 comme "FindNextFileA"
+    fonc std_win_find_close(handle: Adresse) : e32 comme "FindClose"
+    fonc std_win_getcwd(taille: n32, buf: PtrMut[n8]) : n32 comme "GetCurrentDirectoryA"
+    fonc std_win_create_dir(nom: Ptr[n8], sec: Adresse) : e32 comme "CreateDirectoryA"
+    fonc std_win_remove_dir(nom: Ptr[n8]) : e32 comme "RemoveDirectoryA"
+}
+
+fonc est_dossier(chemin: Chaîne) : bool {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { rendre ❌ }
+    fixe nom = chemin.vers_cstr()
+    fixe attrs = non_sûr { std_win_file_attrs(nom.comme_ptr()) }
+    si attrs == 0xFFFFFFFF { rendre ❌ }
+    (attrs & 0x10) != 0
+}
+
+fonc lister_dossier(chemin: Chaîne) : ErreurFichier!Liste[Chaîne] {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { échouer ErreurFichier.CheminInvalide }
+    var motif = chemin.cloner()
+    fixe dernier = motif.octet(motif.longueur() - 1)
+    si dernier != 92 et dernier != 47 { motif.pousser("\\") }
+    motif.pousser("*")
+    fixe motif_c = motif.vers_cstr()
+    var fd: [n8; 320] = [0; 320]
+    fixe handle = non_sûr { std_win_find_first(motif_c.comme_ptr(), fd.comme_ptr_mut()) }
+    si handle.comme_entier() == ((0 - 1) comme n64) { échouer ErreurFichier.Ouverture }
+    var entrees: Liste[Chaîne] = Liste.nouvelle()
+    tant ✅ {
+        fixe nom_e = non_sûr {
+            fixe p: Ptr[n8] = fd.comme_ptr().comme_adresse().décaler_octets(44) comme Ptr[n8]
+            Chaîne.depuis_cstr(p)
+        }
+        si nom_e != "." et nom_e != ".." {
+            entrees.pousser(nom_e)
+        }
+        fixe encore = non_sûr { std_win_find_next(handle, fd.comme_ptr_mut()) }
+        si encore == 0 { rompre }
+    }
+    fixe _ = non_sûr { std_win_find_close(handle) }
+    entrees
+}
+
+fonc dossier_courant() : ~Chaîne {
+    var buf: [n8; 4096] = [0; 4096]
+    fixe n = non_sûr { std_win_getcwd(4096, buf.comme_ptr_mut()) }
+    si n == 0 ou n >= 4096 { rendre Aucun }
+    fixe s = non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) }
+    Présent(s)
+}
+
+fonc lire_lien(_chemin: Chaîne) : ~Chaîne {
+    Aucun
+}
+
+fonc créer_dossier(chemin: Chaîne) : ErreurFichier!rien {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { échouer ErreurFichier.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe ok = non_sûr { std_win_create_dir(nom.comme_ptr(), Adresse.nulle()) }
+    si ok == 0 { échouer ErreurFichier.Création }
+}
+
+fonc supprimer_dossier(chemin: Chaîne) : ErreurFichier!rien {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { échouer ErreurFichier.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe ok = non_sûr { std_win_remove_dir(nom.comme_ptr()) }
+    si ok == 0 { échouer ErreurFichier.Suppression }
+}

@@ -1,0 +1,9 @@
+@sans_allocation
+fonc calcul(n: e64) : e64 { relais(n) }
+fonc relais(n: e64) : e64 { feuille(n) }
+fonc feuille(n: e64) : e64 {
+    si n > 0 { rendre relais(n - 1) }
+    fixe b = Boîte.nouvelle(n)
+    0
+}
+fonc principal() : e64 { 0 }

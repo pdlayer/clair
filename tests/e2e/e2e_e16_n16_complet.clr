@@ -1,0 +1,104 @@
+
+erreur E { Trop }
+
+copie forme Paire {
+    a: e16
+    b: n16
+}
+
+fonc somme_e16(a: e16, b: e16) : e16 { a + b }
+
+fonc modifier(mut p: Paire) {
+    p.a = p.a - 1
+    p.b = p.b +% 10
+}
+
+fonc lire(p: Paire) : e16 { p.a }
+
+fonc calc(x: e16) : E!e16 {
+    si x == 0 {
+        échouer E.Trop
+    }
+    x * 2
+}
+
+fonc principal() : e64 {
+    fixe a: e16 = -32768
+    fixe b: e16 = 32767
+    afficher(a)
+    afficher(b)
+    afficher(somme_e16(100, -200))
+
+    ((( enveloppante sur e16 )))
+    fixe w1: e16 = b +% 1
+    afficher(w1)
+    fixe w2: e16 = a -% 1
+    afficher(w2)
+    fixe w3: e16 = 300 *% 300
+    afficher(w3)
+    fixe w4: e16 = -32768 / 2
+    afficher(w4)
+
+    ((( n16 )))
+    fixe u: n16 = 65535
+    afficher(u)
+    fixe v: n16 = 1
+    fixe wu: n16 = u +% v
+    afficher(wu)
+    afficher(u - v)
+    afficher((u - 5) comme n16)
+    afficher(u >> 8)
+    fixe sh: e16 = 1
+    afficher(sh << 14)
+
+    ((( comparaisons signées / non signées )))
+    fixe neg: e16 = -1
+    fixe pos: n16 = 40000
+    afficher(neg < 0)
+    afficher(u > 100)
+    afficher(neg == -1)
+    afficher(pos > 30000)
+
+    ((( essaies de conversion )))
+    fixe x = e16.essayer_depuis(40000) attraper _ { -1 }
+    afficher(x)
+    fixe y = e16.essayer_depuis(-32768) attraper _ { 0 }
+    afficher(y)
+    fixe z = n16.essayer_depuis(-1) attraper _ { 0 }
+    afficher(z)
+    fixe z2 = n16.essayer_depuis(65535) attraper _ { 0 }
+    afficher(z2)
+
+    ((( struct, copie, mutabilité, listes, ternaires et erreurs )))
+    var p = Paire( a: 10, b: 20 )
+    modifier(mut p)
+    afficher(p.a)
+    afficher(p.b)
+    afficher(lire(p))
+    fixe copie_p = p
+    afficher(copie_p.a)
+
+    var l: Liste[e16] = [1, -2, 3]
+    l.pousser(32760)
+    var total: e16 = 0
+    pour v2 dans l {
+        total += v2
+    }
+    afficher(total)
+
+    fixe opt: ~e16 = Présent(-5)
+    selon opt {
+        Présent(v3) -> afficher(v3)
+        Attente -> {}
+        Aucun -> {}
+    }
+    fixe opt2: ~n16 = Aucun
+    fixe ok_opt = opt2 == Présent(3)
+    afficher(ok_opt)
+
+    fixe res = calc(0) attraper _ { 42 }
+    afficher(res)
+    fixe res2 = calc(7) attraper _ { 0 }
+    afficher(res2)
+    0
+}

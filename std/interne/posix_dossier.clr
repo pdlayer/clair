@@ -1,0 +1,75 @@
+externe "C" {
+    fonc std_getcwd(buf: PtrMut[n8], taille: n64) : PtrMut[n8] comme "getcwd"
+    fonc std_readlink(chemin: Ptr[n8], buf: PtrMut[n8], taille: n64) : e64 comme "readlink"
+    fonc std_mkdir(nom: Ptr[n8], mode: n32) : e32 comme "mkdir"
+    fonc std_rmdir(nom: Ptr[n8]) : e32 comme "rmdir"
+}
+
+((( Indique si `chemin` existe et peut être ouvert comme un dossier. )))
+fonc est_dossier(chemin: Chaîne) : bool {
+    si contient_octet(chemin, 0) { rendre ❌ }
+    fixe nom = chemin.vers_cstr()
+    fixe d = non_sûr { std_opendir(nom.comme_ptr()) }
+    si d.est_nul() { rendre ❌ }
+    fixe _ = non_sûr { std_closedir(d) }
+    ✅
+}
+
+((( Renvoie les noms des entrées contenues dans `chemin`, sans `.` ni `..`. )))
+fonc lister_dossier(chemin: Chaîne) : ErreurFichier!Liste[Chaîne] {
+    si contient_octet(chemin, 0) { échouer ErreurFichier.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe d = non_sûr { std_opendir(nom.comme_ptr()) }
+    si d.est_nul() { échouer ErreurFichier.Ouverture }
+    var entrees: Liste[Chaîne] = Liste.nouvelle()
+    tant ✅ {
+        fixe ent = non_sûr { std_readdir(d) }
+        si ent.est_nul() { rompre }
+        fixe nom_e = non_sûr {
+            fixe p: Ptr[n8] = ent.comme_adresse().décaler_octets(STD_DIRENT_NOM_OFF) comme Ptr[n8]
+            Chaîne.depuis_cstr(p)
+        }
+        si nom_e == "." ou nom_e == ".." { continuer }
+        entrees.pousser(nom_e)
+    }
+    fixe fermeture = non_sûr { std_closedir(d) }
+    si fermeture != 0 { échouer ErreurFichier.Fermeture }
+    entrees
+}
+
+((( Renvoie le répertoire de travail courant, ou `Aucun` s'il ne peut être lu. )))
+fonc dossier_courant() : ~Chaîne {
+    var buf: [n8; 4096] = [0; 4096]
+    fixe p = non_sûr { std_getcwd(buf.comme_ptr_mut(), buf.longueur()) }
+    si p.est_nul() { rendre Aucun }
+    fixe s = non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) }
+    Présent(s)
+}
+
+((( Lit la cible d'un lien symbolique sans la résoudre, ou `Aucun` en cas d'erreur. )))
+fonc lire_lien(chemin: Chaîne) : ~Chaîne {
+    si contient_octet(chemin, 0) { rendre Aucun }
+    fixe nom = chemin.vers_cstr()
+    var buf: [n8; 4096] = [0; 4096]
+    fixe n = non_sûr { std_readlink(nom.comme_ptr(), buf.comme_ptr_mut(), buf.longueur()) }
+    si n < 0 { rendre Aucun }
+    var out = Chaîne.nouvelle()
+    pour i dans 0..(n comme n64) { out.pousser_octet(buf[i]) }
+    Présent(out)
+}
+
+((( Crée le dossier `chemin` (permissions `0o755` sur POSIX). Le parent doit déjà exister. )))
+fonc créer_dossier(chemin: Chaîne) : ErreurFichier!rien {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { échouer ErreurFichier.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe rc = non_sûr { std_mkdir(nom.comme_ptr(), 493) }
+    si rc != 0 { échouer ErreurFichier.Création }
+}
+
+((( Supprime le dossier vide `chemin`. )))
+fonc supprimer_dossier(chemin: Chaîne) : ErreurFichier!rien {
+    si contient_octet(chemin, 0) ou chemin.est_vide() { échouer ErreurFichier.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe rc = non_sûr { std_rmdir(nom.comme_ptr()) }
+    si rc != 0 { échouer ErreurFichier.Suppression }
+}

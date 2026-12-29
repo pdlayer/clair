@@ -1,0 +1,5 @@
+fonc principal() : e64 {
+    var g: Petit[n64] = Petit.depuis(1)
+    g = g + 1
+    0
+}

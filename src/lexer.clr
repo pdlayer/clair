@@ -1,0 +1,710 @@
+((( Lexeur UTF-8 complet du compilateur Clair (écrit en Clair !)
+    Supporte :
+      - français strict avec diacritiques
+      - commentaires imbriqués `((( ... )))` symétriques (sans `//`)
+      - identifiants Unicode / emoji et les 6 alias emoji (✅, ❌, ❓, ⏳, ⚠️, 💥)
+)))
+
+importer "commun.clr"
+
+copie choix TokKind {
+    Fonc
+    Fixe
+    Var
+    Mut
+    Prendre
+    Pret
+    Copie
+    Forme
+    Choix
+    Erreur
+    Unite
+    Const
+    Statique
+    Soi
+    Si
+    Sinon
+    Inconnu
+    Conflit
+    Selon
+    Pour
+    Dans
+    Tant
+    Boucle
+    Rompre
+    Continuer
+    Rendre
+    Essayer
+    Attraper
+    Echouer
+    Panique
+    Vrai
+    Faux
+    KwPresent
+    KwAttente
+    KwAucun
+    Et
+    Ou
+    Non
+    Comme
+    Importer
+    Externe
+    NonSur
+
+    Ident
+    Entier
+    Flottant
+    Chaine
+    Car
+
+    ParenG
+    ParenD
+    AccoladeG
+    AccoladeD
+    CrochetG
+    CrochetD
+    Virgule
+    Point
+    PointPoint
+    PointPointEg
+    PointPointPoint
+    DeuxPoints
+    PointVirgule
+    Arobase
+    Visage
+    Fleche
+    Tilde
+    Exclam
+    Plus
+    Moins
+    Etoile
+    Slash
+    Pourcent
+    PlusWrap
+    MoinsWrap
+    EtoileWrap
+    Egal
+    EgalEgal
+    Diff
+    Inf
+    InfEg
+    Sup
+    SupEg
+    EtBit
+    OuBit
+    Tuyau
+    XorBit
+    DecG
+    DecD
+    PlusEgal
+    MoinsEgal
+    EtoileEgal
+    SlashEgal
+
+    NouvelleLigne
+    FinFichier
+}
+
+forme Token {
+    kind: TokKind
+    texte: Chaîne
+    entier: n64
+    span: Span
+}
+
+fonc token_simple(k: TokKind, d: n64, f: n64) : Token {
+    Token(
+        kind: k,
+        texte: Chaîne.nouvelle(),
+        entier: 0,
+        span: span_nouveau(d, f)
+    )
+}
+
+fonc longueur_utf8(premier: n8) : n64 {
+    si premier < 0x80 { rendre 1 }
+    si (premier & 0xE0) == 0xC0 { rendre 2 }
+    si (premier & 0xF0) == 0xE0 { rendre 3 }
+    si (premier & 0xF8) == 0xF0 { rendre 4 }
+    1
+}
+
+fonc decoder_codepoint(src: Chaîne, pos: n64) : n64 {
+    fixe b0 = src.octet(pos) comme n64
+    si b0 < 0x80 { rendre b0 }
+    fixe len = longueur_utf8(src.octet(pos))
+    si pos + len > src.longueur() { rendre b0 }
+    si len == 2 {
+        fixe b1 = src.octet(pos + 1) comme n64
+        rendre ((b0 & 0x1F) << 6) | (b1 & 0x3F)
+    }
+    si len == 3 {
+        fixe b1 = src.octet(pos + 1) comme n64
+        fixe b2 = src.octet(pos + 2) comme n64
+        rendre ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F)
+    }
+    fixe b1 = src.octet(pos + 1) comme n64
+    fixe b2 = src.octet(pos + 2) comme n64
+    fixe b3 = src.octet(pos + 3) comme n64
+    ((b0 & 0x07) << 18) | ((b1 & 0x3F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F)
+}
+
+fonc est_emoji_cp(cp: n64) : bool {
+    (cp >= 0x2300 et cp <= 0x23FF) ou
+        (cp >= 0x2600 et cp <= 0x27BF) ou
+        (cp >= 0x2B00 et cp <= 0x2BFF) ou
+        (cp >= 0x1F000 et cp <= 0x1FAFF)
+}
+
+fonc est_debut_ident_cp(cp: n64) : bool {
+    si cp < 0x80 {
+        rendre est_lettre_ascii(cp comme n8)
+    }
+    ((( Lettres Unicode accentuées et emojis )))
+    (cp >= 0x00C0 et cp <= 0x024F) ou est_emoji_cp(cp)
+}
+
+fonc est_suite_ident_cp(cp: n64) : bool {
+    si cp < 0x80 {
+        fixe b = cp comme n8
+        rendre est_lettre_ascii(b) ou est_chiffre(b)
+    }
+    (cp >= 0x00C0 et cp <= 0x024F) ou
+        est_emoji_cp(cp) ou
+        cp == 0xFE0F ou
+        cp == 0x200D ou
+        cp == 0x20E3 ou
+        (cp >= 0x1F3FB et cp <= 0x1F3FF) ou
+        (cp >= 0x0300 et cp <= 0x036F)
+}
+
+fonc pousser_utf8(mut dst: Chaîne, cp: n64) {
+    si cp < 0x80 {
+        dst.pousser_octet(cp comme n8)
+    } sinon si cp < 0x800 {
+        dst.pousser_octet((0xC0 | (cp >> 6)) comme n8)
+        dst.pousser_octet((0x80 | (cp & 0x3F)) comme n8)
+    } sinon si cp < 0x10000 {
+        dst.pousser_octet((0xE0 | (cp >> 12)) comme n8)
+        dst.pousser_octet((0x80 | ((cp >> 6) & 0x3F)) comme n8)
+        dst.pousser_octet((0x80 | (cp & 0x3F)) comme n8)
+    } sinon {
+        dst.pousser_octet((0xF0 | (cp >> 18)) comme n8)
+        dst.pousser_octet((0x80 | ((cp >> 12) & 0x3F)) comme n8)
+        dst.pousser_octet((0x80 | ((cp >> 6) & 0x3F)) comme n8)
+        dst.pousser_octet((0x80 | (cp & 0x3F)) comme n8)
+    }
+}
+
+fonc alias_emoji_kind(s: Chaîne) : ~TokKind {
+    si s == "\u{2705}" { rendre Présent(TokKind.Vrai) }
+    si s == "\u{274C}" { rendre Présent(TokKind.Faux) }
+    si s == "\u{2753}" { rendre Présent(TokKind.Inconnu) }
+    si s == "\u{26A1}" ou s == "\u{26A1}\u{FE0F}" { rendre Présent(TokKind.Conflit) }
+    si s == "\u{23F3}" { rendre Présent(TokKind.KwAttente) }
+    si s == "\u{1F4A5}" { rendre Présent(TokKind.Panique) }
+    si s == "\u{26A0}" ou s == "\u{26A0}\u{FE0F}" { rendre Présent(TokKind.Echouer) }
+    si s == "\u{2622}" ou s == "\u{2622}\u{FE0F}" { rendre Présent(TokKind.NonSur) }
+    Aucun
+}
+
+fonc mot_cle_ou_ident(texte: Chaîne) : ErreurCompil!TokKind {
+    si texte == "fonc" { rendre TokKind.Fonc }
+    si texte == "fixe" { rendre TokKind.Fixe }
+    si texte == "var" { rendre TokKind.Var }
+    si texte == "mut" { rendre TokKind.Mut }
+    si texte == "prendre" { rendre TokKind.Prendre }
+    si texte == "prêt" { rendre TokKind.Pret }
+    si texte == "copie" { rendre TokKind.Copie }
+    si texte == "forme" { rendre TokKind.Forme }
+    si texte == "choix" { rendre TokKind.Choix }
+    si texte == "erreur" { rendre TokKind.Erreur }
+    si texte == "unité" { rendre TokKind.Unite }
+    si texte == "const" { rendre TokKind.Const }
+    si texte == "statique" { rendre TokKind.Statique }
+    si texte == "si" { rendre TokKind.Si }
+    si texte == "sinon" { rendre TokKind.Sinon }
+    si texte == "inconnu" { rendre TokKind.Inconnu }
+    si texte == "conflit" { rendre TokKind.Conflit }
+    si texte == "selon" { rendre TokKind.Selon }
+    si texte == "pour" { rendre TokKind.Pour }
+    si texte == "dans" { rendre TokKind.Dans }
+    si texte == "tant" { rendre TokKind.Tant }
+    si texte == "boucle" { rendre TokKind.Boucle }
+    si texte == "rompre" { rendre TokKind.Rompre }
+    si texte == "continuer" { rendre TokKind.Continuer }
+    si texte == "rendre" { rendre TokKind.Rendre }
+    si texte == "essayer" { rendre TokKind.Essayer }
+    si texte == "attraper" { rendre TokKind.Attraper }
+    si texte == "échouer" { rendre TokKind.Echouer }
+    si texte == "panique" { rendre TokKind.Panique }
+    si texte == "vrai" { rendre TokKind.Vrai }
+    si texte == "faux" { rendre TokKind.Faux }
+    si texte == "Présent" { rendre TokKind.KwPresent }
+    si texte == "Attente" { rendre TokKind.KwAttente }
+    si texte == "Aucun" { rendre TokKind.KwAucun }
+    si texte == "et" { rendre TokKind.Et }
+    si texte == "ou" { rendre TokKind.Ou }
+    si texte == "non" { rendre TokKind.Non }
+    si texte == "comme" { rendre TokKind.Comme }
+    si texte == "importer" { rendre TokKind.Importer }
+    si texte == "externe" { rendre TokKind.Externe }
+    si texte == "non_sûr" { rendre TokKind.NonSur }
+
+    si texte == "echouer" ou texte == "Present" ou texte == "pret" ou texte == "non_sur" ou texte == "unite" {
+        signaler_erreur("E0010", "diacritique manquante sur un mot-clé français")
+        ⚠️ ErreurCompil.Lexicale
+    }
+
+    selon alias_emoji_kind(texte) {
+        Présent(k) -> k
+        ⏳ -> TokKind.Ident
+        Aucun -> TokKind.Ident
+    }
+}
+
+fonc est_ouverture_comm(src: Chaîne, pos: n64) : bool {
+    fixe n = src.longueur()
+    si pos + 3 >= n { rendre ❌ }
+    si src.octet(pos) == 40 et src.octet(pos + 1) == 40 et src.octet(pos + 2) == 40 {
+        fixe ap = src.octet(pos + 3)
+        rendre ap == 32 ou ap == 9 ou ap == 10 ou ap == 13
+    }
+    ❌
+}
+
+fonc est_fermeture_comm(src: Chaîne, pos: n64) : bool {
+    fixe n = src.longueur()
+    si pos + 2 >= n { rendre ❌ }
+    src.octet(pos) == 41 et src.octet(pos + 1) == 41 et src.octet(pos + 2) == 41
+}
+
+fonc dernier_est_nl(tokens: Liste[Token]) : bool {
+    si tokens.est_vide() { rendre ✅ }
+    fixe last = tokens.longueur() - 1
+    tokens[last].kind == TokKind.NouvelleLigne
+}
+
+fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
+    var 🔍: Liste[Token] = Liste.nouvelle()
+    fixe n = src.longueur()
+    var pos: n64 = 0
+
+    tant pos < n {
+        fixe b = src.octet(pos)
+
+        si est_espace(b) {
+            pos += 1
+            continuer
+        }
+
+        si b == 10 { ((( '\n' )))
+            fixe d = pos
+            pos += 1
+            si non dernier_est_nl(🔍) {
+                🔍.pousser(token_simple(TokKind.NouvelleLigne, d, pos))
+            }
+            continuer
+        }
+
+        ((( Contexte ASCII réservé à @(x_y). Les attributs @nom restent distincts. )))
+        si b == 64 et pos + 1 < n et src.octet(pos + 1) == 40 {
+            si pos + 5 >= n ou src.octet(pos + 3) != 95 ou src.octet(pos + 5) != 41 ou
+               src.octet(pos + 2) > 127 ou src.octet(pos + 4) > 127 {
+                signaler_erreur("E0110", "visage ASCII attendu, par exemple @(o_O) ou @(T_T)")
+                ⚠️ ErreurCompil.Lexicale
+            }
+            🔍.pousser(Token(kind: TokKind.Visage, texte: src.tranche(pos + 2, pos + 5),
+                entier: 0, span: span_nouveau(pos, pos + 6)))
+            pos += 6
+            continuer
+        }
+
+        si b == 40 et est_ouverture_comm(src, pos) {
+            fixe d = pos
+            pos += 3
+            var prof: n64 = 1
+            var prec_ws = ❌
+            var vu_nl = ❌
+            tant pos < n et prof > 0 {
+                si est_ouverture_comm(src, pos) {
+                    prof += 1
+                    pos += 3
+                    prec_ws = ❌
+                    continuer
+                }
+                si prec_ws et est_fermeture_comm(src, pos) {
+                    prof -= 1
+                    pos += 3
+                    prec_ws = ❌
+                    continuer
+                }
+                fixe c = src.octet(pos)
+                si c == 10 { vu_nl = ✅ }
+                prec_ws = (c == 32 ou c == 9 ou c == 10 ou c == 13)
+                pos += 1
+            }
+            si prof > 0 {
+                signaler_erreur("E0001", "commentaire '((( ... )))' non fermé")
+                ⚠️ ErreurCompil.Lexicale
+            }
+            si vu_nl et non dernier_est_nl(🔍) {
+                🔍.pousser(token_simple(TokKind.NouvelleLigne, d, pos))
+            }
+            continuer
+        }
+
+        ((( Chaîne brute : conserver tous les octets entre les triples guillemets. )))
+        si b == 34 et pos + 2 < n et src.octet(pos + 1) == 34 et src.octet(pos + 2) == 34 {
+            fixe d = pos
+            pos += 3
+            tant pos + 2 < n {
+                si src.octet(pos) == 34 et src.octet(pos + 1) == 34 et src.octet(pos + 2) == 34 {
+                    rompre
+                }
+                pos += 1
+            }
+            si pos + 2 >= n {
+                signaler_erreur("E0005", "chaîne brute non fermée")
+                ⚠️ ErreurCompil.Lexicale
+            }
+            🔍.pousser(Token(
+                kind: TokKind.Chaine,
+                texte: src.tranche(d + 3, pos),
+                entier: 0,
+                span: span_nouveau(d, pos + 3)
+            ))
+            pos += 3
+            continuer
+        }
+
+        ((( Chaîne littérale `"..."` )))
+        si b == 34 {
+            fixe d = pos
+            pos += 1
+            var s = Chaîne.nouvelle()
+            var fermee = ❌
+            tant pos < n {
+                fixe c = src.octet(pos)
+                pos += 1
+                si c == 34 {
+                    fermee = ✅
+                    rompre
+                }
+                si c == 92 { ((( '\\' )))
+                    si pos >= n { rompre }
+                    fixe e = src.octet(pos)
+                    pos += 1
+                    si e == 110 { s.pousser_octet(10) }
+                    sinon si e == 114 { s.pousser_octet(13) }
+                    sinon si e == 116 { s.pousser_octet(9) }
+                    sinon si e == 92 { s.pousser_octet(92) }
+                    sinon si e == 34 { s.pousser_octet(34) }
+                    sinon si e == 48 { s.pousser_octet(0) }
+                    sinon si e == 120 { ((( \xHH : un octet, sans réencodage UTF-8 )))
+                        si pos + 1 >= n ou non est_hex(src.octet(pos)) ou non est_hex(src.octet(pos + 1)) {
+                            signaler_erreur("E0004", "deux chiffres hexadécimaux attendus après \\x")
+                            ⚠️ ErreurCompil.Lexicale
+                        }
+                        fixe oct = (valeur_hex(src.octet(pos)) << 4) | valeur_hex(src.octet(pos + 1))
+                        s.pousser_octet(oct comme n8)
+                        pos += 2
+                    }
+                    sinon si e == 117 { ((( \u{XXXX} )))
+                        si pos < n et src.octet(pos) == 123 {
+                            pos += 1
+                            var cp: n64 = 0
+                            tant pos < n et src.octet(pos) != 125 {
+                                fixe h = src.octet(pos)
+                                si est_hex(h) {
+                                    cp = (cp << 4) | valeur_hex(h)
+                                }
+                                pos += 1
+                            }
+                            si pos < n et src.octet(pos) == 125 {
+                                pos += 1
+                            }
+                            pousser_utf8(mut s, cp)
+                        }
+                    } sinon {
+                        signaler_erreur("E0004", "séquence d'échappement inconnue dans une chaîne")
+                        ⚠️ ErreurCompil.Lexicale
+                    }
+                } sinon {
+                    s.pousser_octet(c)
+                }
+            }
+            si non fermee {
+                signaler_erreur("E0005", "chaîne de caractères non fermée")
+                ⚠️ ErreurCompil.Lexicale
+            }
+            🔍.pousser(Token(
+                kind: TokKind.Chaine,
+                texte: s,
+                entier: 0,
+                span: span_nouveau(d, pos)
+            ))
+            continuer
+        }
+
+        ((( Littéral caractère `'a'` )))
+        si b == 39 {
+            fixe d = pos
+            pos += 1
+            var cp: n64 = 0
+            si pos < n {
+                si src.octet(pos) == 92 {
+                    pos += 1
+                    si pos < n {
+                        fixe e = src.octet(pos)
+                        pos += 1
+                        si e == 110 { cp = 10 }
+                        sinon si e == 114 { cp = 13 }
+                        sinon si e == 116 { cp = 9 }
+                        sinon si e == 92 { cp = 92 }
+                        sinon si e == 39 { cp = 39 }
+                        sinon si e == 48 { cp = 0 }
+                        sinon { cp = e comme n64 }
+                    }
+                } sinon {
+                    fixe l = longueur_utf8(src.octet(pos))
+                    cp = decoder_codepoint(src, pos)
+                    pos += l
+                }
+            }
+            si pos < n et src.octet(pos) == 39 {
+                pos += 1
+            } sinon {
+                signaler_erreur("E0006", "littéral de caractère non fermé")
+                ⚠️ ErreurCompil.Lexicale
+            }
+            🔍.pousser(Token(
+                kind: TokKind.Car,
+                texte: Chaîne.nouvelle(),
+                entier: cp,
+                span: span_nouveau(d, pos)
+            ))
+            continuer
+        }
+
+        ((( Nombres : décimal, 0x..., 0b..., flottant )))
+        si est_chiffre(b) {
+            fixe d = pos
+            si b == 48 et pos + 1 < n et (src.octet(pos + 1) == 120 ou src.octet(pos + 1) == 88) {
+                pos += 2
+                var val: n64 = 0
+                tant pos < n {
+                    fixe c = src.octet(pos)
+                    si est_hex(c) {
+                        si val > 0x0fffffffffffffff {
+                            signaler_erreur("E0007", "entier hexadécimal hors limites pour n64")
+                            ⚠️ ErreurCompil.Lexicale
+                        }
+                        val = (val << 4) | valeur_hex(c)
+                        pos += 1
+                    } sinon si c == 95 {
+                        pos += 1
+                    } sinon {
+                        rompre
+                    }
+                }
+                🔍.pousser(Token(
+                    kind: TokKind.Entier,
+                    texte: src.tranche(d, pos),
+                    entier: val,
+                    span: span_nouveau(d, pos)
+                ))
+                continuer
+            }
+            si b == 48 et pos + 1 < n et (src.octet(pos + 1) == 98 ou src.octet(pos + 1) == 66) {
+                pos += 2
+                var val: n64 = 0
+                tant pos < n {
+                    fixe c = src.octet(pos)
+                    si c == 48 ou c == 49 {
+                        si val > 0x7fffffffffffffff {
+                            signaler_erreur("E0007", "entier binaire hors limites pour n64")
+                            ⚠️ ErreurCompil.Lexicale
+                        }
+                        val = (val << 1) | ((c - 48) comme n64)
+                        pos += 1
+                    } sinon si c == 95 {
+                        pos += 1
+                    } sinon {
+                        rompre
+                    }
+                }
+                🔍.pousser(Token(
+                    kind: TokKind.Entier,
+                    texte: src.tranche(d, pos),
+                    entier: val,
+                    span: span_nouveau(d, pos)
+                ))
+                continuer
+            }
+
+            var val: n64 = 0
+            tant pos < n {
+                fixe c = src.octet(pos)
+                si est_chiffre(c) {
+                    si val > 1844674407370955161 ou (val == 1844674407370955161 et c > 53) {
+                        signaler_erreur("E0007", "entier décimal hors limites pour n64")
+                        ⚠️ ErreurCompil.Lexicale
+                    }
+                    val = val * 10 + ((c - 48) comme n64)
+                    pos += 1
+                } sinon si c == 95 {
+                    pos += 1
+                } sinon {
+                    rompre
+                }
+            }
+            si pos + 1 < n et src.octet(pos) == 46 et est_chiffre(src.octet(pos + 1)) {
+                pos += 1
+                tant pos < n et (est_chiffre(src.octet(pos)) ou src.octet(pos) == 95) {
+                    pos += 1
+                }
+                🔍.pousser(Token(
+                    kind: TokKind.Flottant,
+                    texte: src.tranche(d, pos),
+                    entier: 0,
+                    span: span_nouveau(d, pos)
+                ))
+                continuer
+            }
+            🔍.pousser(Token(
+                kind: TokKind.Entier,
+                texte: src.tranche(d, pos),
+                entier: val,
+                span: span_nouveau(d, pos)
+            ))
+            continuer
+        }
+
+        ((( Ponctuation & opérateurs 3, 2, 1 octets )))
+        fixe d = pos
+        si pos + 2 < n et b == 46 et src.octet(pos + 1) == 46 et src.octet(pos + 2) == 46 {
+            pos += 3
+            🔍.pousser(token_simple(TokKind.PointPointPoint, d, pos))
+            continuer
+        }
+        si pos + 2 < n et b == 46 et src.octet(pos + 1) == 46 et src.octet(pos + 2) == 61 {
+            pos += 3
+            🔍.pousser(token_simple(TokKind.PointPointEg, d, pos))
+            continuer
+        }
+        si pos + 1 < n {
+            fixe b2 = src.octet(pos + 1)
+            var k2: ~TokKind = Aucun
+            si b == 46 et b2 == 46 { k2 = Présent(TokKind.PointPoint) }
+            sinon si b == 45 et b2 == 62 { k2 = Présent(TokKind.Fleche) }
+            sinon si b == 43 et b2 == 37 { k2 = Présent(TokKind.PlusWrap) }
+            sinon si b == 45 et b2 == 37 { k2 = Présent(TokKind.MoinsWrap) }
+            sinon si b == 42 et b2 == 37 { k2 = Présent(TokKind.EtoileWrap) }
+            sinon si b == 61 et b2 == 61 { k2 = Présent(TokKind.EgalEgal) }
+            sinon si b == 33 et b2 == 61 { k2 = Présent(TokKind.Diff) }
+            sinon si b == 60 et b2 == 61 { k2 = Présent(TokKind.InfEg) }
+            sinon si b == 62 et b2 == 61 { k2 = Présent(TokKind.SupEg) }
+            sinon si b == 60 et b2 == 60 { k2 = Présent(TokKind.DecG) }
+            sinon si b == 62 et b2 == 62 { k2 = Présent(TokKind.DecD) }
+            sinon si b == 43 et b2 == 61 { k2 = Présent(TokKind.PlusEgal) }
+            sinon si b == 45 et b2 == 61 { k2 = Présent(TokKind.MoinsEgal) }
+            sinon si b == 42 et b2 == 61 { k2 = Présent(TokKind.EtoileEgal) }
+            sinon si b == 47 et b2 == 61 { k2 = Présent(TokKind.SlashEgal) }
+            sinon si b == 124 et b2 == 62 { k2 = Présent(TokKind.Tuyau) }
+
+            selon k2 {
+                Présent(k) -> {
+                    pos += 2
+                    🔍.pousser(token_simple(k, d, pos))
+                    continuer
+                }
+                ⏳ -> {}
+                Aucun -> {}
+            }
+        }
+
+        var k1: ~TokKind = Aucun
+        si b == 40 { k1 = Présent(TokKind.ParenG) }
+        sinon si b == 41 { k1 = Présent(TokKind.ParenD) }
+        sinon si b == 123 { k1 = Présent(TokKind.AccoladeG) }
+        sinon si b == 125 { k1 = Présent(TokKind.AccoladeD) }
+        sinon si b == 91 { k1 = Présent(TokKind.CrochetG) }
+        sinon si b == 93 { k1 = Présent(TokKind.CrochetD) }
+        sinon si b == 44 { k1 = Présent(TokKind.Virgule) }
+        sinon si b == 46 { k1 = Présent(TokKind.Point) }
+        sinon si b == 58 { k1 = Présent(TokKind.DeuxPoints) }
+        sinon si b == 59 { k1 = Présent(TokKind.PointVirgule) }
+        sinon si b == 64 { k1 = Présent(TokKind.Arobase) }
+        sinon si b == 126 { k1 = Présent(TokKind.Tilde) }
+        sinon si b == 33 { k1 = Présent(TokKind.Exclam) }
+        sinon si b == 43 { k1 = Présent(TokKind.Plus) }
+        sinon si b == 45 { k1 = Présent(TokKind.Moins) }
+        sinon si b == 42 { k1 = Présent(TokKind.Etoile) }
+        sinon si b == 47 { k1 = Présent(TokKind.Slash) }
+        sinon si b == 37 { k1 = Présent(TokKind.Pourcent) }
+        sinon si b == 61 { k1 = Présent(TokKind.Egal) }
+        sinon si b == 60 { k1 = Présent(TokKind.Inf) }
+        sinon si b == 62 { k1 = Présent(TokKind.Sup) }
+        sinon si b == 38 { k1 = Présent(TokKind.EtBit) }
+        sinon si b == 124 { k1 = Présent(TokKind.OuBit) }
+        sinon si b == 94 { k1 = Présent(TokKind.XorBit) }
+
+        selon k1 {
+            Présent(k) -> {
+                pos += 1
+                🔍.pousser(token_simple(k, d, pos))
+                continuer
+            }
+            ⏳ -> {}
+            Aucun -> {}
+        }
+
+        ((( Identifiant Unicode / Emoji / Mot-clé )))
+        fixe cp0 = decoder_codepoint(src, pos)
+        si est_debut_ident_cp(cp0) {
+            fixe l0 = longueur_utf8(b)
+            pos += l0
+            si est_emoji_cp(cp0) {
+                si pos < n et decoder_codepoint(src, pos) == 0xFE0F {
+                    pos += longueur_utf8(src.octet(pos))
+                }
+                fixe morceau = src.tranche(d, pos)
+                selon alias_emoji_kind(morceau) {
+                    Présent(ak) -> {
+                        fixe suite = pos < n et est_suite_ident_cp(decoder_codepoint(src, pos))
+                        si non suite {
+                            🔍.pousser(token_simple(ak, d, pos))
+                            continuer
+                        }
+                    }
+                    ⏳ -> {}
+                    Aucun -> {}
+                }
+            }
+            tant pos < n {
+                fixe cp = decoder_codepoint(src, pos)
+                si est_suite_ident_cp(cp) {
+                    pos += longueur_utf8(src.octet(pos))
+                } sinon {
+                    rompre
+                }
+            }
+            fixe texte = src.tranche(d, pos)
+            fixe kind = essayer mot_cle_ou_ident(texte)
+            🔍.pousser(Token(
+                kind: kind,
+                texte: texte,
+                entier: 0,
+                span: span_nouveau(d, pos)
+            ))
+            continuer
+        }
+
+        signaler_erreur("E0002", "caractère inattendu dans la source")
+        ⚠️ ErreurCompil.Lexicale
+    }
+
+    🔍.pousser(token_simple(TokKind.FinFichier, pos, pos))
+    🔍
+}

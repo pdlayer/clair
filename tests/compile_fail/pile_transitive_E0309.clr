@@ -1,0 +1,7 @@
+@pile(1 Ko)
+fonc petit() : n8 { grand_tableau() }
+fonc grand_tableau() : n8 {
+    fixe t: [n8; 2048] = [0; 2048]
+    t[0]
+}
+fonc principal() : e64 { 0 }

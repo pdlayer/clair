@@ -1,0 +1,10 @@
+forme BoiteTexte {
+    val: Chaîne
+}
+
+@sans_évasion
+fonc fuite(nom: Chaîne) : BoiteTexte {
+    BoiteTexte(val: nom)
+}
+
+fonc principal() : e64 { 0 }

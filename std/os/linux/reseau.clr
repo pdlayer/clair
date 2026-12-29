@@ -1,0 +1,112 @@
+importer "std/os/linux/syscall.clr"
+
+const STD_NET_SOL_SOCKET: e64 = 1
+const STD_NET_SO_REUSEADDR: e64 = 2
+const STD_NET_SO_RCVTIMEO: e64 = 20
+const STD_NET_SO_SNDTIMEO: e64 = 21
+
+externe "C" {
+    fonc std_gethostbyname(nom: Ptr[n8]) : PtrMut[n8] comme "gethostbyname"
+}
+
+fonc std_net_init() : bool { ✅ }
+
+fonc std_net_ecrire_sockaddr(mut buf: [n8; 16], ip: [n8; 4], port: n64) {
+    pour i dans 0..16 { buf[i] = 0 }
+    buf[0] = 2
+    buf[1] = 0
+    buf[2] = ((port >> 8) & 255) comme n8
+    buf[3] = (port & 255) comme n8
+    buf[4] = ip[0]
+    buf[5] = ip[1]
+    buf[6] = ip[2]
+    buf[7] = ip[3]
+}
+
+fonc std_net_socket() : e64 {
+    non_sûr { Sys.appel_système(std_nr_socket(), 2, 1, 6) }
+}
+
+fonc std_net_setsockopt_reuse(fd: e64) {
+    var un: e32 = 1
+    fixe _ = non_sûr {
+        Sys.appel_système(std_nr_setsockopt(), fd, STD_NET_SOL_SOCKET, STD_NET_SO_REUSEADDR, PtrMut.depuis(mut un).comme_adresse(), 4)
+    }
+}
+
+fonc std_net_definir_delai(fd: e64, ms: n64) : bool {
+    var tv: [e64; 2] = [(ms / 1000) comme e64, ((ms % 1000) * 1000) comme e64]
+    fixe p_tv = tv.comme_ptr().comme_adresse()
+    fixe r1 = non_sûr { Sys.appel_système(std_nr_setsockopt(), fd, STD_NET_SOL_SOCKET, STD_NET_SO_RCVTIMEO, p_tv, 16) }
+    fixe r2 = non_sûr { Sys.appel_système(std_nr_setsockopt(), fd, STD_NET_SOL_SOCKET, STD_NET_SO_SNDTIMEO, p_tv, 16) }
+    r1 == 0 et r2 == 0
+}
+
+fonc std_net_connect(fd: e64, ip: [n8; 4], port: n64) : bool {
+    var sa: [n8; 16] = [0; 16]
+    std_net_ecrire_sockaddr(mut sa, ip, port)
+    non_sûr { Sys.appel_système(std_nr_connect(), fd, sa.comme_ptr().comme_adresse(), 16) == 0 }
+}
+
+fonc std_net_bind(fd: e64, ip: [n8; 4], port: n64) : bool {
+    var sa: [n8; 16] = [0; 16]
+    std_net_ecrire_sockaddr(mut sa, ip, port)
+    non_sûr { Sys.appel_système(std_nr_bind(), fd, sa.comme_ptr().comme_adresse(), 16) == 0 }
+}
+
+fonc std_net_listen(fd: e64, backlog: e32) : bool {
+    non_sûr { Sys.appel_système(std_nr_listen(), fd, backlog comme e64) == 0 }
+}
+
+fonc std_net_accept(fd: e64) : e64 {
+    var sa: [n8; 16] = [0; 16]
+    var slen: n32 = 16
+    non_sûr {
+        Sys.appel_système(std_nr_accept(), fd, sa.comme_ptr_mut().comme_adresse(), PtrMut.depuis(mut slen).comme_adresse())
+    }
+}
+
+fonc std_net_getsockname_port(fd: e64) : ~n64 {
+    var sa: [n8; 16] = [0; 16]
+    var slen: n32 = 16
+    fixe rc = non_sûr {
+        Sys.appel_système(std_nr_getsockname(), fd, sa.comme_ptr_mut().comme_adresse(), PtrMut.depuis(mut slen).comme_adresse())
+    }
+    si rc != 0 { rendre Aucun }
+    fixe port = ((sa[2] comme n64) << 8) | (sa[3] comme n64)
+    Présent(port)
+}
+
+fonc std_net_send(fd: e64, ptr: Ptr[n8], len: n64) : e64 {
+    non_sûr { Sys.appel_système(std_nr_sendto(), fd, ptr.comme_adresse(), len, 0, 0, 0) }
+}
+
+fonc std_net_recv(fd: e64, ptr: PtrMut[n8], len: n64) : e64 {
+    non_sûr { Sys.appel_système(std_nr_recvfrom(), fd, ptr.comme_adresse(), len, 0, 0, 0) }
+}
+
+fonc std_net_close(fd: e64) : bool {
+    non_sûr { Sys.appel_système(std_nr_close(), fd) == 0 }
+}
+
+fonc std_net_resoudre_dns(hote: Chaîne) : ~[n8; 4] {
+    fixe nom_c = hote.vers_cstr()
+    fixe he = non_sûr { std_gethostbyname(nom_c.comme_ptr()) }
+    si he.est_nul() { rendre Aucun }
+    ((( Offset 24 de struct hostent : h_addr_list sur les plateformes 64 bits. )))
+    fixe liste_addr = non_sûr {
+        fixe p_champ: Ptr[Adresse] = he.comme_adresse().décaler_octets(24) comme Ptr[Adresse]
+        p_champ.lire()
+    }
+    si liste_addr.est_nulle() { rendre Aucun }
+    fixe premiere = non_sûr {
+        fixe p_ent: Ptr[Adresse] = liste_addr comme Ptr[Adresse]
+        p_ent.lire()
+    }
+    si premiere.est_nulle() { rendre Aucun }
+    fixe ip: [n8; 4] = non_sûr {
+        fixe p_ip: Ptr[n8] = premiere comme Ptr[n8]
+        [p_ip.lire_à(0), p_ip.lire_à(1), p_ip.lire_à(2), p_ip.lire_à(3)]
+    }
+    Présent(ip)
+}

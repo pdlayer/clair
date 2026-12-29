@@ -1,0 +1,14 @@
+externe "C" fonc additionner_c(a: e64, b: e64) : e64 {
+    a + b
+}
+
+externe "C" fonc echelle_c(x: f64, k: f64) : f64 comme "clair_echelle" {
+    x * k + 1.5
+}
+
+externe "C" fonc incrementer_ptr_c(p: PtrMut[e32], delta: e32) {
+    non_sûr {
+        fixe v = p.lire()
+        p.écrire(v + delta)
+    }
+}

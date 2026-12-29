@@ -1,0 +1,13 @@
+@sans_copie @sans_évasion
+@sans_allocation
+@pile(4 Ko)
+fonc somme(t: [e64; 3]) : e64 {
+    var s: e64 = 0
+    pour i dans 0..3 { s += t[i] }
+    s
+}
+fonc principal() : e64 {
+    fixe t: [e64; 3] = [1, 2, 3]
+    afficher(somme(t))
+    0
+}

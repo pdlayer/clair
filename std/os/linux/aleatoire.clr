@@ -1,0 +1,14 @@
+importer "std/os/linux/syscall.clr"
+
+fonc std_os_remplir_aleatoire(buf: PtrMut[n8], n: n64) : bool {
+    var lu: n64 = 0
+    tant lu < n {
+        fixe rc = non_sûr {
+            fixe cible: Adresse = buf.comme_adresse().décaler_octets(lu)
+            Sys.appel_système(std_nr_getrandom(), cible, n - lu, 0)
+        }
+        si rc <= 0 { rendre ❌ }
+        lu += rc comme n64
+    }
+    ✅
+}

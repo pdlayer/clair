@@ -1,0 +1,25 @@
+externe "C" {
+    fonc std_uname(buf: PtrMut[n8]) : e32 comme "uname"
+}
+
+fonc std_champ_uname(buf: [n8; 1280], debut: n64, taille: n64) : Chaîne {
+    var s = Chaîne.nouvelle()
+    pour i dans debut..(debut + taille) {
+        si buf[i] == 0 { rompre }
+        s.pousser_octet(buf[i])
+    }
+    s
+}
+
+fonc systeme() : Systeme {
+    ((( utsname contient 5 champs de 256 octets sur Darwin/FreeBSD, 6 de 65 sur Linux. )))
+    var buf: [n8; 1280] = [0; 1280]
+    fixe rc = non_sûr { std_uname(buf.comme_ptr_mut()) }
+    si rc != 0 { rendre Systeme(hote: "?", noyau: "?", machine: Sys.arch()) }
+    fixe pas: n64 = si Sys.os() == "linux" ou Sys.os() == "android" { 65 } sinon { 256 }
+    Systeme(
+        hote: std_champ_uname(buf, pas, pas),
+        noyau: std_champ_uname(buf, pas * 2, pas),
+        machine: std_champ_uname(buf, pas * 4, pas)
+    )
+}

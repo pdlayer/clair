@@ -1,0 +1,5 @@
+@sans_allocation
+fonc modifier(mut s: Chaîne) {
+    s.pousser("!")
+}
+fonc principal() : e64 { 0 }

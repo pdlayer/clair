@@ -1,0 +1,81 @@
+copie forme Paire {
+    a: e32
+    b: e64
+}
+
+externe "C" {
+    fonc strlen(s: Ptr[n8]) : n64
+    fonc sin(x: f64) : f64
+    fonc cos(x: f64) : f64
+    fonc pow(base: f64, exp: f64) : f64
+    fonc snprintf(dst: PtrMut[n8], n: n64, fmt: Ptr[n8], ...) : e32
+    fonc qsort(base: Adresse, nel: n64, width: n64, compar: externe "C" fonc(Adresse, Adresse) : e32)
+}
+
+externe "C" fonc comparer_e64(a: Adresse, b: Adresse) : e32 {
+    non_sûr {
+        fixe pa: Ptr[e64] = a comme Ptr[e64]
+        fixe pb: Ptr[e64] = b comme Ptr[e64]
+        fixe va = pa.lire()
+        fixe vb = pb.lire()
+        si va < vb { rendre -1 }
+        si va > vb { rendre 1 }
+        0
+    }
+}
+
+fonc principal() : e64 {
+    ((( 1. Chaînes C et strlen )))
+    fixe salut = "Bonjour Clair"
+    fixe cstr = salut.vers_cstr()
+    fixe n = non_sûr { strlen(cstr.comme_ptr()) }
+    afficher(n)
+
+    fixe copie_str = non_sûr { Chaîne.depuis_cstr(cstr.comme_ptr()) }
+    afficher(copie_str)
+
+    ((( 2. Flottants ABI C (XMM0..XMM7) )))
+    fixe z: f64 = 0.0
+    fixe s0 = non_sûr { sin(z) }
+    fixe c0 = non_sûr { cos(z) }
+    fixe p2 = non_sûr { pow(2.0, 10.0) }
+    afficher(s0)
+    afficher(c0)
+    afficher(p2)
+
+    ((( 3. Fonction variadique snprintf avec alias emoji ☢️ )))
+    var tampon: Liste[n8] = Liste.nouvelle()
+    pour _ dans 0..64 { tampon.pousser(0) }
+    fixe fmt = "x=%d,y=%ld"
+    fixe fmt_c = fmt.vers_cstr()
+    fixe ecrit = ☢️ {
+        snprintf(tampon.comme_ptr_mut(), 64, fmt_c.comme_ptr(), 7 comme e32, 42 comme e64)
+    }
+    afficher(ecrit)
+    fixe res = ☢️ { Chaîne.depuis_cstr(tampon.comme_ptr()) }
+    afficher(res)
+
+    ((( 4. Pointeurs bruts Ptr<T>, PtrMut<T>, Adresse, struct compatible C )))
+    var pa = Paire( a: 10, b: 20 )
+    fixe pp: PtrMut[Paire] = PtrMut.depuis(mut pa)
+    var copie_p = non_sûr { pp.lire() }
+    copie_p.a = 30
+    copie_p.b = 40
+    non_sûr { pp.écrire(copie_p) }
+    afficher(pa.a)
+    afficher(pa.b)
+
+    fixe nul: Ptr[e64] = Ptr.nul()
+    afficher(nul.est_nul())
+
+    ((( 5. Callback C avec qsort )))
+    var vals: Liste[e64] = [42, 7, 19, -3, 100, 0]
+    fixe cmp_fn: externe "C" fonc(Adresse, Adresse) : e32 = comparer_e64
+    non_sûr {
+        qsort(vals.comme_ptr_mut().comme_adresse(), vals.longueur(), 8, cmp_fn)
+    }
+    pour i dans 0..vals.longueur() {
+        afficher(vals[i])
+    }
+    0
+}

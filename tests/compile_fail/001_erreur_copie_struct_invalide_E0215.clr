@@ -1,0 +1,5 @@
+
+copie forme Mauvais {
+    nom: Chaîne
+}
+fonc principal() : e64 { 0 }

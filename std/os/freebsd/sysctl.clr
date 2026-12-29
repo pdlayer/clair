@@ -1,0 +1,13 @@
+externe "C" {
+    fonc std_sysctl(nom: Ptr[n8], sortie: Adresse, taille: PtrMut[n64], entree: Ptr[n8], n: n64) : e32 comme "sysctlbyname"
+}
+
+fonc std_sysctl_entier(cle: Chaîne) : ~n64 {
+    fixe nom = cle.vers_cstr()
+    var buf: [n64; 2] = [0; 2]
+    var taille: n64 = 16
+    fixe p: PtrMut[n64] = PtrMut.depuis(mut taille)
+    fixe rc = non_sûr { std_sysctl(nom.comme_ptr(), buf.comme_ptr_mut().comme_adresse(), p, Ptr.nul(), 0) }
+    si rc != 0 ou taille < 8 { rendre Aucun }
+    Présent(buf[0])
+}

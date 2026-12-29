@@ -1,0 +1,7 @@
+fonc principal() : e64 {
+    fixe d = 10.0 m
+    fixe t = 2.0 s
+    fixe bad = d + t
+    afficher(bad)
+    0
+}
