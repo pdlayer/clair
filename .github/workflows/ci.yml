@@ -33,8 +33,9 @@ jobs:
 
       - name: Compiler les compilateurs croisés
         run: |
-          mkdir -p dist/linux-x86_64 dist/macos-arm64 dist/windows-x86_64
+          mkdir -p dist/linux-x86_64 dist/linux-arm64 dist/macos-arm64 dist/windows-x86_64
           ./clair compiler src/principal.clr -o dist/linux-x86_64/clair --cible x86_64-linux
+          ./clair compiler src/principal.clr -o dist/linux-arm64/clair --cible aarch64-linux
           ./clair compiler src/principal.clr -o dist/macos-arm64/clair --cible aarch64-macos
           ./clair compiler src/principal.clr -o dist/windows-x86_64/clair.exe --cible x86_64-windows
 
@@ -114,6 +115,58 @@ jobs:
           diff -u tests/e2e/exemple_calculatrice.stdout build/calculatrice.out
 
       - name: Exécuter le fuzzer natif sur Linux
+        run: |
+          ./build/s3/clair compiler tests/fuzz.clr --std std -o build/fuzz --vérifier-mémoire
+          ./build/fuzz "${FUZZ_ITERS_DEFAULT}"
+
+  linux-arm64:
+    name: Linux ARM64 (bootstrap, syscalls, fuzz)
+    needs: cross
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: clair-cross-compilers
+          path: dist
+
+      - name: Bootstrap natif sur Linux ARM64 (point fixe)
+        run: |
+          uname -m
+          chmod +x dist/linux-arm64/clair
+          mkdir -p build/s1 build/s2 build/s3
+          ./dist/linux-arm64/clair compiler src/principal.clr -o build/s1/clair
+          ./build/s1/clair compiler src/principal.clr -o build/s2/clair
+          ./build/s2/clair compiler src/principal.clr -o build/s3/clair
+          cmp -s build/s2/clair build/s3/clair
+          sha256sum build/s2/clair build/s3/clair
+
+      - name: Vérifier l'absence de libm.so.6 dans std
+        run: |
+          ./build/s3/clair compiler tests/std/main.clr --std std -o build/std_check
+          if ldd build/std_check | grep -q "libm"; then
+            echo "Dépendance libm inattendue"
+            ldd build/std_check
+            exit 1
+          fi
+          python3 -c 'print("a"*8192+"Z", end="")' | env CLAIR_TEST=é VIDE= ./build/std_check > /dev/null
+          rm -f test.bin
+
+      - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
+        run: |
+          for t in std_vague3 std_http_securite std_maths_pur std_crypto_complet std_fuzz_parseurs std_vague1 std_motif std_modules; do
+            echo "=== $t ==="
+            ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
+            "./build/${t}" > "build/${t}.out"
+            diff -u "tests/e2e/${t}.stdout" "build/${t}.out"
+          done
+          ./build/s3/clair compiler examples/calculatrice.clr --std std -o build/calculatrice --vérifier-mémoire
+          ./build/calculatrice > build/calculatrice.out
+          diff -u tests/e2e/exemple_calculatrice.stdout build/calculatrice.out
+
+      - name: Exécuter le fuzzer natif sur Linux ARM64
         run: |
           ./build/s3/clair compiler tests/fuzz.clr --std std -o build/fuzz --vérifier-mémoire
           ./build/fuzz "${FUZZ_ITERS_DEFAULT}"
