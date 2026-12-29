@@ -220,6 +220,8 @@ fonc nom_fichier_base(chemin: Chaîne) : Chaîne {
 }
 
 fonc signaler_erreur(code: Chaîne, msg: Chaîne) {
+    DIAGNOSTIC_EMIS = ✅
+    DIAGNOSTIC_LOCALISE = ❌
     var out = "Erreur ["
     out.pousser(code)
     out.pousser("]: ")
@@ -359,4 +361,63 @@ fonc patch_u32(mut ceci: TamponOctets, off: n64, v: n64) {
 
 fonc patch_i32(mut ceci: TamponOctets, off: n64, v: e64) {
     ceci.patch_u32(off, v comme n64)
+}
+
+((( Le décalage est en octets UTF-8 ; la colonne est en points de code. )))
+forme Emplacement {
+    fichier: Chaîne
+    octet: n64
+}
+
+fonc emplacement_vide() : Emplacement {
+    Emplacement(fichier: "", octet: 0)
+}
+
+statique mut DIAGNOSTIC_EMIS: bool = ❌
+statique mut DIAGNOSTIC_LOCALISE: bool = ❌
+
+fonc joindre_diagnostic(loc: Emplacement) {
+    si non DIAGNOSTIC_EMIS ou DIAGNOSTIC_LOCALISE ou loc.fichier.est_vide() { rendre }
+    fixe src = Fichier.lire(loc.fichier) attraper _ { rendre }
+    si loc.octet > src.longueur() { rendre }
+    DIAGNOSTIC_LOCALISE = ✅
+    fixe pos = loc.octet
+    var ligne: n64 = 1
+    var debut: n64 = 0
+    var colonne: n64 = 1
+    var marge = Chaîne.nouvelle()
+    pour i dans 0..pos {
+        fixe b = src.octet(i)
+        si b == 10 {
+            ligne += 1
+            debut = i + 1
+            colonne = 1
+            marge = Chaîne.nouvelle()
+        } sinon si (b & 0xC0) != 0x80 {
+            colonne += 1
+            marge.pousser(si b == 9 { "\t" } sinon { " " })
+        }
+    }
+    var fin = pos
+    tant fin < src.longueur() et src.octet(fin) != 10 { fin += 1 }
+    si fin > debut et src.octet(fin - 1) == 13 { fin -= 1 }
+    var out = "  --> "
+    out.pousser(loc.fichier)
+    out.pousser(":")
+    out.pousser(n64_vers_chaine(ligne))
+    out.pousser(":")
+    out.pousser(n64_vers_chaine(colonne))
+    afficher_erreur(out)
+    var extrait = "   | "
+    extrait.pousser(src.tranche(debut, fin))
+    afficher_erreur(extrait)
+    var fleche = "   | "
+    fleche.pousser(marge)
+    fleche.pousser("^")
+    afficher_erreur(fleche)
+}
+
+fonc signaler_erreur_a(loc: Emplacement, code: Chaîne, msg: Chaîne) {
+    signaler_erreur(code, msg)
+    joindre_diagnostic(loc)
 }

@@ -68,6 +68,13 @@ for f in tests/compile_fail/*.clr; do
 done
 echo "compile-fail : $N_CF cas"
 
+if python3 tests/diagnostics.py "$CLAIR" >"$TMP/diagnostics.log" 2>&1; then
+    passer
+else
+    echouer "emplacements des diagnostics : $(tail -n 8 "$TMP/diagnostics.log")"
+fi
+echo "emplacements des diagnostics : 1 cas"
+
 # ==================== 2. Tests de bout en bout (e2e) ====================
 if python3 tests/contrats.py "$CLAIR" "$TMP" >"$TMP/contrats.log" 2>&1; then
     passer

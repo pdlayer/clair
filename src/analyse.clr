@@ -48,6 +48,7 @@ choix Ty {
 }
 
 forme InfoStruct {
+    origine: Emplacement
     est_copie: bool
     nom: Chaîne
     champs_noms: Liste[Chaîne]
@@ -65,6 +66,7 @@ forme InfoVariante {
 }
 
 forme InfoEnum {
+    origine: Emplacement
     est_copie: bool
     nom: Chaîne
     a_des_donnees: bool
@@ -137,10 +139,10 @@ fonc ty_est_entier(ty: Ty) : bool {
 
 fonc expr_litteral_pur(e: Expr) : bool {
     selon e {
-        Expr.ExEntier(_) -> ✅
-        Expr.ExFlottant(_) -> ✅
-        Expr.ExUnaire(_, sub) -> expr_litteral_pur(sub)
-        Expr.ExBinaire(_, g, d) -> expr_litteral_pur(g) et expr_litteral_pur(d)
+        Expr.ExEntier(_, _) -> ✅
+        Expr.ExFlottant(_, _) -> ✅
+        Expr.ExUnaire(_, sub, _) -> expr_litteral_pur(sub)
+        Expr.ExBinaire(_, g, d, _) -> expr_litteral_pur(g) et expr_litteral_pur(d)
         _ -> ❌
     }
 }
@@ -314,8 +316,8 @@ fonc ty_avec_dims(base: Ty, dims: Liste[FacteurDim]) : Ty {
 
 fonc expr_unite_lit_pur(e: Expr) : bool {
     selon e {
-        Expr.ExUniteLit(sub, _) -> expr_litteral_pur(sub)
-        Expr.ExUnaire(_, sub) -> expr_unite_lit_pur(sub)
+        Expr.ExUniteLit(sub, _, _) -> expr_litteral_pur(sub)
+        Expr.ExUnaire(_, sub, _) -> expr_unite_lit_pur(sub)
         _ -> ❌
     }
 }
@@ -350,26 +352,26 @@ fonc motif_est_octets(m: Motif) : bool {
 
 fonc expr_a_rendre_valeur(e: Expr) : bool {
     selon e {
-        Expr.ExRendre(opt) -> selon opt { Présent(_) -> ✅, _ -> ❌ }
-        Expr.ExBloc(b) -> corps_a_rendre_valeur(b)
-        Expr.ExNonSur(b) -> corps_a_rendre_valeur(b)
-        Expr.ExSi(_, a, s, inc, conf) -> {
+        Expr.ExRendre(opt, _) -> selon opt { Présent(_) -> ✅, _ -> ❌ }
+        Expr.ExBloc(b, _) -> corps_a_rendre_valeur(b)
+        Expr.ExNonSur(b, _) -> corps_a_rendre_valeur(b)
+        Expr.ExSi(_, a, s, inc, conf, _) -> {
             si corps_a_rendre_valeur(a) { rendre ✅ }
             selon s { Présent(se) -> si expr_a_rendre_valeur(se) { rendre ✅ }, _ -> {} }
             selon inc { Présent(ib) -> si corps_a_rendre_valeur(ib) { rendre ✅ }, _ -> {} }
             selon conf { Présent(cb) -> si corps_a_rendre_valeur(cb) { rendre ✅ }, _ -> {} }
             ❌
         }
-        Expr.ExSelon(_, _, brs) -> {
+        Expr.ExSelon(_, _, brs, _) -> {
             pour br dans brs {
                 si expr_a_rendre_valeur(br.corps) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExTant(_, b) -> corps_a_rendre_valeur(b)
-        Expr.ExBoucle(b) -> corps_a_rendre_valeur(b)
-        Expr.ExPour(_, _, _, b) -> corps_a_rendre_valeur(b)
-        Expr.ExAttraper(_, _, b) -> corps_a_rendre_valeur(b)
+        Expr.ExTant(_, b, _) -> corps_a_rendre_valeur(b)
+        Expr.ExBoucle(b, _) -> corps_a_rendre_valeur(b)
+        Expr.ExPour(_, _, _, b, _) -> corps_a_rendre_valeur(b)
+        Expr.ExAttraper(_, _, b, _) -> corps_a_rendre_valeur(b)
         _ -> ❌
     }
 }
@@ -377,9 +379,9 @@ fonc expr_a_rendre_valeur(e: Expr) : bool {
 fonc corps_a_rendre_valeur(b: Bloc) : bool {
     pour inst dans b.instructions {
         selon inst {
-            Instruction.InstSoit(_, _, _, val) -> si expr_a_rendre_valeur(val) { rendre ✅ }
-            Instruction.InstAssign(_, _, val) -> si expr_a_rendre_valeur(val) { rendre ✅ }
-            Instruction.InstExpr(e) -> si expr_a_rendre_valeur(e) { rendre ✅ }
+            Instruction.InstSoit(_, _, _, val, _) -> si expr_a_rendre_valeur(val) { rendre ✅ }
+            Instruction.InstAssign(_, _, val, _) -> si expr_a_rendre_valeur(val) { rendre ✅ }
+            Instruction.InstExpr(e, _) -> si expr_a_rendre_valeur(e) { rendre ✅ }
         }
     }
     selon b.finale {
@@ -394,34 +396,34 @@ fonc deref_expr(e: Expr) : Expr {
 
 fonc nom_ident_expr(e: Expr) : ~Chaîne {
     selon e {
-        Expr.ExIdent(n) -> Présent(n.cloner())
+        Expr.ExIdent(n, _) -> Présent(n.cloner())
         _ -> Aucun
     }
 }
 
 fonc expr_produit_valeur_reg(reg: Registre, cible_opt: ~Chaîne, e: Expr) : bool {
     selon e {
-        Expr.ExTant(_, _) -> ❌
-        Expr.ExPour(_, _, _, _) -> ❌
-        Expr.ExBoucle(_) -> ❌
-        Expr.ExContinuer -> ❌
-        Expr.ExRompre(_) -> ❌
-        Expr.ExPanique(_) -> ❌
-        Expr.ExBloc(b) -> corps_produit_valeur_reg(reg, cible_opt, b)
-        Expr.ExNonSur(b) -> corps_produit_valeur_reg(reg, cible_opt, b)
-        Expr.ExSi(_, a, s, _, _) -> {
+        Expr.ExTant(_, _, _) -> ❌
+        Expr.ExPour(_, _, _, _, _) -> ❌
+        Expr.ExBoucle(_, _) -> ❌
+        Expr.ExContinuer(_) -> ❌
+        Expr.ExRompre(_, _) -> ❌
+        Expr.ExPanique(_, _) -> ❌
+        Expr.ExBloc(b, _) -> corps_produit_valeur_reg(reg, cible_opt, b)
+        Expr.ExNonSur(b, _) -> corps_produit_valeur_reg(reg, cible_opt, b)
+        Expr.ExSi(_, a, s, _, _, _) -> {
             si s.état() == ❌ { rendre ❌ }
             corps_produit_valeur_reg(reg, cible_opt, a)
         }
-        Expr.ExSelon(_, _, brs) -> {
+        Expr.ExSelon(_, _, brs, _) -> {
             pour br dans brs {
                 si expr_produit_valeur_reg(reg, cible_opt, br.corps) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExRendre(opt) -> opt.état() == ✅
-        Expr.ExAppel(fe, _) -> selon deref_expr(fe) {
-            Expr.ExIdent(n) -> {
+        Expr.ExRendre(opt, _) -> opt.état() == ✅
+        Expr.ExAppel(fe, _, _) -> selon deref_expr(fe) {
+            Expr.ExIdent(n, _) -> {
                 si n == "afficher" ou n == "écrire" ou n == "afficher_erreur" ou n == "écrire_erreur" { rendre ❌ }
                 selon reg.trouver_fonction(n) {
                     Présent(fi) -> rendre non ty_egaux(reg.fonctions[fi].retour, Ty.TyRien)
@@ -434,7 +436,7 @@ fonc expr_produit_valeur_reg(reg: Registre, cible_opt: ~Chaîne, e: Expr) : bool
                 }
                 ❌
             }
-            Expr.ExChemin(b, m) -> {
+            Expr.ExChemin(b, m, _) -> {
                 si b == "Boîte" ou b == "Liste" ou b == "Grand" ou b == "Petit" ou
                    b == "Ptr" ou b == "PtrMut" ou b == "Adresse" ou b == "Chaîne" ou
                    b == "Fichier" ou b == "Sys" {
@@ -451,7 +453,7 @@ fonc expr_produit_valeur_reg(reg: Registre, cible_opt: ~Chaîne, e: Expr) : bool
             }
             _ -> ✅
         }
-        Expr.ExAppelMethode(rec, m, _) -> {
+        Expr.ExAppelMethode(rec, m, _, _) -> {
             si m == "pousser" ou m == "écrire" ou m == "écrire_à" { rendre ❌ }
             si m == "cloner" ou m == "longueur" ou m == "est_vide" ou m == "retirer" ou
                m == "état" ou m == "natif" ou m == "octets" ou m == "vers_cstr" ou
@@ -462,7 +464,7 @@ fonc expr_produit_valeur_reg(reg: Registre, cible_opt: ~Chaîne, e: Expr) : bool
                 rendre ✅
             }
             selon deref_expr(rec) {
-                Expr.ExIdent(bn) -> {
+                Expr.ExIdent(bn, _) -> {
                     si est_nom_type_statique(reg, bn) {
                         si bn == "Boîte" ou bn == "Liste" ou bn == "Grand" ou bn == "Petit" ou
                            bn == "Ptr" ou bn == "PtrMut" ou bn == "Adresse" ou bn == "Chaîne" ou
@@ -757,15 +759,15 @@ fonc ty_contient_enveloppe(ty: Ty) : bool {
 
 fonc ty_resoudre_souple(reg: Registre, te: TypeExpr) : ~Ty {
     selon te {
-        TypeExpr.TyTernaire(inner) -> selon ty_resoudre_souple(reg, inner) {
+        TypeExpr.TyTernaire(inner, _) -> selon ty_resoudre_souple(reg, inner) {
             Présent(t) -> Présent(Ty.TyTernaire(Boîte.nouvelle(t.cloner())))
             _ -> Aucun
         }
-        TypeExpr.TyUnionErreur(err, ok) -> selon ty_resoudre_souple(reg, ok) {
+        TypeExpr.TyUnionErreur(err, ok, _) -> selon ty_resoudre_souple(reg, ok) {
             Présent(t) -> Présent(Ty.TyUnionErreur(err.cloner(), Boîte.nouvelle(t.cloner())))
             _ -> Aucun
         }
-        TypeExpr.TyFoncPtr(est_c, modes, ptys, ret) -> {
+        TypeExpr.TyFoncPtr(est_c, modes, ptys, ret, _) -> {
             si est_c {
                 var ts: Liste[Ty] = Liste.nouvelle()
                 pour p dans ptys {
@@ -781,7 +783,7 @@ fonc ty_resoudre_souple(reg: Registre, te: TypeExpr) : ~Ty {
             }
             Aucun
         }
-        TypeExpr.TyUnite(bt, raw_dims) -> {
+        TypeExpr.TyUnite(bt, raw_dims, _) -> {
             selon ty_resoudre_souple(reg, bt) {
                 Présent(base) -> {
                     fixe res = reg.resoudre_dims(raw_dims) attraper _ { rendre Aucun }
@@ -790,7 +792,7 @@ fonc ty_resoudre_souple(reg: Registre, te: TypeExpr) : ~Ty {
                 _ -> rendre Aucun
             }
         }
-        TypeExpr.TyTableau(elem_te, n_lit, n_nom) -> {
+        TypeExpr.TyTableau(elem_te, n_lit, n_nom, _) -> {
             selon ty_resoudre_souple(reg, elem_te) {
                 Présent(t) -> {
                     fixe n = reg.resoudre_taille_tableau(n_lit, n_nom) attraper _ { rendre Aucun }
@@ -799,7 +801,7 @@ fonc ty_resoudre_souple(reg: Registre, te: TypeExpr) : ~Ty {
                 _ -> rendre Aucun
             }
         }
-        TypeExpr.TyNomme(nom, args) -> {
+        TypeExpr.TyNomme(nom, args, _) -> {
             si nom == "e8" { rendre Présent(Ty.TyE8) }
             si nom == "e16" { rendre Présent(Ty.TyE16) }
             si nom == "e32" { rendre Présent(Ty.TyE32) }
@@ -889,23 +891,23 @@ fonc ty_resoudre_souple(reg: Registre, te: TypeExpr) : ~Ty {
 
 fonc expr_ty_fiable(e: Expr) : bool {
     selon e {
-        Expr.ExEntier(_) -> ✅
-        Expr.ExFlottant(_) -> ✅
-        Expr.ExUniteLit(_, _) -> ✅
-        Expr.ExTableauRep(_, _, _) -> ✅
-        Expr.ExTailleDe(_) -> ✅
-        Expr.ExAlignDe(_) -> ✅
-        Expr.ExChaine(_) -> ✅
-        Expr.ExCar(_) -> ✅
-        Expr.ExVrai -> ✅
-        Expr.ExFaux -> ✅
-        Expr.ExInconnu -> ✅
-        Expr.ExConflit -> ✅
-        Expr.ExIdent(_) -> ✅
-        Expr.ExChemin(_, _) -> ✅
-        Expr.ExComme(_, _) -> ✅
-        Expr.ExChamp(_, _) -> ✅
-        Expr.ExIndex(_, _) -> ✅
+        Expr.ExEntier(_, _) -> ✅
+        Expr.ExFlottant(_, _) -> ✅
+        Expr.ExUniteLit(_, _, _) -> ✅
+        Expr.ExTableauRep(_, _, _, _) -> ✅
+        Expr.ExTailleDe(_, _) -> ✅
+        Expr.ExAlignDe(_, _) -> ✅
+        Expr.ExChaine(_, _) -> ✅
+        Expr.ExCar(_, _) -> ✅
+        Expr.ExVrai(_) -> ✅
+        Expr.ExFaux(_) -> ✅
+        Expr.ExInconnu(_) -> ✅
+        Expr.ExConflit(_) -> ✅
+        Expr.ExIdent(_, _) -> ✅
+        Expr.ExChemin(_, _, _) -> ✅
+        Expr.ExComme(_, _, _) -> ✅
+        Expr.ExChamp(_, _, _) -> ✅
+        Expr.ExIndex(_, _, _) -> ✅
         _ -> ❌
     }
 }
@@ -1313,8 +1315,8 @@ fonc trouver_globale(ceci: Registre, nom: Chaîne) : ~n64 {
 
 fonc eval_const_n64(ceci: Registre, e: Expr) : ~n64 {
     selon e {
-        Expr.ExEntier(v) -> Présent(v)
-        Expr.ExIdent(nom) -> {
+        Expr.ExEntier(v, _) -> Présent(v)
+        Expr.ExIdent(nom, _) -> {
             selon ceci.trouver_globale(nom) {
                 Présent(gi) -> {
                     si ceci.globales[gi].est_const et ceci.globales[gi].a_val_n64 {
@@ -1325,16 +1327,16 @@ fonc eval_const_n64(ceci: Registre, e: Expr) : ~n64 {
                 _ -> Aucun
             }
         }
-        Expr.ExComme(sub, _) -> ceci.eval_const_n64(sub)
-        Expr.ExTailleDe(te) -> selon ty_resoudre_souple(ceci, te) {
+        Expr.ExComme(sub, _, _) -> ceci.eval_const_n64(sub)
+        Expr.ExTailleDe(te, _) -> selon ty_resoudre_souple(ceci, te) {
             Présent(t) -> Présent(ceci.taille_type(t))
             _ -> Aucun
         }
-        Expr.ExAlignDe(te) -> selon ty_resoudre_souple(ceci, te) {
+        Expr.ExAlignDe(te, _) -> selon ty_resoudre_souple(ceci, te) {
             Présent(t) -> Présent(ceci.align_type(t))
             _ -> Aucun
         }
-        Expr.ExBinaire(op, g, d) -> {
+        Expr.ExBinaire(op, g, d, _) -> {
             fixe gv = selon ceci.eval_const_n64(g) { Présent(x) -> x, _ -> rendre Aucun }
             fixe dv = selon ceci.eval_const_n64(d) { Présent(x) -> x, _ -> rendre Aucun }
             si op == OpBinaire.OpPlus { rendre Présent(gv + dv) }
@@ -1386,38 +1388,38 @@ fonc resoudre_taille_tableau(ceci: Registre, n_lit: n64, n_nom: ~Chaîne) : Erre
 
 fonc expr_est_const(ceci: Registre, e: Expr) : bool {
     selon e {
-        Expr.ExEntier(_) -> ✅
-        Expr.ExFlottant(_) -> ✅
-        Expr.ExChaine(_) -> ✅
-        Expr.ExCar(_) -> ✅
-        Expr.ExVrai -> ✅
-        Expr.ExFaux -> ✅
-        Expr.ExInconnu -> ✅
-        Expr.ExConflit -> ✅
-        Expr.ExTailleDe(_) -> ✅
-        Expr.ExAlignDe(_) -> ✅
-        Expr.ExUniteLit(sub, _) -> ceci.expr_est_const(sub)
-        Expr.ExUnaire(op, sub) -> (op == OpUnaire.OpNeg ou op == OpUnaire.OpNon ou op == OpUnaire.OpNotBit) et ceci.expr_est_const(sub)
-        Expr.ExBinaire(_, g, d) -> ceci.expr_est_const(g) et ceci.expr_est_const(d)
-        Expr.ExComme(sub, _) -> ceci.expr_est_const(sub)
-        Expr.ExIdent(nom) -> selon ceci.trouver_globale(nom) {
+        Expr.ExEntier(_, _) -> ✅
+        Expr.ExFlottant(_, _) -> ✅
+        Expr.ExChaine(_, _) -> ✅
+        Expr.ExCar(_, _) -> ✅
+        Expr.ExVrai(_) -> ✅
+        Expr.ExFaux(_) -> ✅
+        Expr.ExInconnu(_) -> ✅
+        Expr.ExConflit(_) -> ✅
+        Expr.ExTailleDe(_, _) -> ✅
+        Expr.ExAlignDe(_, _) -> ✅
+        Expr.ExUniteLit(sub, _, _) -> ceci.expr_est_const(sub)
+        Expr.ExUnaire(op, sub, _) -> (op == OpUnaire.OpNeg ou op == OpUnaire.OpNon ou op == OpUnaire.OpNotBit) et ceci.expr_est_const(sub)
+        Expr.ExBinaire(_, g, d, _) -> ceci.expr_est_const(g) et ceci.expr_est_const(d)
+        Expr.ExComme(sub, _, _) -> ceci.expr_est_const(sub)
+        Expr.ExIdent(nom, _) -> selon ceci.trouver_globale(nom) {
             Présent(gi) -> ceci.globales[gi].est_const
             _ -> ❌
         }
-        Expr.ExListeLit(elems) -> {
+        Expr.ExListeLit(elems, _) -> {
             pour el dans elems {
                 si non ceci.expr_est_const(el) { rendre ❌ }
             }
             ✅
         }
-        Expr.ExTableauRep(val_e, _, _) -> ceci.expr_est_const(val_e)
-        Expr.ExInitStruct(_, champs) -> {
+        Expr.ExTableauRep(val_e, _, _, _) -> ceci.expr_est_const(val_e)
+        Expr.ExInitStruct(_, champs, _) -> {
             pour c dans champs {
                 si non ceci.expr_est_const(c.valeur) { rendre ❌ }
             }
             ✅
         }
-        Expr.ExAppel(fe, args) -> {
+        Expr.ExAppel(fe, args, _) -> {
             si appel_endian_depuis(fe) {
                 pour a dans args {
                     si non ceci.expr_est_const(a.expr) { rendre ❌ }
@@ -1425,7 +1427,7 @@ fonc expr_est_const(ceci: Registre, e: Expr) : bool {
                 rendre ✅
             }
             selon fe {
-                Expr.ExChemin(b, m) -> {
+                Expr.ExChemin(b, m, _) -> {
                     si b == "Adresse" et m == "nulle" { rendre ✅ }
                     si (b == "Ptr" ou b == "PtrMut") et m == "nul" { rendre ✅ }
                     ❌
@@ -1714,16 +1716,23 @@ fonc align_type(ceci: Registre, ty: Ty) : n64 {
 }
 
 fonc resoudre_type(ceci: Registre, te: TypeExpr) : ErreurCompil!Ty {
+    ceci.resoudre_type_interne(te) attraper erreur_loc {
+        joindre_diagnostic(emplacement_type(te))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc resoudre_type_interne(ceci: Registre, te: TypeExpr) : ErreurCompil!Ty {
     selon te {
-        TypeExpr.TyTernaire(inner) -> {
+        TypeExpr.TyTernaire(inner, _) -> {
             fixe t = essayer ceci.resoudre_type(inner)
             Ty.TyTernaire(Boîte.nouvelle(t))
         }
-        TypeExpr.TyUnionErreur(err, ok) -> {
+        TypeExpr.TyUnionErreur(err, ok, _) -> {
             fixe t = essayer ceci.resoudre_type(ok)
             Ty.TyUnionErreur(err.cloner(), Boîte.nouvelle(t))
         }
-        TypeExpr.TyFoncPtr(est_c, modes, ptys, ret) -> {
+        TypeExpr.TyFoncPtr(est_c, modes, ptys, ret, _) -> {
             var ts: Liste[Ty] = Liste.nouvelle()
             pour p dans ptys {
                 fixe rt = essayer ceci.resoudre_type(p)
@@ -1732,17 +1741,17 @@ fonc resoudre_type(ceci: Registre, te: TypeExpr) : ErreurCompil!Ty {
             fixe r = essayer ceci.resoudre_type(ret)
             Ty.TyFoncPtr(est_c, modes.cloner(), ts, Boîte.nouvelle(r))
         }
-        TypeExpr.TyUnite(bt, raw_dims) -> {
+        TypeExpr.TyUnite(bt, raw_dims, _) -> {
             fixe base = essayer ceci.resoudre_type(bt)
             fixe info = essayer ceci.resoudre_dims(raw_dims)
             ty_avec_dims(base, info.dims)
         }
-        TypeExpr.TyTableau(elem_te, n_lit, n_nom) -> {
+        TypeExpr.TyTableau(elem_te, n_lit, n_nom, _) -> {
             fixe t = essayer ceci.resoudre_type(elem_te)
             fixe n = essayer ceci.resoudre_taille_tableau(n_lit, n_nom)
             Ty.TyTableau(Boîte.nouvelle(t), n)
         }
-        TypeExpr.TyNomme(nom, args) -> {
+        TypeExpr.TyNomme(nom, args, _) -> {
             si nom == "e8" { rendre Ty.TyE8 }
             si nom == "e16" { rendre Ty.TyE16 }
             si nom == "e32" { rendre Ty.TyE32 }
@@ -1851,6 +1860,7 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
         selon el {
             Element.ElStruct(s) -> {
                 ceci.structs.pousser(InfoStruct(
+                    origine: s.origine.cloner(),
                     est_copie: s.est_copie,
                     nom: s.nom.cloner(),
                     champs_noms: Liste.nouvelle(),
@@ -1862,6 +1872,7 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
             }
             Element.ElEnum(e) -> {
                 ceci.enums.pousser(InfoEnum(
+                    origine: e.origine.cloner(),
                     est_copie: e.est_copie,
                     nom: e.nom.cloner(),
                     a_des_donnees: ❌,
@@ -1887,7 +1898,10 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
                 si non u.a_def {
                     ceci.unites.pousser(unite_base(u.nom.cloner()))
                 } sinon {
-                    fixe res = essayer ceci.resoudre_dims(u.facteurs)
+                    fixe res = ceci.resoudre_dims(u.facteurs) attraper err {
+                        joindre_diagnostic(u.origine)
+                        ⚠️ err
+                    }
                     var num = u.facteur_num * res.facteur_num
                     var den = u.facteur_den * res.facteur_den
                     fixe g = pgcd_n64(num, den)
@@ -1992,7 +2006,7 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
                     var msg = "ABI externe non supportée : '"
                     msg.pousser(eb.abi)
                     msg.pousser("' (attendu \"C\")")
-                    signaler_erreur("E0271", msg)
+                    signaler_erreur_a(eb.origine, "E0271", msg)
                     ⚠️ ErreurCompil.Typage
                 }
                 pour ef dans eb.fonctions {
@@ -2008,7 +2022,7 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
                             var msg = "type incompatible avec l'ABI C : '"
                             msg.pousser(ty_vers_chaine(pt))
                             msg.pousser("' (utilisez Ptr<T>, PtrMut<T> ou Adresse)")
-                            signaler_erreur("E0272", msg)
+                            signaler_erreur_a(ef.origine, "E0272", msg)
                             ⚠️ ErreurCompil.Typage
                         }
                         pmodes.pousser(p.mode)
@@ -2024,7 +2038,7 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
                         var msg = "type de retour incompatible avec l'ABI C : '"
                         msg.pousser(ty_vers_chaine(ret))
                         msg.pousser("' (utilisez Ptr<T>, PtrMut<T> ou Adresse)")
-                        signaler_erreur("E0272", msg)
+                        signaler_erreur_a(ef.origine, "E0272", msg)
                         ⚠️ ErreurCompil.Typage
                     }
                     ceci.fonctions.pousser(SigFonc(
@@ -2113,7 +2127,7 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
                     var msg = "l'initialiseur de '"
                     msg.pousser(g.nom)
                     msg.pousser("' doit être une expression constante")
-                    signaler_erreur("E0292", msg)
+                    signaler_erreur_a(emplacement_expr(g.init), "E0292", msg)
                     ⚠️ ErreurCompil.Typage
                 }
                 fixe gty = selon g.ty {
@@ -2124,14 +2138,14 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
                     var msg = "une variable 'statique' ne peut pas contenir un type alloué dynamiquement ('"
                     msg.pousser(ty_vers_chaine(gty))
                     msg.pousser("')")
-                    signaler_erreur("E0292", msg)
+                    signaler_erreur_a(emplacement_expr(g.init), "E0292", msg)
                     ⚠️ ErreurCompil.Typage
                 }
                 si g.est_const et ceci.necessite_drop(gty) {
                     var ok_str = ❌
                     si ty_egaux(gty, Ty.TyChaine) {
                         selon g.init {
-                            Expr.ExChaine(_) -> { ok_str = ✅ }
+                            Expr.ExChaine(_, _) -> { ok_str = ✅ }
                             _ -> {}
                         }
                     }
@@ -2139,7 +2153,7 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
                         var msg = "une constante 'const' ne peut pas contenir un type alloué dynamiquement ('"
                         msg.pousser(ty_vers_chaine(gty))
                         msg.pousser("')")
-                        signaler_erreur("E0292", msg)
+                        signaler_erreur_a(emplacement_expr(g.init), "E0292", msg)
                         ⚠️ ErreurCompil.Typage
                     }
                 }
@@ -2153,7 +2167,7 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
                 }
                 var vch: ~Chaîne = Aucun
                 selon g.init {
-                    Expr.ExChaine(s) -> { vch = Présent(s.cloner()) }
+                    Expr.ExChaine(s, _) -> { vch = Présent(s.cloner()) }
                     _ -> {}
                 }
                 selon ceci.trouver_globale(g.nom) {
@@ -2232,7 +2246,7 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
             pour ci dans 0..ceci.structs[i].champs_tys.longueur() {
                 fixe cty = ceci.structs[i].champs_tys[ci].cloner()
                 si non ceci.est_copie(cty) {
-                    signaler_erreur("E0215", "champ non copiable dans une 'copie struct'")
+                    signaler_erreur_a(ceci.structs[i].origine, "E0215", "champ non copiable dans une 'copie struct'")
                     ⚠️ ErreurCompil.Typage
                 }
             }
@@ -2244,7 +2258,7 @@ fonc enregistrer_programme(mut ceci: Registre, prog: Programme) : ErreurCompil!r
                 pour ci dans 0..ceci.enums[i].variantes[vi].champs.longueur() {
                     fixe cty = ceci.enums[i].variantes[vi].champs[ci].cloner()
                     si non ceci.est_copie(cty) {
-                        signaler_erreur("E0215", "champ non copiable dans un 'copie énum'")
+                        signaler_erreur_a(ceci.enums[i].origine, "E0215", "champ non copiable dans un 'copie énum'")
                         ⚠️ ErreurCompil.Typage
                     }
                 }
@@ -2278,7 +2292,7 @@ fonc enregistrer_sig(mut ceci: Registre, cible: ~Chaîne, f: Fonction) : ErreurC
             var msg = "type de paramètre incompatible avec l'ABI C : '"
             msg.pousser(ty_vers_chaine(t))
             msg.pousser("' (utilisez Ptr<T>, PtrMut<T> ou Adresse)")
-            signaler_erreur("E0272", msg)
+            signaler_erreur_a(f.origine, "E0272", msg)
             ⚠️ ErreurCompil.Typage
         }
         pmodes.pousser(p.mode)
@@ -2294,7 +2308,7 @@ fonc enregistrer_sig(mut ceci: Registre, cible: ~Chaîne, f: Fonction) : ErreurC
         var msg = "type de retour incompatible avec l'ABI C : '"
         msg.pousser(ty_vers_chaine(ret))
         msg.pousser("' (utilisez Ptr<T>, PtrMut<T> ou Adresse)")
-        signaler_erreur("E0272", msg)
+        signaler_erreur_a(f.origine, "E0272", msg)
         ⚠️ ErreurCompil.Typage
     }
     fixe nom_c_eff = selon f.nom_export_c {
@@ -2343,21 +2357,21 @@ forme VarEtat {
 
 fonc appel_endian_depuis(fe: Expr) : bool {
     selon fe {
-        Expr.ExChemin(b, m) -> (b == "Grand" ou b == "Petit") et (m == "depuis" ou m == "depuis_octets")
+        Expr.ExChemin(b, m, _) -> (b == "Grand" ou b == "Petit") et (m == "depuis" ou m == "depuis_octets")
         _ -> ❌
     }
 }
 
 fonc appel_depuis_octets(fe: Expr) : bool {
     selon fe {
-        Expr.ExChemin(b, m) -> (b == "Grand" ou b == "Petit") et m == "depuis_octets"
+        Expr.ExChemin(b, m, _) -> (b == "Grand" ou b == "Petit") et m == "depuis_octets"
         _ -> ❌
     }
 }
 
 fonc appel_ptr_nul(fe: Expr) : bool {
     selon fe {
-        Expr.ExChemin(b, m) -> (b == "Ptr" ou b == "PtrMut") et m == "nul"
+        Expr.ExChemin(b, m, _) -> (b == "Ptr" ou b == "PtrMut") et m == "nul"
         _ -> ❌
     }
 }
@@ -2407,55 +2421,55 @@ fonc pousser_unique_chaine(mut xs: Liste[Chaîne], val: Chaîne) {
 
 fonc expr_utilise_var(e: Expr, nom: Chaîne) : bool {
     selon e {
-        Expr.ExIdent(n) -> n == nom
-        Expr.ExPresent(sub) -> expr_utilise_var(sub, nom)
-        Expr.ExUnaire(_, sub) -> expr_utilise_var(sub, nom)
-        Expr.ExUniteLit(sub, _) -> expr_utilise_var(sub, nom)
-        Expr.ExBinaire(_, g, d) -> expr_utilise_var(g, nom) ou expr_utilise_var(d, nom)
-        Expr.ExComme(sub, _) -> expr_utilise_var(sub, nom)
-        Expr.ExVisage(sub, _) -> expr_utilise_var(sub, nom)
-        Expr.ExEssayer(sub) -> expr_utilise_var(sub, nom)
-        Expr.ExEchouer(sub) -> expr_utilise_var(sub, nom)
-        Expr.ExPanique(sub) -> expr_utilise_var(sub, nom)
-        Expr.ExAttraper(sub, _, corps) -> expr_utilise_var(sub, nom) ou bloc_utilise_var_apres(corps, 0, nom)
-        Expr.ExChamp(sub, _) -> expr_utilise_var(sub, nom)
-        Expr.ExIndex(sub, idx) -> expr_utilise_var(sub, nom) ou expr_utilise_var(idx, nom)
-        Expr.ExInitStruct(_, champs) -> {
+        Expr.ExIdent(n, _) -> n == nom
+        Expr.ExPresent(sub, _) -> expr_utilise_var(sub, nom)
+        Expr.ExUnaire(_, sub, _) -> expr_utilise_var(sub, nom)
+        Expr.ExUniteLit(sub, _, _) -> expr_utilise_var(sub, nom)
+        Expr.ExBinaire(_, g, d, _) -> expr_utilise_var(g, nom) ou expr_utilise_var(d, nom)
+        Expr.ExComme(sub, _, _) -> expr_utilise_var(sub, nom)
+        Expr.ExVisage(sub, _, _) -> expr_utilise_var(sub, nom)
+        Expr.ExEssayer(sub, _) -> expr_utilise_var(sub, nom)
+        Expr.ExEchouer(sub, _) -> expr_utilise_var(sub, nom)
+        Expr.ExPanique(sub, _) -> expr_utilise_var(sub, nom)
+        Expr.ExAttraper(sub, _, corps, _) -> expr_utilise_var(sub, nom) ou bloc_utilise_var_apres(corps, 0, nom)
+        Expr.ExChamp(sub, _, _) -> expr_utilise_var(sub, nom)
+        Expr.ExIndex(sub, idx, _) -> expr_utilise_var(sub, nom) ou expr_utilise_var(idx, nom)
+        Expr.ExInitStruct(_, champs, _) -> {
             pour c dans champs {
                 si expr_utilise_var(c.valeur, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExListeLit(elems) -> {
+        Expr.ExListeLit(elems, _) -> {
             pour x dans elems {
                 si expr_utilise_var(x, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExTableauRep(v, _, _) -> expr_utilise_var(v, nom)
-        Expr.ExVarianteCourte(_, args) -> {
+        Expr.ExTableauRep(v, _, _, _) -> expr_utilise_var(v, nom)
+        Expr.ExVarianteCourte(_, args, _) -> {
             pour a dans args {
                 si expr_utilise_var(a, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExAppel(fe, args) -> {
+        Expr.ExAppel(fe, args, _) -> {
             si expr_utilise_var(fe, nom) { rendre ✅ }
             pour a dans args {
                 si expr_utilise_var(a.expr, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExAppelMethode(rec, _, args) -> {
+        Expr.ExAppelMethode(rec, _, args, _) -> {
             si expr_utilise_var(rec, nom) { rendre ✅ }
             pour a dans args {
                 si expr_utilise_var(a.expr, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExPlage(d, f, _) -> expr_utilise_var(d, nom) ou expr_utilise_var(f, nom)
-        Expr.ExBloc(b) -> bloc_utilise_var_apres(b, 0, nom)
-        Expr.ExSi(cond, alors, sinon_b, inc_b, conf_b) -> {
+        Expr.ExPlage(d, f, _, _) -> expr_utilise_var(d, nom) ou expr_utilise_var(f, nom)
+        Expr.ExBloc(b, _) -> bloc_utilise_var_apres(b, 0, nom)
+        Expr.ExSi(cond, alors, sinon_b, inc_b, conf_b, _) -> {
             si expr_utilise_var(cond, nom) { rendre ✅ }
             si bloc_utilise_var_apres(alors, 0, nom) { rendre ✅ }
             selon sinon_b { Présent(sb) -> { si expr_utilise_var(sb, nom) { rendre ✅ } }, _ -> {} }
@@ -2463,27 +2477,27 @@ fonc expr_utilise_var(e: Expr, nom: Chaîne) : bool {
             selon conf_b { Présent(cb) -> { si bloc_utilise_var_apres(cb, 0, nom) { rendre ✅ } }, _ -> {} }
             ❌
         }
-        Expr.ExSelon(_, cible, branches) -> {
+        Expr.ExSelon(_, cible, branches, _) -> {
             si expr_utilise_var(cible, nom) { rendre ✅ }
             pour br dans branches {
                 si expr_utilise_var(br.corps, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExTant(cond, corps) -> expr_utilise_var(cond, nom) ou bloc_utilise_var_apres(corps, 0, nom)
-        Expr.ExBoucle(corps) -> bloc_utilise_var_apres(corps, 0, nom)
-        Expr.ExPour(_, _, iter, corps) -> expr_utilise_var(iter, nom) ou bloc_utilise_var_apres(corps, 0, nom)
-        Expr.ExRendre(opt) -> selon opt { Présent(v) -> expr_utilise_var(v, nom), _ -> ❌ }
-        Expr.ExRompre(opt) -> selon opt { Présent(v) -> expr_utilise_var(v, nom), _ -> ❌ }
+        Expr.ExTant(cond, corps, _) -> expr_utilise_var(cond, nom) ou bloc_utilise_var_apres(corps, 0, nom)
+        Expr.ExBoucle(corps, _) -> bloc_utilise_var_apres(corps, 0, nom)
+        Expr.ExPour(_, _, iter, corps, _) -> expr_utilise_var(iter, nom) ou bloc_utilise_var_apres(corps, 0, nom)
+        Expr.ExRendre(opt, _) -> selon opt { Présent(v) -> expr_utilise_var(v, nom), _ -> ❌ }
+        Expr.ExRompre(opt, _) -> selon opt { Présent(v) -> expr_utilise_var(v, nom), _ -> ❌ }
         _ -> ❌
     }
 }
 
 fonc inst_utilise_var(inst: Instruction, nom: Chaîne) : bool {
     selon inst {
-        Instruction.InstSoit(_, _, _, val) -> expr_utilise_var(val, nom)
-        Instruction.InstAssign(cible, _, val) -> expr_utilise_var(cible, nom) ou expr_utilise_var(val, nom)
-        Instruction.InstExpr(e) -> expr_utilise_var(e, nom)
+        Instruction.InstSoit(_, _, _, val, _) -> expr_utilise_var(val, nom)
+        Instruction.InstAssign(cible, _, val, _) -> expr_utilise_var(cible, nom) ou expr_utilise_var(val, nom)
+        Instruction.InstExpr(e, _) -> expr_utilise_var(e, nom)
     }
 }
 
@@ -2491,7 +2505,7 @@ fonc bloc_utilise_var_apres(b: Bloc, debut_idx: n64, nom: Chaîne) : bool {
     pour i dans debut_idx..b.instructions.longueur() {
         si inst_utilise_var(b.instructions[i], nom) { rendre ✅ }
         selon b.instructions[i] {
-            Instruction.InstSoit(_, n, _, _) -> {
+            Instruction.InstSoit(_, n, _, _, _) -> {
                 si n == nom { rendre ❌ }
             }
             _ -> {}
@@ -2505,32 +2519,32 @@ fonc bloc_utilise_var_apres(b: Bloc, debut_idx: n64, nom: Chaîne) : bool {
 
 fonc expr_mute_ou_deplace_var(e: Expr, nom: Chaîne) : bool {
     selon e {
-        Expr.ExPresent(sub) -> expr_mute_ou_deplace_var(sub, nom)
-        Expr.ExUnaire(_, sub) -> expr_mute_ou_deplace_var(sub, nom)
-        Expr.ExBinaire(_, g, d) -> expr_mute_ou_deplace_var(g, nom) ou expr_mute_ou_deplace_var(d, nom)
-        Expr.ExComme(sub, _) -> expr_mute_ou_deplace_var(sub, nom)
-        Expr.ExVisage(sub, _) -> expr_mute_ou_deplace_var(sub, nom)
-        Expr.ExEssayer(sub) -> expr_mute_ou_deplace_var(sub, nom)
-        Expr.ExAttraper(sub, _, corps) -> expr_mute_ou_deplace_var(sub, nom) ou bloc_mute_var_apres(corps, 0, nom)
-        Expr.ExInitStruct(_, champs) -> {
+        Expr.ExPresent(sub, _) -> expr_mute_ou_deplace_var(sub, nom)
+        Expr.ExUnaire(_, sub, _) -> expr_mute_ou_deplace_var(sub, nom)
+        Expr.ExBinaire(_, g, d, _) -> expr_mute_ou_deplace_var(g, nom) ou expr_mute_ou_deplace_var(d, nom)
+        Expr.ExComme(sub, _, _) -> expr_mute_ou_deplace_var(sub, nom)
+        Expr.ExVisage(sub, _, _) -> expr_mute_ou_deplace_var(sub, nom)
+        Expr.ExEssayer(sub, _) -> expr_mute_ou_deplace_var(sub, nom)
+        Expr.ExAttraper(sub, _, corps, _) -> expr_mute_ou_deplace_var(sub, nom) ou bloc_mute_var_apres(corps, 0, nom)
+        Expr.ExInitStruct(_, champs, _) -> {
             pour c dans champs {
                 si expr_mute_ou_deplace_var(c.valeur, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExListeLit(elems) -> {
+        Expr.ExListeLit(elems, _) -> {
             pour x dans elems {
                 si expr_mute_ou_deplace_var(x, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExVarianteCourte(_, args) -> {
+        Expr.ExVarianteCourte(_, args, _) -> {
             pour a dans args {
                 si expr_mute_ou_deplace_var(a, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExAppel(fe, args) -> {
+        Expr.ExAppel(fe, args, _) -> {
             si expr_mute_ou_deplace_var(fe, nom) { rendre ✅ }
             pour a dans args {
                 si a.mode == ModePassage.ModeMut {
@@ -2543,7 +2557,7 @@ fonc expr_mute_ou_deplace_var(e: Expr, nom: Chaîne) : bool {
             }
             ❌
         }
-        Expr.ExAppelMethode(rec, meth, args) -> {
+        Expr.ExAppelMethode(rec, meth, args, _) -> {
             si meth == "pousser" ou meth == "retirer" ou meth == "pousser_car" ou
                meth == "pousser_octet" ou meth == "comme_ptr_mut" {
                 selon racine_expr(rec) {
@@ -2563,8 +2577,8 @@ fonc expr_mute_ou_deplace_var(e: Expr, nom: Chaîne) : bool {
             }
             ❌
         }
-        Expr.ExBloc(b) -> bloc_mute_var_apres(b, 0, nom)
-        Expr.ExSi(cond, alors, sinon_b, inc_b, conf_b) -> {
+        Expr.ExBloc(b, _) -> bloc_mute_var_apres(b, 0, nom)
+        Expr.ExSi(cond, alors, sinon_b, inc_b, conf_b, _) -> {
             si expr_mute_ou_deplace_var(cond, nom) { rendre ✅ }
             si bloc_mute_var_apres(alors, 0, nom) { rendre ✅ }
             selon sinon_b { Présent(sb) -> { si expr_mute_ou_deplace_var(sb, nom) { rendre ✅ } }, _ -> {} }
@@ -2572,7 +2586,7 @@ fonc expr_mute_ou_deplace_var(e: Expr, nom: Chaîne) : bool {
             selon conf_b { Présent(cb) -> { si bloc_mute_var_apres(cb, 0, nom) { rendre ✅ } }, _ -> {} }
             ❌
         }
-        Expr.ExSelon(mode, cible, branches) -> {
+        Expr.ExSelon(mode, cible, branches, _) -> {
             si mode == ModePassage.ModeMut ou mode == ModePassage.ModePrendre {
                 selon racine_expr(cible) {
                     Présent(r) -> { si r == nom { rendre ✅ } }
@@ -2585,9 +2599,9 @@ fonc expr_mute_ou_deplace_var(e: Expr, nom: Chaîne) : bool {
             }
             ❌
         }
-        Expr.ExTant(cond, corps) -> expr_mute_ou_deplace_var(cond, nom) ou bloc_mute_var_apres(corps, 0, nom)
-        Expr.ExBoucle(corps) -> bloc_mute_var_apres(corps, 0, nom)
-        Expr.ExPour(mode, _, iter, corps) -> {
+        Expr.ExTant(cond, corps, _) -> expr_mute_ou_deplace_var(cond, nom) ou bloc_mute_var_apres(corps, 0, nom)
+        Expr.ExBoucle(corps, _) -> bloc_mute_var_apres(corps, 0, nom)
+        Expr.ExPour(mode, _, iter, corps, _) -> {
             si mode == ModePassage.ModeMut ou mode == ModePassage.ModePrendre {
                 selon racine_expr(iter) {
                     Présent(r) -> { si r == nom { rendre ✅ } }
@@ -2596,8 +2610,8 @@ fonc expr_mute_ou_deplace_var(e: Expr, nom: Chaîne) : bool {
             }
             expr_mute_ou_deplace_var(iter, nom) ou bloc_mute_var_apres(corps, 0, nom)
         }
-        Expr.ExRendre(opt) -> selon opt { Présent(v) -> expr_mute_ou_deplace_var(v, nom), _ -> ❌ }
-        Expr.ExRompre(opt) -> selon opt { Présent(v) -> expr_mute_ou_deplace_var(v, nom), _ -> ❌ }
+        Expr.ExRendre(opt, _) -> selon opt { Présent(v) -> expr_mute_ou_deplace_var(v, nom), _ -> ❌ }
+        Expr.ExRompre(opt, _) -> selon opt { Présent(v) -> expr_mute_ou_deplace_var(v, nom), _ -> ❌ }
         _ -> ❌
     }
 }
@@ -2605,18 +2619,18 @@ fonc expr_mute_ou_deplace_var(e: Expr, nom: Chaîne) : bool {
 fonc bloc_mute_var_apres(b: Bloc, debut_idx: n64, nom: Chaîne) : bool {
     pour i dans debut_idx..b.instructions.longueur() {
         selon b.instructions[i] {
-            Instruction.InstSoit(_, n, _, val) -> {
+            Instruction.InstSoit(_, n, _, val, _) -> {
                 si expr_mute_ou_deplace_var(val, nom) { rendre ✅ }
                 si n == nom { rendre ❌ }
             }
-            Instruction.InstAssign(cible, _, val) -> {
+            Instruction.InstAssign(cible, _, val, _) -> {
                 selon racine_expr(cible) {
                     Présent(r) -> { si r == nom { rendre ✅ } }
                     _ -> {}
                 }
                 si expr_mute_ou_deplace_var(val, nom) { rendre ✅ }
             }
-            Instruction.InstExpr(e) -> {
+            Instruction.InstExpr(e, _) -> {
                 si expr_mute_ou_deplace_var(e, nom) { rendre ✅ }
             }
         }
@@ -2629,37 +2643,37 @@ fonc bloc_mute_var_apres(b: Bloc, debut_idx: n64, nom: Chaîne) : bool {
 
 fonc expr_echappe_var(reg: Registre, e: Expr, nom: Chaîne) : bool {
     selon e {
-        Expr.ExRendre(opt) -> selon opt { Présent(v) -> expr_utilise_var(v, nom), _ -> ❌ }
-        Expr.ExRompre(opt) -> selon opt { Présent(v) -> expr_utilise_var(v, nom), _ -> ❌ }
-        Expr.ExVisage(sub, v) -> v.absence != Reaction.Observer et expr_utilise_var(sub, nom)
-        Expr.ExPresent(sub) -> expr_utilise_var(sub, nom)
-        Expr.ExInitStruct(_, champs) -> {
+        Expr.ExRendre(opt, _) -> selon opt { Présent(v) -> expr_utilise_var(v, nom), _ -> ❌ }
+        Expr.ExRompre(opt, _) -> selon opt { Présent(v) -> expr_utilise_var(v, nom), _ -> ❌ }
+        Expr.ExVisage(sub, v, _) -> v.absence != Reaction.Observer et expr_utilise_var(sub, nom)
+        Expr.ExPresent(sub, _) -> expr_utilise_var(sub, nom)
+        Expr.ExInitStruct(_, champs, _) -> {
             pour c dans champs {
                 si expr_utilise_var(c.valeur, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExListeLit(elems) -> {
+        Expr.ExListeLit(elems, _) -> {
             pour x dans elems {
                 si expr_utilise_var(x, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExTableauRep(v, _, _) -> expr_utilise_var(v, nom)
-        Expr.ExVarianteCourte(_, args) -> {
+        Expr.ExTableauRep(v, _, _, _) -> expr_utilise_var(v, nom)
+        Expr.ExVarianteCourte(_, args, _) -> {
             pour a dans args {
                 si expr_utilise_var(a, nom) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExAppel(fe, args) -> {
+        Expr.ExAppel(fe, args, _) -> {
             var est_esc = ❌
             selon fe {
-                Expr.ExChemin(b, m) -> {
+                Expr.ExChemin(b, m, _) -> {
                     si b == "Boîte" et m == "nouvelle" { est_esc = ✅ }
                     sinon si reg.trouver_enum(b).état() == ✅ { est_esc = ✅ }
                 }
-                Expr.ExIdent(fn_nom) -> {
+                Expr.ExIdent(fn_nom, _) -> {
                     selon reg.trouver_fonction(fn_nom) {
                         Présent(fi) -> {
                             pour ai dans 0..args.longueur() {
@@ -2685,7 +2699,7 @@ fonc expr_echappe_var(reg: Registre, e: Expr, nom: Chaîne) : bool {
             }
             ❌
         }
-        Expr.ExAppelMethode(rec, meth, args) -> {
+        Expr.ExAppelMethode(rec, meth, args, _) -> {
             si meth == "pousser" et args.longueur() > 0 {
                 si expr_utilise_var(args[0].expr, nom) { rendre ✅ }
             }
@@ -2695,8 +2709,8 @@ fonc expr_echappe_var(reg: Registre, e: Expr, nom: Chaîne) : bool {
             }
             ❌
         }
-        Expr.ExBloc(b) -> bloc_echappe_var_apres(reg, b, 0, nom)
-        Expr.ExSi(cond, alors, sinon_b, inc_b, conf_b) -> {
+        Expr.ExBloc(b, _) -> bloc_echappe_var_apres(reg, b, 0, nom)
+        Expr.ExSi(cond, alors, sinon_b, inc_b, conf_b, _) -> {
             si expr_echappe_var(reg, cond, nom) { rendre ✅ }
             si bloc_echappe_var_apres(reg, alors, 0, nom) { rendre ✅ }
             selon sinon_b { Présent(sb) -> { si expr_echappe_var(reg, sb, nom) { rendre ✅ } }, _ -> {} }
@@ -2704,7 +2718,7 @@ fonc expr_echappe_var(reg: Registre, e: Expr, nom: Chaîne) : bool {
             selon conf_b { Présent(cb) -> { si bloc_echappe_var_apres(reg, cb, 0, nom) { rendre ✅ } }, _ -> {} }
             ❌
         }
-        Expr.ExSelon(mode_s, cible, branches) -> {
+        Expr.ExSelon(mode_s, cible, branches, _) -> {
             si mode_s == ModePassage.ModePrendre {
                 selon racine_expr(cible) {
                     Présent(r) -> { si r == nom { rendre ✅ } }
@@ -2717,9 +2731,9 @@ fonc expr_echappe_var(reg: Registre, e: Expr, nom: Chaîne) : bool {
             }
             ❌
         }
-        Expr.ExTant(cond, corps) -> expr_echappe_var(reg, cond, nom) ou bloc_echappe_var_apres(reg, corps, 0, nom)
-        Expr.ExBoucle(corps) -> bloc_echappe_var_apres(reg, corps, 0, nom)
-        Expr.ExPour(mode_p, _, iter, corps) -> {
+        Expr.ExTant(cond, corps, _) -> expr_echappe_var(reg, cond, nom) ou bloc_echappe_var_apres(reg, corps, 0, nom)
+        Expr.ExBoucle(corps, _) -> bloc_echappe_var_apres(reg, corps, 0, nom)
+        Expr.ExPour(mode_p, _, iter, corps, _) -> {
             si mode_p == ModePassage.ModePrendre {
                 selon racine_expr(iter) {
                     Présent(r) -> { si r == nom { rendre ✅ } }
@@ -2728,7 +2742,7 @@ fonc expr_echappe_var(reg: Registre, e: Expr, nom: Chaîne) : bool {
             }
             expr_echappe_var(reg, iter, nom) ou bloc_echappe_var_apres(reg, corps, 0, nom)
         }
-        Expr.ExAttraper(sub, _, corps) -> expr_echappe_var(reg, sub, nom) ou bloc_echappe_var_apres(reg, corps, 0, nom)
+        Expr.ExAttraper(sub, _, corps, _) -> expr_echappe_var(reg, sub, nom) ou bloc_echappe_var_apres(reg, corps, 0, nom)
         _ -> ❌
     }
 }
@@ -2736,14 +2750,14 @@ fonc expr_echappe_var(reg: Registre, e: Expr, nom: Chaîne) : bool {
 fonc bloc_echappe_var_apres(reg: Registre, b: Bloc, debut_idx: n64, nom: Chaîne) : bool {
     pour i dans debut_idx..b.instructions.longueur() {
         selon b.instructions[i] {
-            Instruction.InstSoit(_, n, _, val) -> {
+            Instruction.InstSoit(_, n, _, val, _) -> {
                 si expr_echappe_var(reg, val, nom) { rendre ✅ }
                 si n == nom { rendre ❌ }
             }
-            Instruction.InstAssign(_, _, val) -> {
+            Instruction.InstAssign(_, _, val, _) -> {
                 si expr_utilise_var(val, nom) { rendre ✅ }
             }
-            Instruction.InstExpr(e) -> {
+            Instruction.InstExpr(e, _) -> {
                 si expr_echappe_var(reg, e, nom) { rendre ✅ }
             }
         }
@@ -2752,8 +2766,8 @@ fonc bloc_echappe_var_apres(reg: Registre, b: Bloc, debut_idx: n64, nom: Chaîne
         Présent(fin) -> {
             si expr_echappe_var(reg, fin, nom) { rendre ✅ }
             selon fin {
-                Expr.ExIdent(n) -> n == nom
-                Expr.ExSelon(_, cible, _) -> {
+                Expr.ExIdent(n, _) -> n == nom
+                Expr.ExSelon(_, cible, _, _) -> {
                     selon racine_expr(cible) {
                         Présent(r) -> r == nom
                         _ -> ❌
@@ -2768,14 +2782,14 @@ fonc bloc_echappe_var_apres(reg: Registre, b: Bloc, debut_idx: n64, nom: Chaîne
 
 fonc collecter_ancres_ombre(reg: Registre, e: Expr, mut out: Liste[Chaîne]) : bool {
     selon e {
-        Expr.ExIdent(n) -> {
+        Expr.ExIdent(n, _) -> {
             si est_nom_type_statique(reg, n) ou reg.trouver_globale(n).état() == ✅ {
                 rendre ❌
             }
             out.pousser_unique_chaine(n)
             ✅
         }
-        Expr.ExChamp(_, _) -> {
+        Expr.ExChamp(_, _, _) -> {
             selon racine_expr(e) {
                 Présent(r) -> {
                     si est_nom_type_statique(reg, r) ou reg.trouver_globale(r).état() == ✅ {
@@ -2787,7 +2801,7 @@ fonc collecter_ancres_ombre(reg: Registre, e: Expr, mut out: Liste[Chaîne]) : b
                 _ -> ❌
             }
         }
-        Expr.ExIndex(_, _) -> {
+        Expr.ExIndex(_, _, _) -> {
             selon racine_expr(e) {
                 Présent(r) -> {
                     si est_nom_type_statique(reg, r) ou reg.trouver_globale(r).état() == ✅ {
@@ -2799,17 +2813,17 @@ fonc collecter_ancres_ombre(reg: Registre, e: Expr, mut out: Liste[Chaîne]) : b
                 _ -> ❌
             }
         }
-        Expr.ExInitStruct(_, champs) -> {
+        Expr.ExInitStruct(_, champs, _) -> {
             pour c dans champs {
                 selon c.valeur {
-                    Expr.ExEntier(_) -> {}
-                    Expr.ExFlottant(_) -> {}
-                    Expr.ExCar(_) -> {}
-                    Expr.ExVrai -> {}
-                    Expr.ExFaux -> {}
-                    Expr.ExInconnu -> {}
-                    Expr.ExConflit -> {}
-                    Expr.ExAucun -> {}
+                    Expr.ExEntier(_, _) -> {}
+                    Expr.ExFlottant(_, _) -> {}
+                    Expr.ExCar(_, _) -> {}
+                    Expr.ExVrai(_) -> {}
+                    Expr.ExFaux(_) -> {}
+                    Expr.ExInconnu(_) -> {}
+                    Expr.ExConflit(_) -> {}
+                    Expr.ExAucun(_) -> {}
                     _ -> {
                         si non collecter_ancres_ombre(reg, c.valeur, mut out) {
                             rendre ❌
@@ -2819,7 +2833,7 @@ fonc collecter_ancres_ombre(reg: Registre, e: Expr, mut out: Liste[Chaîne]) : b
             }
             ✅
         }
-        Expr.ExPresent(sub) -> collecter_ancres_ombre(reg, sub, mut out)
+        Expr.ExPresent(sub, _) -> collecter_ancres_ombre(reg, sub, mut out)
         _ -> ❌
     }
 }
@@ -2835,8 +2849,8 @@ fonc selon_est_auto_prendre(mode: ModePassage, cible: Expr, branches: Liste[Bran
 
 fonc expr_cible_dernier_souffle(e: Expr) : ~Chaîne {
     selon e {
-        Expr.ExIdent(n) -> Présent(n.cloner())
-        Expr.ExSelon(mode, cible, branches) -> {
+        Expr.ExIdent(n, _) -> Présent(n.cloner())
+        Expr.ExSelon(mode, cible, branches, _) -> {
             si mode == ModePassage.ModePret {
                 var a_oct = ❌
                 pour br dans branches {
@@ -2957,7 +2971,7 @@ fonc deplacer_var(mut ceci: Verificateur, reg: Registre, nom: Chaîne) : ErreurC
 
 fonc deviner_ty_appel(ceci: Verificateur, reg: Registre, fe: Expr, args: Liste[ArgAppel]) : Ty {
     selon fe {
-        Expr.ExIdent(fn_nom) -> {
+        Expr.ExIdent(fn_nom, _) -> {
             selon ceci.chercher(fn_nom) {
                 Présent(vi) -> selon ceci.vars[vi].ty {
                     Ty.TyFoncPtr(_, _, _, ret) -> rendre deref_ty(ret)
@@ -2978,7 +2992,7 @@ fonc deviner_ty_appel(ceci: Verificateur, reg: Registre, fe: Expr, args: Liste[A
             }
             Ty.TyE64
         }
-        Expr.ExChemin(b, m) -> {
+        Expr.ExChemin(b, m, _) -> {
             si b == "Boîte" et m == "nouvelle" { rendre Ty.TyBoite(Boîte.nouvelle(Ty.TyE64)) }
             si b == "Liste" et m == "nouvelle" { rendre Ty.TyListe(Boîte.nouvelle(Ty.TyE64)) }
             si b == "Chaîne" et m == "nouvelle" { rendre Ty.TyChaine }
@@ -2987,7 +3001,7 @@ fonc deviner_ty_appel(ceci: Verificateur, reg: Registre, fe: Expr, args: Liste[A
             si b == "Fichier" et m == "lire" { rendre Ty.TyUnionErreur(Présent("ErreurIO"), Boîte.nouvelle(Ty.TyChaine)) }
             si b == "Fichier" et m == "écrire_exécutable" { rendre Ty.TyUnionErreur(Présent("ErreurIO"), Boîte.nouvelle(Ty.TyRien)) }
             si m == "essayer_depuis" {
-                fixe te = TypeExpr.TyNomme(b.cloner(), Liste.nouvelle())
+                fixe te = TypeExpr.TyNomme(b.cloner(), Liste.nouvelle(), emplacement_vide())
                 selon ty_resoudre_souple(reg, te) {
                     Présent(t) -> rendre Ty.TyUnionErreur(Présent("ErreurConversion"), Boîte.nouvelle(t.cloner()))
                     _ -> {}
@@ -3043,8 +3057,8 @@ fonc deviner_ty_appel(ceci: Verificateur, reg: Registre, fe: Expr, args: Liste[A
 
 fonc type_source_visage(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
     selon e {
-        Expr.ExAucun -> Ty.TyTernaire(Boîte.nouvelle(Ty.TyE64))
-        Expr.ExAttente -> Ty.TyTernaire(Boîte.nouvelle(Ty.TyE64))
+        Expr.ExAucun(_) -> Ty.TyTernaire(Boîte.nouvelle(Ty.TyE64))
+        Expr.ExAttente(_) -> Ty.TyTernaire(Boîte.nouvelle(Ty.TyE64))
         _ -> ceci.deviner_ty(reg, e)
     }
 }
@@ -3099,15 +3113,15 @@ fonc verifier_visage(t: Ty, v: Visage, retour: Ty) : ErreurCompil!rien {
 
 fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
     selon e {
-        Expr.ExEntier(_) -> Ty.TyE64
-        Expr.ExFlottant(_) -> Ty.TyF64
-        Expr.ExUniteLit(sub, nom) -> {
+        Expr.ExEntier(_, _) -> Ty.TyE64
+        Expr.ExFlottant(_, _) -> Ty.TyF64
+        Expr.ExUniteLit(sub, nom, _) -> {
             selon reg.trouver_unite(nom) {
                 Présent(ui) -> {
                     fixe info = reg.unites[ui].cloner()
                     var est_fl = ❌
                     selon deref_expr(sub) {
-                        Expr.ExFlottant(_) -> { est_fl = ✅ }
+                        Expr.ExFlottant(_, _) -> { est_fl = ✅ }
                         _ -> {}
                     }
                     fixe base = si est_fl ou info.facteur_den > 1 { Ty.TyF64 } sinon { Ty.TyE64 }
@@ -3116,12 +3130,12 @@ fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
                 _ -> Ty.TyE64
             }
         }
-        Expr.ExCar(_) -> Ty.TyCar
-        Expr.ExVrai -> Ty.TyBool
-        Expr.ExFaux -> Ty.TyBool
-        Expr.ExInconnu -> Ty.TyTri
-        Expr.ExConflit -> Ty.TyBelnap
-        Expr.ExIdent(nom) -> {
+        Expr.ExCar(_, _) -> Ty.TyCar
+        Expr.ExVrai(_) -> Ty.TyBool
+        Expr.ExFaux(_) -> Ty.TyBool
+        Expr.ExInconnu(_) -> Ty.TyTri
+        Expr.ExConflit(_) -> Ty.TyBelnap
+        Expr.ExIdent(nom, _) -> {
             si nom == "flou" { rendre Ty.TyFlou }
             si nom == "complexe" { rendre Ty.TyComplexe }
             si nom == "quaternion" { rendre Ty.TyQuaternion }
@@ -3146,18 +3160,18 @@ fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
             }
             Ty.TyE64
         }
-        Expr.ExChaine(_) -> Ty.TyChaine
-        Expr.ExPresent(sub) -> Ty.TyTernaire(Boîte.nouvelle(ceci.deviner_ty(reg, sub)))
-        Expr.ExVisage(sub, v) -> type_visage(ceci.type_source_visage(reg, sub), v)
-        Expr.ExEssayer(sub) -> selon ceci.deviner_ty(reg, sub) {
+        Expr.ExChaine(_, _) -> Ty.TyChaine
+        Expr.ExPresent(sub, _) -> Ty.TyTernaire(Boîte.nouvelle(ceci.deviner_ty(reg, sub)))
+        Expr.ExVisage(sub, v, _) -> type_visage(ceci.type_source_visage(reg, sub), v)
+        Expr.ExEssayer(sub, _) -> selon ceci.deviner_ty(reg, sub) {
             Ty.TyUnionErreur(_, ok) -> deref_ty(ok)
             _ -> Ty.TyE64
         }
-        Expr.ExAttraper(sub, _, _) -> selon ceci.deviner_ty(reg, sub) {
+        Expr.ExAttraper(sub, _, _, _) -> selon ceci.deviner_ty(reg, sub) {
             Ty.TyUnionErreur(_, ok) -> deref_ty(ok)
             _ -> Ty.TyE64
         }
-        Expr.ExListeLit(elems) -> {
+        Expr.ExListeLit(elems, _) -> {
             si elems.est_vide() {
                 rendre Ty.TyListe(Boîte.nouvelle(Ty.TyE64))
             }
@@ -3170,20 +3184,20 @@ fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
             }
             Ty.TyListe(Boîte.nouvelle(t0))
         }
-        Expr.ExTableauRep(e0, n_lit, n_nom) -> {
+        Expr.ExTableauRep(e0, n_lit, n_nom, _) -> {
             fixe t0 = ceci.deviner_ty(reg, e0)
             fixe n = reg.resoudre_taille_tableau(n_lit, n_nom) attraper _ { rendre Ty.TyTableau(Boîte.nouvelle(t0.cloner()), 1) }
             Ty.TyTableau(Boîte.nouvelle(t0), n)
         }
-        Expr.ExTailleDe(_) -> Ty.TyN64
-        Expr.ExAlignDe(_) -> Ty.TyN64
-        Expr.ExInitStruct(n, _) -> Ty.TyStruct(n.cloner())
-        Expr.ExChemin(b, _) -> selon reg.trouver_enum(b) {
+        Expr.ExTailleDe(_, _) -> Ty.TyN64
+        Expr.ExAlignDe(_, _) -> Ty.TyN64
+        Expr.ExInitStruct(n, _, _) -> Ty.TyStruct(n.cloner())
+        Expr.ExChemin(b, _, _) -> selon reg.trouver_enum(b) {
             Présent(_) -> Ty.TyEnum(b.cloner())
             _ -> Ty.TyE64
         }
-        Expr.ExVarianteCourte(_, _) -> Ty.TyE64
-        Expr.ExChamp(sub, champ) -> {
+        Expr.ExVarianteCourte(_, _, _) -> Ty.TyE64
+        Expr.ExChamp(sub, champ, _) -> {
             selon nom_ident_expr(sub) {
                 Présent(bn) -> {
                     si ceci.chercher(bn).état() == ❌ {
@@ -3219,7 +3233,7 @@ fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
                 _ -> Ty.TyE64
             }
         }
-        Expr.ExIndex(sub, _) -> {
+        Expr.ExIndex(sub, _, _) -> {
             fixe bt = ceci.deviner_ty(reg, sub)
             selon bt {
                 Ty.TyListe(elem) -> deref_ty(elem)
@@ -3228,12 +3242,12 @@ fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
                 _ -> Ty.TyE64
             }
         }
-        Expr.ExComme(_, te) -> selon ty_resoudre_souple(reg, te) {
+        Expr.ExComme(_, te, _) -> selon ty_resoudre_souple(reg, te) {
             Présent(t) -> t.cloner()
             _ -> Ty.TyE64
         }
-        Expr.ExUnaire(_, sub) -> ceci.deviner_ty(reg, sub)
-        Expr.ExBinaire(op, g, d) -> {
+        Expr.ExUnaire(_, sub, _) -> ceci.deviner_ty(reg, sub)
+        Expr.ExBinaire(op, g, d, _) -> {
             si op == OpBinaire.OpEt ou op == OpBinaire.OpOu {
                 fixe gt = ceci.deviner_ty(reg, g)
                 fixe dt = ceci.deviner_ty(reg, d)
@@ -3269,20 +3283,20 @@ fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
             si non ty_egaux(gt, Ty.TyE64) { rendre gt }
             dt
         }
-        Expr.ExAppel(fonc_e, args) -> ceci.deviner_ty_appel(reg, fonc_e, args)
-        Expr.ExNonSur(b) -> selon b.finale {
+        Expr.ExAppel(fonc_e, args, _) -> ceci.deviner_ty_appel(reg, fonc_e, args)
+        Expr.ExNonSur(b, _) -> selon b.finale {
             Présent(fin) -> ceci.deviner_ty(reg, fin)
             _ -> Ty.TyRien
         }
-        Expr.ExBloc(b) -> selon b.finale {
+        Expr.ExBloc(b, _) -> selon b.finale {
             Présent(fin) -> ceci.deviner_ty(reg, fin)
             _ -> Ty.TyRien
         }
-        Expr.ExAppelMethode(rec, meth, args) -> {
+        Expr.ExAppelMethode(rec, meth, args, _) -> {
             selon nom_ident_expr(rec) {
                 Présent(bn) -> {
                     si ceci.chercher(bn).état() == ❌ et est_nom_type_statique(reg, bn) {
-                        rendre ceci.deviner_ty_appel(reg, Expr.ExChemin(bn.cloner(), meth.cloner()), args)
+                        rendre ceci.deviner_ty_appel(reg, Expr.ExChemin(bn.cloner(), meth.cloner(), emplacement_vide()), args)
                     }
                 }
                 _ -> {}
@@ -3376,38 +3390,45 @@ fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
 
 fonc expr_type_sure(ceci: Verificateur, e: Expr) : bool {
     selon e {
-        Expr.ExEntier(_) -> ✅
-        Expr.ExFlottant(_) -> ✅
-        Expr.ExUniteLit(_, _) -> ✅
-        Expr.ExChaine(_) -> ✅
-        Expr.ExCar(_) -> ✅
-        Expr.ExVrai -> ✅
-        Expr.ExFaux -> ✅
-        Expr.ExInconnu -> ✅
-        Expr.ExConflit -> ✅
-        Expr.ExAttente -> ✅
-        Expr.ExAucun -> ✅
-        Expr.ExPresent(_) -> ✅
-        Expr.ExListeLit(_) -> ✅
-        Expr.ExTableauRep(_, _, _) -> ✅
-        Expr.ExTailleDe(_) -> ✅
-        Expr.ExAlignDe(_) -> ✅
-        Expr.ExIdent(nom) -> selon ceci.chercher(nom) {
+        Expr.ExEntier(_, _) -> ✅
+        Expr.ExFlottant(_, _) -> ✅
+        Expr.ExUniteLit(_, _, _) -> ✅
+        Expr.ExChaine(_, _) -> ✅
+        Expr.ExCar(_, _) -> ✅
+        Expr.ExVrai(_) -> ✅
+        Expr.ExFaux(_) -> ✅
+        Expr.ExInconnu(_) -> ✅
+        Expr.ExConflit(_) -> ✅
+        Expr.ExAttente(_) -> ✅
+        Expr.ExAucun(_) -> ✅
+        Expr.ExPresent(_, _) -> ✅
+        Expr.ExListeLit(_, _) -> ✅
+        Expr.ExTableauRep(_, _, _, _) -> ✅
+        Expr.ExTailleDe(_, _) -> ✅
+        Expr.ExAlignDe(_, _) -> ✅
+        Expr.ExIdent(nom, _) -> selon ceci.chercher(nom) {
             Présent(i) -> ceci.vars[i].ty_sure
             _ -> ❌
         }
-        Expr.ExChemin(_, _) -> ✅
-        Expr.ExComme(_, _) -> ✅
-        Expr.ExChamp(sub, _) -> ceci.expr_type_sure(sub)
-        Expr.ExIndex(sub, _) -> ceci.expr_type_sure(sub)
+        Expr.ExChemin(_, _, _) -> ✅
+        Expr.ExComme(_, _, _) -> ✅
+        Expr.ExChamp(sub, _, _) -> ceci.expr_type_sure(sub)
+        Expr.ExIndex(sub, _, _) -> ceci.expr_type_sure(sub)
         _ -> ❌
     }
 }
 
 fonc verifier_attendu_enveloppe(ceci: Verificateur, reg: Registre, att: Ty, e: Expr) : ErreurCompil!rien {
+    ceci.verifier_attendu_enveloppe_interne(reg, att, e) attraper erreur_loc {
+        joindre_diagnostic(emplacement_expr(e))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc verifier_attendu_enveloppe_interne(ceci: Verificateur, reg: Registre, att: Ty, e: Expr) : ErreurCompil!rien {
     si ty_egaux(att, Ty.TyLibre) { rendre }
     selon e {
-        Expr.ExVisage(_, _) -> {
+        Expr.ExVisage(_, _, _) -> {
             fixe obtenu = ceci.deviner_ty(reg, e)
             si non ty_egaux(att, obtenu) et non ty_egaux(att, Ty.TyRien) {
                 var msg = "résultat du visage incompatible, attendu "
@@ -3424,7 +3445,7 @@ fonc verifier_attendu_enveloppe(ceci: Verificateur, reg: Registre, att: Ty, e: E
     selon att {
         Ty.TyTableau(t_el, n_el) -> {
             selon e {
-                Expr.ExListeLit(elems) -> {
+                Expr.ExListeLit(elems, _) -> {
                     si elems.longueur() != n_el {
                         var msg = "taille de tableau invalide : attendu "
                         msg.pousser(n64_vers_chaine(n_el))
@@ -3438,7 +3459,7 @@ fonc verifier_attendu_enveloppe(ceci: Verificateur, reg: Registre, att: Ty, e: E
                     }
                     rendre
                 }
-                Expr.ExTableauRep(val_e, n_lit, n_nom) -> {
+                Expr.ExTableauRep(val_e, n_lit, n_nom, _) -> {
                     fixe rn = essayer reg.resoudre_taille_tableau(n_lit, n_nom)
                     si rn != n_el {
                         var msg = "taille de tableau invalide : attendu "
@@ -3517,10 +3538,10 @@ fonc verifier_attendu_enveloppe(ceci: Verificateur, reg: Registre, att: Ty, e: E
     }
     ((( att contient une enveloppe : examiner la forme de la valeur )))
     selon e {
-        Expr.ExAucun -> {}
-        Expr.ExAttente -> {}
-        Expr.ExInconnu -> {}
-        Expr.ExPresent(sub) -> {
+        Expr.ExAucun(_) -> {}
+        Expr.ExAttente(_) -> {}
+        Expr.ExInconnu(_) -> {}
+        Expr.ExPresent(sub, _) -> {
             var inner_att: ~Ty = Aucun
             selon att {
                 Ty.TyTernaire(t) -> { inner_att = Présent(deref_ty(t)) }
@@ -3535,7 +3556,7 @@ fonc verifier_attendu_enveloppe(ceci: Verificateur, reg: Registre, att: Ty, e: E
                 _ -> {}
             }
         }
-        Expr.ExListeLit(elems) -> {
+        Expr.ExListeLit(elems, _) -> {
             selon att {
                 Ty.TyListe(t) -> {
                     pour el dans elems {
@@ -3558,7 +3579,7 @@ fonc verifier_attendu_enveloppe(ceci: Verificateur, reg: Registre, att: Ty, e: E
                 _ -> {}
             }
         }
-        Expr.ExTableauRep(val_e, n_lit, n_nom) -> {
+        Expr.ExTableauRep(val_e, n_lit, n_nom, _) -> {
             selon att {
                 Ty.TyTableau(t, n) -> {
                     fixe rn = essayer reg.resoudre_taille_tableau(n_lit, n_nom)
@@ -3575,7 +3596,7 @@ fonc verifier_attendu_enveloppe(ceci: Verificateur, reg: Registre, att: Ty, e: E
                 _ -> {}
             }
         }
-        Expr.ExAppel(fe, _) -> {
+        Expr.ExAppel(fe, _, _) -> {
             si non appel_endian_depuis(fe) {
                 fixe vty = ceci.deviner_ty(reg, e)
                 si expr_ty_fiable(e) et non ty_egaux(vty, att) {
@@ -3583,7 +3604,7 @@ fonc verifier_attendu_enveloppe(ceci: Verificateur, reg: Registre, att: Ty, e: E
                 }
             }
         }
-        Expr.ExInitStruct(nom, champs) -> {
+        Expr.ExInitStruct(nom, champs, _) -> {
             selon reg.trouver_struct(nom) {
                 Présent(si_idx) -> {
                     pour f_init dans champs {
@@ -3741,7 +3762,7 @@ fonc verifier_retour_finale(ceci: Verificateur, reg: Registre, ret_ty: Ty, b: Bl
     fixe att = type_attendu_retour(ret_ty)
     selon b.finale {
         Présent(fin) -> selon deref_expr(fin) {
-            Expr.ExVisage(_, _) -> {} ((( Vérifié avant la fermeture du bloc. )))
+            Expr.ExVisage(_, _, _) -> {} ((( Vérifié avant la fermeture du bloc. )))
             _ -> essayer ceci.verifier_attendu_enveloppe(reg, att, fin)
         }
         _ -> {}
@@ -3790,7 +3811,7 @@ fonc verifier_appel_enveloppe(ceci: Verificateur, reg: Registre, base: Chaîne, 
         fixe t1 = ceci.deviner_ty(reg, args[1].expr)
         si ty_egaux(t1, Ty.TyN64) { t1_ok = ✅ }
         selon args[1].expr {
-            Expr.ExEntier(_) -> { t1_ok = ✅ }
+            Expr.ExEntier(_, _) -> { t1_ok = ✅ }
             _ -> {}
         }
         si non t1_ok {
@@ -3807,10 +3828,17 @@ fonc verifier_appel_enveloppe(ceci: Verificateur, reg: Registre, base: Chaîne, 
 }
 
 fonc verifier_contexte_depuis_octets(ceci: Verificateur, ty_ann: ~TypeExpr, val: Expr) : ErreurCompil!rien {
+    ceci.verifier_contexte_depuis_octets_interne(ty_ann, val) attraper erreur_loc {
+        joindre_diagnostic(emplacement_expr(val))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc verifier_contexte_depuis_octets_interne(ceci: Verificateur, ty_ann: ~TypeExpr, val: Expr) : ErreurCompil!rien {
     selon ty_ann {
         Présent(_) -> {}
         _ -> selon val {
-            Expr.ExAppel(fe, _) -> {
+            Expr.ExAppel(fe, _, _) -> {
                 si appel_depuis_octets(fe) {
                     signaler_erreur("E0266", "impossible de déduire 'T' pour 'depuis_octets' sans type attendu '~Grand<T>' ou '~Petit<T>'")
                     ⚠️ ErreurCompil.Typage
@@ -3829,10 +3857,10 @@ fonc var_reassignee_autre_type(ceci: Verificateur, reg: Registre, b: Bloc, nom: 
     si non ty_supporte_libre(init_ty) { rendre ❌ }
     pour inst dans b.instructions {
         selon inst {
-            Instruction.InstAssign(cible, op_opt, val) -> {
+            Instruction.InstAssign(cible, op_opt, val, _) -> {
                 selon op_opt {
                     Aucun -> selon cible {
-                        Expr.ExIdent(cn) -> {
+                        Expr.ExIdent(cn, _) -> {
                             si cn == nom {
                                 fixe vt = ceci.deviner_ty(reg, val)
                                 si ty_egaux(vt, Ty.TyLibre) { rendre ✅ }
@@ -3849,10 +3877,10 @@ fonc var_reassignee_autre_type(ceci: Verificateur, reg: Registre, b: Bloc, nom: 
                 }
                 si ceci.expr_reassigne_autre_type(reg, val, nom, init_ty) { rendre ✅ }
             }
-            Instruction.InstSoit(_, _, _, val) -> {
+            Instruction.InstSoit(_, _, _, val, _) -> {
                 si ceci.expr_reassigne_autre_type(reg, val, nom, init_ty) { rendre ✅ }
             }
-            Instruction.InstExpr(e) -> {
+            Instruction.InstExpr(e, _) -> {
                 si ceci.expr_reassigne_autre_type(reg, e, nom, init_ty) { rendre ✅ }
             }
         }
@@ -3865,25 +3893,25 @@ fonc var_reassignee_autre_type(ceci: Verificateur, reg: Registre, b: Bloc, nom: 
 
 fonc expr_reassigne_autre_type(ceci: Verificateur, reg: Registre, e: Expr, nom: Chaîne, init_ty: Ty) : bool {
     selon e {
-        Expr.ExBloc(b) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
-        Expr.ExNonSur(b) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
-        Expr.ExSi(_, a, s, inc, conf) -> {
+        Expr.ExBloc(b, _) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
+        Expr.ExNonSur(b, _) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
+        Expr.ExSi(_, a, s, inc, conf, _) -> {
             si ceci.var_reassignee_autre_type(reg, a, nom, init_ty) { rendre ✅ }
             selon s { Présent(se) -> si ceci.expr_reassigne_autre_type(reg, se, nom, init_ty) { rendre ✅ }, _ -> {} }
             selon inc { Présent(ib) -> si ceci.var_reassignee_autre_type(reg, ib, nom, init_ty) { rendre ✅ }, _ -> {} }
             selon conf { Présent(cb) -> si ceci.var_reassignee_autre_type(reg, cb, nom, init_ty) { rendre ✅ }, _ -> {} }
             ❌
         }
-        Expr.ExSelon(_, _, brs) -> {
+        Expr.ExSelon(_, _, brs, _) -> {
             pour br dans brs {
                 si ceci.expr_reassigne_autre_type(reg, br.corps, nom, init_ty) { rendre ✅ }
             }
             ❌
         }
-        Expr.ExTant(_, b) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
-        Expr.ExBoucle(b) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
-        Expr.ExPour(_, _, _, b) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
-        Expr.ExAttraper(_, _, b) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
+        Expr.ExTant(_, b, _) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
+        Expr.ExBoucle(b, _) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
+        Expr.ExPour(_, _, _, b, _) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
+        Expr.ExAttraper(_, _, b, _) -> ceci.var_reassignee_autre_type(reg, b, nom, init_ty)
         _ -> ❌
     }
 }
@@ -3896,7 +3924,7 @@ fonc verifier_bloc(mut ceci: Verificateur, reg: Registre, b: Bloc) : ErreurCompi
         si ceci.diverge { rompre }
         fixe inst = b.instructions[ii].cloner()
         selon inst {
-            Instruction.InstSoit(mutable, nom, ty_ann, val) -> {
+            Instruction.InstSoit(mutable, nom, ty_ann, val, _) -> {
                 var ann_ty: ~Ty = Aucun
                 selon ty_ann {
                     Présent(te) -> {
@@ -4004,19 +4032,22 @@ fonc verifier_bloc(mut ceci: Verificateur, reg: Registre, b: Bloc) : ErreurCompi
                     ))
                 }
             }
-            Instruction.InstAssign(cible, op_opt, val) -> {
+            Instruction.InstAssign(cible, op_opt, val, _) -> {
                 fixe cible_ty = ceci.deviner_ty(reg, cible)
                 selon op_opt {
                     Présent(_) -> {
                         si ty_contient_enveloppe(cible_ty) {
-                            essayer signaler_operateur_enveloppe(cible_ty)
+                            signaler_operateur_enveloppe(cible_ty) attraper err {
+                                joindre_diagnostic(emplacement_instruction(inst))
+                                ⚠️ err
+                            }
                         }
                     }
                     _ -> {}
                 }
                 fixe anc = ceci.cible_reinit.cloner()
                 selon cible {
-                    Expr.ExIdent(n) -> { ceci.cible_reinit = Présent(n.cloner()) }
+                    Expr.ExIdent(n, _) -> { ceci.cible_reinit = Présent(n.cloner()) }
                     _ -> {}
                 }
                 essayer ceci.verifier_expr_mode(reg, val, ModeConso.ConsoDonnee)
@@ -4030,7 +4061,7 @@ fonc verifier_bloc(mut ceci: Verificateur, reg: Registre, b: Bloc) : ErreurCompi
                         selon ceci.chercher(r) {
                             Présent(idx) -> {
                                 si ceci.vars[idx].verrou_lectures > 0 ou ceci.vars[idx].verrou_mut > 0 {
-                                    signaler_erreur("E0305", "impossible de muter une variable verrouillée par un emprunt")
+                                    signaler_erreur_a(emplacement_instruction(inst), "E0305", "impossible de muter une variable verrouillée par un emprunt")
                                     ⚠️ ErreurCompil.Propriete
                                 }
                                 ceci.vars[idx].etat = ✅
@@ -4041,7 +4072,7 @@ fonc verifier_bloc(mut ceci: Verificateur, reg: Registre, b: Bloc) : ErreurCompi
                                         var msg = "impossible de modifier '"
                                         msg.pousser(r)
                                         msg.pousser("' : globale immuable")
-                                        signaler_erreur("E0305", msg)
+                                        signaler_erreur_a(emplacement_instruction(inst), "E0305", msg)
                                         ⚠️ ErreurCompil.Propriete
                                     }
                                 }
@@ -4052,7 +4083,7 @@ fonc verifier_bloc(mut ceci: Verificateur, reg: Registre, b: Bloc) : ErreurCompi
                     _ -> {}
                 }
             }
-            Instruction.InstExpr(e) -> {
+            Instruction.InstExpr(e, _) -> {
                 essayer ceci.verifier_expr(reg, e, ❌)
             }
         }
@@ -4082,7 +4113,7 @@ fonc verifier_bloc(mut ceci: Verificateur, reg: Registre, b: Bloc) : ErreurCompi
                 essayer ceci.verifier_expr_mode(reg, fin, ModeConso.ConsoDonnee)
                 si ceci.scope_prof == 1 {
                     selon deref_expr(fin) {
-                        Expr.ExVisage(_, _) -> essayer ceci.verifier_attendu_enveloppe(reg, type_attendu_retour(ceci.retour_ty), fin)
+                        Expr.ExVisage(_, _, _) -> essayer ceci.verifier_attendu_enveloppe(reg, type_attendu_retour(ceci.retour_ty), fin)
                         _ -> {}
                     }
                 }
@@ -4115,8 +4146,15 @@ fonc verifier_bloc(mut ceci: Verificateur, reg: Registre, b: Bloc) : ErreurCompi
 }
 
 fonc verifier_appel_expr(mut ceci: Verificateur, reg: Registre, fe: Expr, args: Liste[ArgAppel]) : ErreurCompil!rien {
+    ceci.verifier_appel_expr_interne(reg, fe, args) attraper erreur_loc {
+        joindre_diagnostic(emplacement_expr(fe))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc verifier_appel_expr_interne(mut ceci: Verificateur, reg: Registre, fe: Expr, args: Liste[ArgAppel]) : ErreurCompil!rien {
         selon fe {
-            Expr.ExIdent(nom) -> {
+            Expr.ExIdent(nom, _) -> {
                 si nom == "afficher" ou nom == "écrire" ou nom == "afficher_erreur" ou nom == "écrire_erreur" {
                     si args.longueur() > 0 {
                         fixe at = ceci.deviner_ty(reg, args[0].expr)
@@ -4135,7 +4173,7 @@ fonc verifier_appel_expr(mut ceci: Verificateur, reg: Registre, fe: Expr, args: 
         essayer ceci.verifier_expr(reg, fe, ❌)
         essayer ceci.verifier_exclusivite(args)
         selon fe {
-            Expr.ExChemin(b, m) -> {
+            Expr.ExChemin(b, m, _) -> {
                 si b == "Grand" ou b == "Petit" {
                     essayer ceci.verifier_appel_enveloppe(reg, b, m, args)
                 }
@@ -4210,7 +4248,7 @@ fonc verifier_appel_expr(mut ceci: Verificateur, reg: Registre, fe: Expr, args: 
         var params_tys: Liste[Ty] = Liste.nouvelle()
         var tout_prendre = ❌
         selon fe {
-            Expr.ExIdent(fn_nom) -> {
+            Expr.ExIdent(fn_nom, _) -> {
                 var est_var_fn = ❌
                 selon ceci.chercher(fn_nom) {
                     Présent(vi) -> selon ceci.vars[vi].ty {
@@ -4258,7 +4296,7 @@ fonc verifier_appel_expr(mut ceci: Verificateur, reg: Registre, fe: Expr, args: 
                     }
                 }
             }
-            Expr.ExChemin(b, m) -> {
+            Expr.ExChemin(b, m, _) -> {
                 si (b == "Grand" ou b == "Petit") et (m == "depuis" ou m == "depuis_octets") {
                 } sinon si b == "PtrMut" et m == "depuis" {
                     modes_params.pousser(ModePassage.ModeMut)
@@ -4313,9 +4351,16 @@ fonc verifier_expr(mut ceci: Verificateur, reg: Registre, e: Expr, consommer: bo
 }
 
 fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_conso0: ModeConso) : ErreurCompil!rien {
+    ceci.verifier_expr_mode_interne(reg, e, mode_conso0) attraper erreur_loc {
+        joindre_diagnostic(emplacement_expr(e))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc verifier_expr_mode_interne(mut ceci: Verificateur, reg: Registre, e: Expr, mode_conso0: ModeConso) : ErreurCompil!rien {
     fixe mode_conso = si mode_conso0 == ModeConso.ConsoDonnee et ceci.lire_seul { ModeConso.ConsoLire } sinon { mode_conso0 }
     selon e {
-        Expr.ExIdent(nom) -> {
+        Expr.ExIdent(nom, _) -> {
             essayer ceci.verifier_vivant(nom)
             si mode_conso == ModeConso.ConsoStrict {
                 essayer ceci.deplacer_var(reg, nom)
@@ -4353,15 +4398,15 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
                 }
             }
         }
-        Expr.ExPresent(sub) -> essayer ceci.verifier_expr_mode(reg, sub, ModeConso.ConsoDonnee)
-        Expr.ExUnaire(_, sub) -> {
+        Expr.ExPresent(sub, _) -> essayer ceci.verifier_expr_mode(reg, sub, ModeConso.ConsoDonnee)
+        Expr.ExUnaire(_, sub, _) -> {
             fixe st = ceci.deviner_ty(reg, sub)
             si ty_porte_enveloppe_surface(st) {
                 essayer signaler_operateur_enveloppe(st)
             }
             essayer ceci.verifier_expr(reg, sub, ❌)
         }
-        Expr.ExUniteLit(sub, nom) -> {
+        Expr.ExUniteLit(sub, nom, _) -> {
             si reg.trouver_unite(nom).état() == ❌ {
                 var msg = "unité de mesure inconnue : '"
                 msg.pousser(nom)
@@ -4371,7 +4416,7 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
             }
             essayer ceci.verifier_expr(reg, sub, ❌)
         }
-        Expr.ExBinaire(op, g, d) -> {
+        Expr.ExBinaire(op, g, d, _) -> {
             fixe gt = ceci.deviner_ty(reg, g)
             fixe dt = ceci.deviner_ty(reg, d)
             si ty_porte_enveloppe_surface(gt) ou ty_porte_enveloppe_surface(dt) {
@@ -4413,7 +4458,7 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
             essayer ceci.verifier_expr(reg, g, ❌)
             essayer ceci.verifier_expr(reg, d, ❌)
         }
-        Expr.ExComme(sub, te) -> {
+        Expr.ExComme(sub, te, _) -> {
             fixe src_ty = ceci.deviner_ty(reg, sub)
             fixe vers_ty = essayer reg.resoudre_type(te)
             si ty_contient_enveloppe(src_ty) ou ty_contient_enveloppe(vers_ty) {
@@ -4445,13 +4490,13 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
             }
             essayer ceci.verifier_expr(reg, sub, ❌)
         }
-        Expr.ExBloc(b) -> essayer ceci.verifier_bloc(reg, b)
-        Expr.ExNonSur(b) -> {
+        Expr.ExBloc(b, _) -> essayer ceci.verifier_bloc(reg, b)
+        Expr.ExNonSur(b, _) -> {
             ceci.profondeur_non_sur += 1
             essayer ceci.verifier_bloc(reg, b)
             ceci.profondeur_non_sur -= 1
         }
-        Expr.ExSi(cond, alors, sinon_e, inc_b, conf_b) -> {
+        Expr.ExSi(cond, alors, sinon_e, inc_b, conf_b, _) -> {
             essayer ceci.verifier_expr(reg, cond, ❌)
             fixe cond_ty = ceci.deviner_ty(reg, cond)
             si ty_egaux(cond_ty, Ty.TyTri) {
@@ -4571,7 +4616,7 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
             }
             ceci.diverge = tous_div
         }
-        Expr.ExSelon(mode, cible, branches) -> {
+        Expr.ExSelon(mode, cible, branches, _) -> {
             var ds_cible = ❌
             selon expr_cible_dernier_souffle(cible) {
                 Présent(vn) -> {
@@ -4726,7 +4771,7 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
                     Motif.MotType(te, l) -> {
                         si non l.est_joker {
                             fixe rt = selon te {
-                                TypeExpr.TyNomme(tn, targs) -> {
+                                TypeExpr.TyNomme(tn, targs, _) -> {
                                     si tn == "Liste" et targs.est_vide() { Ty.TyListe(Boîte.nouvelle(Ty.TyLibre)) }
                                     sinon { essayer reg.resoudre_type(te) }
                                 }
@@ -4880,20 +4925,20 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
                 _ -> {}
             }
         }
-        Expr.ExTant(cond, corps) -> {
+        Expr.ExTant(cond, corps, _) -> {
             essayer ceci.verifier_expr(reg, cond, ❌)
             ceci.profondeur_boucle += 1
             essayer ceci.verifier_bloc(reg, corps)
             ceci.profondeur_boucle -= 1
             ceci.diverge = ❌
         }
-        Expr.ExBoucle(corps) -> {
+        Expr.ExBoucle(corps, _) -> {
             ceci.profondeur_boucle += 1
             essayer ceci.verifier_bloc(reg, corps)
             ceci.profondeur_boucle -= 1
             ceci.diverge = ❌
         }
-        Expr.ExPour(mode, vnom, iter, corps) -> {
+        Expr.ExPour(mode, vnom, iter, corps, _) -> {
             essayer ceci.verifier_expr(reg, iter, mode == ModePassage.ModePrendre)
             var v_idx: ~n64 = Aucun
             si mode != ModePassage.ModePrendre {
@@ -4955,12 +5000,12 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
                 _ -> {}
             }
         }
-        Expr.ExAppel(fonc_e, args) -> essayer ceci.verifier_appel_expr(reg, fonc_e, args)
-        Expr.ExAppelMethode(rec, meth, args) -> {
+        Expr.ExAppel(fonc_e, args, _) -> essayer ceci.verifier_appel_expr(reg, fonc_e, args)
+        Expr.ExAppelMethode(rec, meth, args, _) -> {
             selon nom_ident_expr(rec) {
                 Présent(bn) -> {
                     si ceci.chercher(bn).état() == ❌ et est_nom_type_statique(reg, bn) {
-                        rendre essayer ceci.verifier_appel_expr(reg, Expr.ExChemin(bn.cloner(), meth.cloner()), args)
+                        rendre essayer ceci.verifier_appel_expr(reg, Expr.ExChemin(bn.cloner(), meth.cloner(), emplacement_vide()), args)
                     }
                 }
                 _ -> {}
@@ -5173,12 +5218,12 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
                 }
             }
         }
-        Expr.ExVarianteCourte(_, vargs) -> {
+        Expr.ExVarianteCourte(_, vargs, _) -> {
             pour va dans vargs {
                 essayer ceci.verifier_expr_mode(reg, va, ModeConso.ConsoDonnee)
             }
         }
-        Expr.ExChamp(cible, _) -> {
+        Expr.ExChamp(cible, _, _) -> {
             selon nom_ident_expr(cible) {
                 Présent(bn) -> {
                     si ceci.chercher(bn).état() == ❌ et est_nom_type_statique(reg, bn) {
@@ -5196,7 +5241,7 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
                 }
             }
         }
-        Expr.ExIndex(cible, idx) -> {
+        Expr.ExIndex(cible, idx, _) -> {
             essayer ceci.verifier_expr(reg, cible, ❌)
             essayer ceci.verifier_expr(reg, idx, ❌)
             si mode_conso == ModeConso.ConsoDonnee et ceci.sans_evasion {
@@ -5207,7 +5252,7 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
                 }
             }
         }
-        Expr.ExInitStruct(nom, champs) -> {
+        Expr.ExInitStruct(nom, champs, _) -> {
             pour c dans champs {
                 essayer ceci.verifier_expr_mode(reg, c.valeur, ModeConso.ConsoDonnee)
             }
@@ -5228,37 +5273,37 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
                 _ -> {}
             }
         }
-        Expr.ExListeLit(elems) -> {
+        Expr.ExListeLit(elems, _) -> {
             pour x dans elems {
                 essayer ceci.verifier_expr_mode(reg, x, ModeConso.ConsoDonnee)
             }
         }
-        Expr.ExTableauRep(val_e, n_lit, n_nom) -> {
+        Expr.ExTableauRep(val_e, n_lit, n_nom, _) -> {
             fixe _ = essayer reg.resoudre_taille_tableau(n_lit, n_nom)
             essayer ceci.verifier_expr(reg, val_e, ❌)
         }
-        Expr.ExTailleDe(te) -> {
+        Expr.ExTailleDe(te, _) -> {
             fixe _ = essayer reg.resoudre_type(te)
         }
-        Expr.ExAlignDe(te) -> {
+        Expr.ExAlignDe(te, _) -> {
             fixe _ = essayer reg.resoudre_type(te)
         }
-        Expr.ExVisage(sub, v) -> {
+        Expr.ExVisage(sub, v, _) -> {
             fixe t = ceci.type_source_visage(reg, sub)
             essayer verifier_visage(t, v, ceci.retour_ty)
             fixe mode = si v.absence == Reaction.Observer { ModeConso.ConsoLire } sinon { ModeConso.ConsoDonnee }
             essayer ceci.verifier_expr_mode(reg, sub, mode)
         }
-        Expr.ExEssayer(sub) -> essayer ceci.verifier_expr(reg, sub, ❌)
-        Expr.ExAttraper(sub, _, corps) -> {
+        Expr.ExEssayer(sub, _) -> essayer ceci.verifier_expr(reg, sub, ❌)
+        Expr.ExAttraper(sub, _, corps, _) -> {
             essayer ceci.verifier_expr(reg, sub, ❌)
             essayer ceci.verifier_bloc(reg, corps)
         }
-        Expr.ExEchouer(sub) -> {
+        Expr.ExEchouer(sub, _) -> {
             essayer ceci.verifier_expr(reg, sub, ❌)
             ceci.diverge = ✅
         }
-        Expr.ExRendre(val) -> {
+        Expr.ExRendre(val, _) -> {
             selon val {
                 Présent(v) -> {
                     fixe anc = ceci.profondeur_boucle
@@ -5290,7 +5335,7 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
             }
             ceci.diverge = ✅
         }
-        Expr.ExRompre(val) -> {
+        Expr.ExRompre(val, _) -> {
             selon val {
                 Présent(v) -> {
                     fixe anc = ceci.profondeur_boucle
@@ -5302,10 +5347,10 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
             }
             ceci.diverge = ✅
         }
-        Expr.ExContinuer -> {
+        Expr.ExContinuer(_) -> {
             ceci.diverge = ✅
         }
-        Expr.ExPanique(msg) -> {
+        Expr.ExPanique(msg, _) -> {
             essayer ceci.verifier_expr(reg, msg, ❌)
             ceci.diverge = ✅
         }
@@ -5315,9 +5360,9 @@ fonc verifier_expr_mode(mut ceci: Verificateur, reg: Registre, e: Expr, mode_con
 
 fonc racine_expr(e: Expr) : ~Chaîne {
     selon e {
-        Expr.ExIdent(n) -> Présent(n.cloner())
-        Expr.ExChamp(sub, _) -> racine_expr(sub)
-        Expr.ExIndex(sub, _) -> racine_expr(sub)
+        Expr.ExIdent(n, _) -> Présent(n.cloner())
+        Expr.ExChamp(sub, _, _) -> racine_expr(sub)
+        Expr.ExIndex(sub, _, _) -> racine_expr(sub)
         _ -> Aucun
     }
 }

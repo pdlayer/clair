@@ -302,12 +302,13 @@ fonc dernier_est_nl(tokens: Liste[Token]) : bool {
     tokens[last].kind == TokKind.NouvelleLigne
 }
 
-fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
+fonc lexer_source(src: Chaîne, fichier: Chaîne) : ErreurCompil!Liste[Token] {
     var 🔍: Liste[Token] = Liste.nouvelle()
     fixe n = src.longueur()
     var pos: n64 = 0
 
     tant pos < n {
+        fixe origine = Emplacement(fichier: fichier.cloner(), octet: pos)
         fixe b = src.octet(pos)
 
         si est_espace(b) {
@@ -328,7 +329,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
         si b == 64 et pos + 1 < n et src.octet(pos + 1) == 40 {
             si pos + 5 >= n ou src.octet(pos + 3) != 95 ou src.octet(pos + 5) != 41 ou
                src.octet(pos + 2) > 127 ou src.octet(pos + 4) > 127 {
-                signaler_erreur("E0110", "visage ASCII attendu, par exemple @(o_O) ou @(T_T)")
+                signaler_erreur_a(origine, "E0110", "visage ASCII attendu, par exemple @(o_O) ou @(T_T)")
                 ⚠️ ErreurCompil.Lexicale
             }
             🔍.pousser(Token(kind: TokKind.Visage, texte: src.tranche(pos + 2, pos + 5),
@@ -362,7 +363,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
                 pos += 1
             }
             si prof > 0 {
-                signaler_erreur("E0001", "commentaire '((( ... )))' non fermé")
+                signaler_erreur_a(origine, "E0001", "commentaire '((( ... )))' non fermé")
                 ⚠️ ErreurCompil.Lexicale
             }
             si vu_nl et non dernier_est_nl(🔍) {
@@ -382,7 +383,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
                 pos += 1
             }
             si pos + 2 >= n {
-                signaler_erreur("E0005", "chaîne brute non fermée")
+                signaler_erreur_a(origine, "E0005", "chaîne brute non fermée")
                 ⚠️ ErreurCompil.Lexicale
             }
             🔍.pousser(Token(
@@ -420,7 +421,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
                     sinon si e == 48 { s.pousser_octet(0) }
                     sinon si e == 120 { ((( \xHH : un octet, sans réencodage UTF-8 )))
                         si pos + 1 >= n ou non est_hex(src.octet(pos)) ou non est_hex(src.octet(pos + 1)) {
-                            signaler_erreur("E0004", "deux chiffres hexadécimaux attendus après \\x")
+                            signaler_erreur_a(origine, "E0004", "deux chiffres hexadécimaux attendus après \\x")
                             ⚠️ ErreurCompil.Lexicale
                         }
                         fixe oct = (valeur_hex(src.octet(pos)) << 4) | valeur_hex(src.octet(pos + 1))
@@ -444,7 +445,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
                             pousser_utf8(mut s, cp)
                         }
                     } sinon {
-                        signaler_erreur("E0004", "séquence d'échappement inconnue dans une chaîne")
+                        signaler_erreur_a(origine, "E0004", "séquence d'échappement inconnue dans une chaîne")
                         ⚠️ ErreurCompil.Lexicale
                     }
                 } sinon {
@@ -452,7 +453,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
                 }
             }
             si non fermee {
-                signaler_erreur("E0005", "chaîne de caractères non fermée")
+                signaler_erreur_a(origine, "E0005", "chaîne de caractères non fermée")
                 ⚠️ ErreurCompil.Lexicale
             }
             🔍.pousser(Token(
@@ -492,7 +493,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
             si pos < n et src.octet(pos) == 39 {
                 pos += 1
             } sinon {
-                signaler_erreur("E0006", "littéral de caractère non fermé")
+                signaler_erreur_a(origine, "E0006", "littéral de caractère non fermé")
                 ⚠️ ErreurCompil.Lexicale
             }
             🔍.pousser(Token(
@@ -514,7 +515,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
                     fixe c = src.octet(pos)
                     si est_hex(c) {
                         si val > 0x0fffffffffffffff {
-                            signaler_erreur("E0007", "entier hexadécimal hors limites pour n64")
+                            signaler_erreur_a(origine, "E0007", "entier hexadécimal hors limites pour n64")
                             ⚠️ ErreurCompil.Lexicale
                         }
                         val = (val << 4) | valeur_hex(c)
@@ -540,7 +541,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
                     fixe c = src.octet(pos)
                     si c == 48 ou c == 49 {
                         si val > 0x7fffffffffffffff {
-                            signaler_erreur("E0007", "entier binaire hors limites pour n64")
+                            signaler_erreur_a(origine, "E0007", "entier binaire hors limites pour n64")
                             ⚠️ ErreurCompil.Lexicale
                         }
                         val = (val << 1) | ((c - 48) comme n64)
@@ -565,7 +566,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
                 fixe c = src.octet(pos)
                 si est_chiffre(c) {
                     si val > 1844674407370955161 ou (val == 1844674407370955161 et c > 53) {
-                        signaler_erreur("E0007", "entier décimal hors limites pour n64")
+                        signaler_erreur_a(origine, "E0007", "entier décimal hors limites pour n64")
                         ⚠️ ErreurCompil.Lexicale
                     }
                     val = val * 10 + ((c - 48) comme n64)
@@ -720,7 +721,10 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
                 }
                 _ -> {}
             }
-            fixe kind = essayer mot_cle_ou_ident(texte)
+            fixe kind = mot_cle_ou_ident(texte) attraper err {
+                joindre_diagnostic(origine)
+                ⚠️ err
+            }
             🔍.pousser(Token(
                 kind: kind,
                 texte: texte,
@@ -730,7 +734,7 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
             continuer
         }
 
-        signaler_erreur("E0002", "caractère inattendu dans la source")
+        signaler_erreur_a(origine, "E0002", "caractère inattendu dans la source")
         ⚠️ ErreurCompil.Lexicale
     }
 

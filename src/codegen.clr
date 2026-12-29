@@ -95,14 +95,14 @@ fonc deref_ty(t: Ty) : Ty {
 
 fonc entier_litteral_expr(e: Expr) : ~n64 {
     selon e {
-        Expr.ExEntier(v) -> Présent(v)
+        Expr.ExEntier(v, _) -> Présent(v)
         _ -> Aucun
     }
 }
 
 fonc est_entier_litteral_expr(e: Expr) : bool {
     selon e {
-        Expr.ExEntier(_) -> ✅
+        Expr.ExEntier(_, _) -> ✅
         _ -> ❌
     }
 }
@@ -469,6 +469,13 @@ fonc eval_const_entier_expr(ceci: Codegen, e: Expr) : n64 {
 }
 
 fonc eval_const_octets(ceci: Codegen, ty: Ty, e: Expr) : ErreurCompil!Liste[n8] {
+    ceci.eval_const_octets_interne(ty, e) attraper erreur_loc {
+        joindre_diagnostic(emplacement_expr(e))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc eval_const_octets_interne(ceci: Codegen, ty: Ty, e: Expr) : ErreurCompil!Liste[n8] {
     selon e {
         Expr.ExIdent(nom) -> {
             selon ceci.reg.trouver_globale(nom) {
@@ -725,7 +732,7 @@ fonc deviner_ty_ombre(ceci: Codegen, e: Expr) : ~Ty {
             Présent(r)
         }
         Expr.ExInitStruct(sn, _) -> Présent(Ty.TyStruct(sn.cloner()))
-        Expr.ExPresent(sub) -> selon ceci.deviner_ty_ombre(sub) {
+        Expr.ExPresent(sub, _) -> selon ceci.deviner_ty_ombre(sub) {
             Présent(it) -> Présent(Ty.TyTernaire(Boîte.nouvelle(it.cloner())))
             _ -> Aucun
         }
@@ -1756,7 +1763,7 @@ fonc emettre_bloc(mut ceci: Codegen, b: Bloc, attendu: ~Ty) : ErreurCompil!Val {
         si diverge { rompre }
         fixe inst = b.instructions[ii].cloner()
         selon inst {
-            Instruction.InstSoit(est_mut_inst, nom, ty_ann, val_e) -> {
+            Instruction.InstSoit(est_mut_inst, nom, ty_ann, val_e, _) -> {
                 var att: ~Ty = Aucun
                 selon ty_ann {
                     Présent(te) -> {
@@ -1769,9 +1776,9 @@ fonc emettre_bloc(mut ceci: Codegen, b: Bloc, attendu: ~Ty) : ErreurCompil!Val {
                 var ancres_cand: Liste[Chaîne] = Liste.nouvelle()
                 var val_est_lvalue = ❌
                 selon val_e {
-                    Expr.ExIdent(_) -> { val_est_lvalue = ✅ }
-                    Expr.ExChamp(_, _) -> { val_est_lvalue = ✅ }
-                    Expr.ExIndex(_, _) -> { val_est_lvalue = ✅ }
+                    Expr.ExIdent(_, _) -> { val_est_lvalue = ✅ }
+                    Expr.ExChamp(_, _, _) -> { val_est_lvalue = ✅ }
+                    Expr.ExIndex(_, _, _) -> { val_est_lvalue = ✅ }
                     _ -> {}
                 }
                 si ceci.sans_evasion et nom != "_" et non est_mut_inst {
@@ -1932,10 +1939,10 @@ fonc emettre_bloc(mut ceci: Codegen, b: Bloc, attendu: ~Ty) : ErreurCompil!Val {
                     ceci.dernier_souffle_nom = anc_ds
                 }
             }
-            Instruction.InstAssign(cible, op_opt, val_e) -> {
+            Instruction.InstAssign(cible, op_opt, val_e, _) -> {
                 essayer ceci.emettre_assign(cible, op_opt, val_e)
             }
-            Instruction.InstExpr(e) -> {
+            Instruction.InstExpr(e, _) -> {
                 fixe v = essayer ceci.emettre_expr(e, Aucun)
                 si ty_egaux(v.ty, Ty.TyJamais) {
                     diverge = ✅
@@ -2005,6 +2012,13 @@ fonc emettre_bloc(mut ceci: Codegen, b: Bloc, attendu: ~Ty) : ErreurCompil!Val {
 }
 
 fonc emettre_assign(mut ceci: Codegen, cible: Expr, op_opt: ~OpBinaire, val_e: Expr) : ErreurCompil!rien {
+    ceci.emettre_assign_interne(cible, op_opt, val_e) attraper erreur_loc {
+        joindre_diagnostic(emplacement_expr(cible))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc emettre_assign_interne(mut ceci: Codegen, cible: Expr, op_opt: ~OpBinaire, val_e: Expr) : ErreurCompil!rien {
     fixe cible_ty = essayer ceci.deviner_type_lvalue(cible)
     var rhs = essayer ceci.emettre_expr(val_e, Présent(cible_ty.cloner()))
 
@@ -2027,7 +2041,7 @@ fonc emettre_assign(mut ceci: Codegen, cible: Expr, op_opt: ~OpBinaire, val_e: E
     }
 
     selon cible {
-        Expr.ExIdent(nom) -> {
+        Expr.ExIdent(nom, _) -> {
             selon ceci.chercher_var(nom) {
                 Présent(idx) -> {
                     fixe est_ptr = ceci.vars[idx].est_pointeur
@@ -2074,15 +2088,22 @@ fonc emettre_assign(mut ceci: Codegen, cible: Expr, op_opt: ~OpBinaire, val_e: E
 }
 
 fonc deviner_type_lvalue(ceci: Codegen, e: Expr) : ErreurCompil!Ty {
+    ceci.deviner_type_lvalue_interne(e) attraper erreur_loc {
+        joindre_diagnostic(emplacement_expr(e))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc deviner_type_lvalue_interne(ceci: Codegen, e: Expr) : ErreurCompil!Ty {
     selon e {
-        Expr.ExIdent(nom) -> selon ceci.chercher_var(nom) {
+        Expr.ExIdent(nom, _) -> selon ceci.chercher_var(nom) {
             Présent(i) -> ceci.vars[i].ty.cloner()
             _ -> selon ceci.reg.trouver_globale(nom) {
                 Présent(gi) -> ceci.reg.globales[gi].ty.cloner()
                 _ -> Ty.TyE64
             }
         }
-        Expr.ExChamp(sub, champ) -> {
+        Expr.ExChamp(sub, champ, _) -> {
             fixe bt0 = essayer ceci.deviner_type_lvalue(sub)
             fixe bt = selon bt0 {
                 Ty.TyBoite(inner) -> deref_ty(inner)
@@ -2103,7 +2124,7 @@ fonc deviner_type_lvalue(ceci: Codegen, e: Expr) : ErreurCompil!Ty {
                 _ -> Ty.TyE64
             }
         }
-        Expr.ExIndex(sub, _) -> {
+        Expr.ExIndex(sub, _, _) -> {
             fixe bt = essayer ceci.deviner_type_lvalue(sub)
             selon bt {
                 Ty.TyListe(elem) -> deref_ty(elem)
@@ -2116,8 +2137,15 @@ fonc deviner_type_lvalue(ceci: Codegen, e: Expr) : ErreurCompil!Ty {
 }
 
 fonc emettre_adresse(mut ceci: Codegen, e: Expr) : ErreurCompil!Val {
+    ceci.emettre_adresse_interne(e) attraper erreur_loc {
+        joindre_diagnostic(emplacement_expr(e))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc emettre_adresse_interne(mut ceci: Codegen, e: Expr) : ErreurCompil!Val {
     selon e {
-        Expr.ExIdent(nom) -> {
+        Expr.ExIdent(nom, _) -> {
             selon ceci.chercher_var(nom) {
                 Présent(idx) -> {
                     fixe vty = ceci.vars[idx].ty.cloner()
@@ -2150,11 +2178,11 @@ fonc emettre_adresse(mut ceci: Codegen, e: Expr) : ErreurCompil!Val {
                 }
             }
         }
-        Expr.ExChamp(sub, champ) -> {
+        Expr.ExChamp(sub, champ, _) -> {
             selon nom_ident_expr(sub) {
                 Présent(bn) -> {
                     si ceci.chercher_var(bn).état() == ❌ et est_nom_type_statique(ceci.reg, bn) {
-                        rendre essayer ceci.emettre_expr(Expr.ExChemin(bn.cloner(), champ.cloner()), Aucun)
+                        rendre essayer ceci.emettre_expr(Expr.ExChemin(bn.cloner(), champ.cloner(), emplacement_vide()), Aucun)
                     }
                 }
                 _ -> {}
@@ -2194,7 +2222,7 @@ fonc emettre_adresse(mut ceci: Codegen, e: Expr) : ErreurCompil!Val {
                 _ -> { ⚠️ ErreurCompil.Generation }
             }
         }
-        Expr.ExIndex(sub, idx_e) -> {
+        Expr.ExIndex(sub, idx_e, _) -> {
             fixe liste_p = essayer ceci.emettre_adresse(sub)
             fixe idx_v = essayer ceci.emettre_expr(idx_e, Présent(Ty.TyN64))
             selon liste_p.ty {
@@ -2355,8 +2383,15 @@ fonc emettre_visage(mut ceci: Codegen, sub: Expr, v: Visage) : ErreurCompil!Val 
 }
 
 fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
+    ceci.emettre_expr_interne(e, attendu) attraper erreur_loc {
+        joindre_diagnostic(emplacement_expr(e))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc emettre_expr_interne(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
     selon e {
-        Expr.ExEntier(v) -> {
+        Expr.ExEntier(v, _) -> {
             fixe ty = selon attendu {
                 Présent(t) -> si ty_est_entier(t) { t.cloner() } sinon { Ty.TyE64 }
                 _ -> Ty.TyE64
@@ -2366,7 +2401,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: ty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExFlottant(txt) -> {
+        Expr.ExFlottant(txt, _) -> {
             fixe est_flou = selon attendu {
                 Présent(t) -> ty_egaux(t, Ty.TyFlou)
                 _ -> ❌
@@ -2409,7 +2444,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: ty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExUniteLit(sub, nom) -> {
+        Expr.ExUniteLit(sub, nom, _) -> {
             fixe ui = selon ceci.reg.trouver_unite(nom) {
                 Présent(i) -> i
                 _ -> { ⚠️ ErreurCompil.Generation }
@@ -2426,7 +2461,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             }
             si u.facteur_den > 1 {
                 selon deref_expr(sub) {
-                    Expr.ExEntier(_) -> {
+                    Expr.ExEntier(_, _) -> {
                         si base_att.état() == ❌ {
                             base_att = Présent(Ty.TyF64)
                         }
@@ -2473,7 +2508,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             }
             Val( ty: fty, slot: v.slot, est_pointeur: v.est_pointeur, var_idx: v.var_idx, temp_idx: v.temp_idx )
         }
-        Expr.ExChaine(s) -> {
+        Expr.ExChaine(s, _) -> {
             fixe coff = ceci.enc.ajouter_cstring(s)
             fixe sl = ceci.allouer_slot(24)
             ceci.enc.lea_rip_cstr(RAX(), coff)
@@ -2485,13 +2520,13 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             fixe tid = ceci.enregistrer_temp(sl, Ty.TyChaine)
             Val( ty: Ty.TyChaine, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
-        Expr.ExCar(c) -> {
+        Expr.ExCar(c, _) -> {
             fixe sl = ceci.allouer_slot(8)
             ceci.enc.mov_ri64(RAX(), c)
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: Ty.TyCar, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExVrai -> {
+        Expr.ExVrai(_) -> {
             fixe ty = selon attendu {
                 Présent(t) -> {
                     si ty_egaux(t, Ty.TyTri) { Ty.TyTri }
@@ -2505,7 +2540,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: ty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExFaux -> {
+        Expr.ExFaux(_) -> {
             fixe ty = selon attendu {
                 Présent(t) -> {
                     si ty_egaux(t, Ty.TyTri) { Ty.TyTri }
@@ -2519,7 +2554,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: ty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExInconnu -> {
+        Expr.ExInconnu(_) -> {
             fixe ty = selon attendu {
                 Présent(t) -> si ty_egaux(t, Ty.TyBelnap) { Ty.TyBelnap } sinon { Ty.TyTri }
                 _ -> Ty.TyTri
@@ -2529,13 +2564,13 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: ty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExConflit -> {
+        Expr.ExConflit(_) -> {
             fixe sl = ceci.allouer_slot(8)
             ceci.enc.mov_ri64(RAX(), 3)
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: Ty.TyBelnap, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExAttente -> {
+        Expr.ExAttente(_) -> {
             fixe ty = deduire_ternaire(attendu)
             fixe sz = ceci.reg.taille_type(ty)
             fixe sl = ceci.allouer_slot(sz)
@@ -2544,7 +2579,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             fixe tid = ceci.enregistrer_temp(sl, ty)
             Val( ty: ty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
-        Expr.ExAucun -> {
+        Expr.ExAucun(_) -> {
             fixe ty = deduire_ternaire(attendu)
             fixe sz = ceci.reg.taille_type(ty)
             fixe sl = ceci.allouer_slot(sz)
@@ -2553,7 +2588,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             fixe tid = ceci.enregistrer_temp(sl, ty)
             Val( ty: ty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
-        Expr.ExPresent(sub) -> {
+        Expr.ExPresent(sub, _) -> {
             fixe inner_att = extraire_interne_ternaire(attendu)
             var v = essayer ceci.emettre_expr(sub, inner_att)
             v = ceci.preparer_donnee(v)
@@ -2566,7 +2601,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             fixe tid = ceci.enregistrer_temp(sl, ty)
             Val( ty: ty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
-        Expr.ExIdent(nom) -> {
+        Expr.ExIdent(nom, _) -> {
             selon ceci.chercher_var(nom) {
                 Présent(i) -> rendre Val(
                     ty: ceci.vars[i].ty.cloner(),
@@ -2627,7 +2662,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             signaler_erreur("E0209", msg)
             ⚠️ ErreurCompil.Generation
         }
-        Expr.ExChemin(base, mem) -> {
+        Expr.ExChemin(base, mem, _) -> {
             selon ceci.reg.trouver_erreur_id(base, mem) {
                 Présent(id) -> {
                     fixe sl = ceci.allouer_slot(8)
@@ -2676,7 +2711,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             }
             ⚠️ ErreurCompil.Generation
         }
-        Expr.ExUnaire(op, sub) -> {
+        Expr.ExUnaire(op, sub, _) -> {
             ((( Littéral négatif direct : appliquer la négation avant normalisation,
                 avec un opérande constant brut. )))
             selon entier_litteral_expr(sub) {
@@ -2795,8 +2830,8 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: v.ty.cloner(), slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExBinaire(op, g, d) -> essayer ceci.emettre_binaire(op, g, d, attendu)
-        Expr.ExComme(sub, te) -> {
+        Expr.ExBinaire(op, g, d, _) -> essayer ceci.emettre_binaire(op, g, d, attendu)
+        Expr.ExComme(sub, te, _) -> {
             fixe vers = essayer ceci.reg.resoudre_type(te)
             fixe v = essayer ceci.emettre_expr(sub, Aucun)
             si ty_egaux(v.ty, Ty.TyLibre) {
@@ -2920,7 +2955,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: vers, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExTableauRep(val_e, n_lit, n_nom) -> {
+        Expr.ExTableauRep(val_e, n_lit, n_nom, _) -> {
             fixe n = essayer ceci.reg.resoudre_taille_tableau(n_lit, n_nom)
             fixe elem_att: ~Ty = selon attendu {
                 Présent(t_att) -> selon t_att {
@@ -2971,29 +3006,29 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             fixe tid = ceci.enregistrer_temp(sl, tty)
             Val( ty: tty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
-        Expr.ExTailleDe(te) -> {
+        Expr.ExTailleDe(te, _) -> {
             fixe t = essayer ceci.reg.resoudre_type(te)
             fixe sl = ceci.allouer_slot(8)
             ceci.enc.mov_ri64(RAX(), ceci.reg.taille_type(t))
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: Ty.TyN64, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExAlignDe(te) -> {
+        Expr.ExAlignDe(te, _) -> {
             fixe t = essayer ceci.reg.resoudre_type(te)
             fixe sl = ceci.allouer_slot(8)
             ceci.enc.mov_ri64(RAX(), ceci.reg.align_type(t))
             ceci.enc.mov_mr64(RBP(), sl, RAX())
             Val( ty: Ty.TyN64, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
         }
-        Expr.ExBloc(b) -> essayer ceci.emettre_bloc(b, attendu)
-        Expr.ExNonSur(b) -> essayer ceci.emettre_bloc(b, attendu)
-        Expr.ExSi(cond, alors, sinon_e, inc_b, conf_b) -> {
+        Expr.ExBloc(b, _) -> essayer ceci.emettre_bloc(b, attendu)
+        Expr.ExNonSur(b, _) -> essayer ceci.emettre_bloc(b, attendu)
+        Expr.ExSi(cond, alors, sinon_e, inc_b, conf_b, _) -> {
             essayer ceci.emettre_si(cond, alors, sinon_e, inc_b, conf_b, attendu)
         }
-        Expr.ExSelon(mode, cible, branches) -> {
+        Expr.ExSelon(mode, cible, branches, _) -> {
             essayer ceci.emettre_selon(mode, cible, branches, attendu)
         }
-        Expr.ExTant(cond, corps) -> {
+        Expr.ExTant(cond, corps, _) -> {
             fixe l_cond = ceci.enc.nouveau_label("tant_c")
             fixe l_fin = ceci.enc.nouveau_label("tant_f")
             ceci.enc.definir_label(l_cond)
@@ -3019,7 +3054,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.enc.definir_label(l_fin)
             val_rien()
         }
-        Expr.ExBoucle(corps) -> {
+        Expr.ExBoucle(corps, _) -> {
             fixe l_deb = ceci.enc.nouveau_label("bcl_d")
             fixe l_fin = ceci.enc.nouveau_label("bcl_f")
             var res_sl: ~e64 = Aucun
@@ -3061,39 +3096,39 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
                 _ -> val_rien()
             }
         }
-        Expr.ExPour(mode, vnom, iter, corps) -> {
+        Expr.ExPour(mode, vnom, iter, corps, _) -> {
             essayer ceci.emettre_pour(mode, vnom, iter, corps)
         }
-        Expr.ExAppel(fonc_e, args) -> {
+        Expr.ExAppel(fonc_e, args, _) -> {
             essayer ceci.emettre_appel(fonc_e, args, attendu)
         }
-        Expr.ExAppelMethode(rec, meth, args) -> {
+        Expr.ExAppelMethode(rec, meth, args, _) -> {
             essayer ceci.emettre_appel_methode(rec, meth, args, attendu)
         }
-        Expr.ExAppelMethodeGen(_, _, _, _) -> {
+        Expr.ExAppelMethodeGen(_, _, _, _, _) -> {
             signaler_erreur("E0400", "appel générique non monomorphisé avant la génération de code")
             ⚠️ ErreurCompil.Generation
         }
-        Expr.ExInitStructGen(_, _, _) -> {
+        Expr.ExInitStructGen(_, _, _, _) -> {
             signaler_erreur("E0400", "forme générique non monomorphisée avant la génération de code")
             ⚠️ ErreurCompil.Generation
         }
-        Expr.ExInstGen(_, _) -> {
+        Expr.ExInstGen(_, _, _) -> {
             signaler_erreur("E0400", "instanciation générique non monomorphisée avant la génération de code")
             ⚠️ ErreurCompil.Generation
         }
-        Expr.ExChamp(sub, champ) -> {
+        Expr.ExChamp(sub, champ, _) -> {
             selon nom_ident_expr(sub) {
                 Présent(bn) -> {
                     si ceci.chercher_var(bn).état() == ❌ et est_nom_type_statique(ceci.reg, bn) {
-                        rendre essayer ceci.emettre_expr(Expr.ExChemin(bn.cloner(), champ.cloner()), attendu)
+                        rendre essayer ceci.emettre_expr(Expr.ExChemin(bn.cloner(), champ.cloner(), emplacement_vide()), attendu)
                     }
                 }
                 _ -> {}
             }
             essayer ceci.emettre_adresse(e)
         }
-        Expr.ExVarianteCourte(vn, vargs) -> {
+        Expr.ExVarianteCourte(vn, vargs, _) -> {
             selon attendu {
                 Présent(t_att) -> selon t_att {
                     Ty.TyEnum(tn) -> {
@@ -3102,19 +3137,19 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
                             call_args.pousser(ArgAppel( a_mode: ❌, mode: ModePassage.ModePret, expr: va.cloner() ))
                         }
                         si call_args.est_vide() {
-                            rendre essayer ceci.emettre_expr(Expr.ExChemin(tn.cloner(), vn.cloner()), attendu)
+                            rendre essayer ceci.emettre_expr(Expr.ExChemin(tn.cloner(), vn.cloner(), emplacement_vide()), attendu)
                         }
-                        rendre essayer ceci.emettre_appel(Expr.ExChemin(tn.cloner(), vn.cloner()), call_args, attendu)
+                        rendre essayer ceci.emettre_appel(Expr.ExChemin(tn.cloner(), vn.cloner(), emplacement_vide()), call_args, attendu)
                     }
                     Ty.TyErreur(en_opt) -> selon en_opt {
                         Présent(en) -> {
-                            rendre essayer ceci.emettre_expr(Expr.ExChemin(en.cloner(), vn.cloner()), attendu)
+                            rendre essayer ceci.emettre_expr(Expr.ExChemin(en.cloner(), vn.cloner(), emplacement_vide()), attendu)
                         }
                         _ -> { ⚠️ ErreurCompil.Generation }
                     }
                     Ty.TyUnionErreur(en_opt, _) -> selon en_opt {
                         Présent(en) -> {
-                            rendre essayer ceci.emettre_expr(Expr.ExChemin(en.cloner(), vn.cloner()), attendu)
+                            rendre essayer ceci.emettre_expr(Expr.ExChemin(en.cloner(), vn.cloner(), emplacement_vide()), attendu)
                         }
                         _ -> { ⚠️ ErreurCompil.Generation }
                     }
@@ -3126,7 +3161,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
                 }
             }
         }
-        Expr.ExIndex(sub, idx_e) -> {
+        Expr.ExIndex(sub, idx_e, _) -> {
             fixe sub_ty = essayer ceci.deviner_type_lvalue(sub)
             si ty_egaux(sub_ty, Ty.TyLibre) {
                 fixe lv = essayer ceci.emettre_adresse(sub)
@@ -3141,7 +3176,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             }
             essayer ceci.emettre_adresse(e)
         }
-        Expr.ExInitStruct(nom, champs) -> {
+        Expr.ExInitStruct(nom, champs, _) -> {
             fixe si_idx = selon ceci.reg.trouver_struct(nom) {
                 Présent(i) -> i
                 _ -> { ⚠️ ErreurCompil.Generation }
@@ -3164,7 +3199,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             fixe tid = ceci.enregistrer_temp(sl, ty)
             Val( ty: ty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
-        Expr.ExListeLit(elems) -> {
+        Expr.ExListeLit(elems, _) -> {
             selon attendu {
                 Présent(t_att) -> selon t_att {
                     Ty.TyTableau(elem_b, n) -> {
@@ -3249,8 +3284,8 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             fixe tid = ceci.enregistrer_temp(sl, lty)
             Val( ty: lty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
-        Expr.ExVisage(sub, v) -> essayer ceci.emettre_visage(sub, v)
-        Expr.ExEssayer(sub) -> {
+        Expr.ExVisage(sub, v, _) -> essayer ceci.emettre_visage(sub, v)
+        Expr.ExEssayer(sub, _) -> {
             fixe uv = essayer ceci.emettre_expr(sub, Aucun)
             ceci.marquer_consomme(uv)
             fixe ok_ty = selon uv.ty {
@@ -3286,7 +3321,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             fixe tid = ceci.enregistrer_temp(dst_sl, ok_ty)
             Val( ty: ok_ty, slot: dst_sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
-        Expr.ExAttraper(sub, liaison, corps) -> {
+        Expr.ExAttraper(sub, liaison, corps, _) -> {
             fixe uv = essayer ceci.emettre_expr(sub, Aucun)
             ceci.marquer_consomme(uv)
             var ok_ty = Ty.TyRien
@@ -3357,7 +3392,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             fixe tid = ceci.enregistrer_temp(dst_sl, ok_ty)
             Val( ty: ok_ty, slot: dst_sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
-        Expr.ExEchouer(sub) -> {
+        Expr.ExEchouer(sub, _) -> {
             fixe ev = essayer ceci.emettre_expr(sub, Aucun)
             fixe sl_tag = ceci.allouer_slot(8)
             ceci.charger_scalaire_reg(ev, RAX())
@@ -3375,7 +3410,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.emettre_epilogue()
             val_jamais()
         }
-        Expr.ExRendre(opt_e) -> {
+        Expr.ExRendre(opt_e, _) -> {
             selon opt_e {
                 Présent(e_ret) -> {
                     fixe att: ~Ty = selon ceci.retour_ty {
@@ -3410,7 +3445,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             }
             val_jamais()
         }
-        Expr.ExRompre(opt_e) -> {
+        Expr.ExRompre(opt_e, _) -> {
             fixe b_idx = ceci.boucles.longueur() - 1
             fixe b_prof = ceci.boucles[b_idx].scope_prof
             fixe b_sortie = ceci.boucles[b_idx].lbl_sortie.cloner()
@@ -3432,7 +3467,7 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.enc.jmp(b_sortie)
             val_jamais()
         }
-        Expr.ExContinuer -> {
+        Expr.ExContinuer(_) -> {
             fixe b_idx = ceci.boucles.longueur() - 1
             fixe b_prof = ceci.boucles[b_idx].scope_prof
             fixe b_cont = ceci.boucles[b_idx].lbl_cont.cloner()
@@ -3440,13 +3475,13 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
             ceci.enc.jmp(b_cont)
             val_jamais()
         }
-        Expr.ExPanique(msg) -> {
+        Expr.ExPanique(msg, _) -> {
             fixe mv = essayer ceci.emettre_adresse(msg)
             ceci.charger_adresse_reg(mv, RDI())
             ceci.enc.call_label("__clair_panique_chaine")
             val_jamais()
         }
-        Expr.ExPlage(_, _, _) -> val_rien()
+        Expr.ExPlage(_, _, _, _) -> val_rien()
     }
 }
 
@@ -3576,9 +3611,9 @@ fonc emettre_binaire(mut ceci: Codegen, op: OpBinaire, g: Expr, d: Expr, attendu
     var dv = val_rien()
 
     var g_est_lit = ❌
-    selon g { Expr.ExEntier(_) -> { g_est_lit = ✅ }, Expr.ExFlottant(_) -> { g_est_lit = ✅ }, _ -> {} }
+    selon g { Expr.ExEntier(_, _) -> { g_est_lit = ✅ }, Expr.ExFlottant(_, _) -> { g_est_lit = ✅ }, _ -> {} }
     var d_est_lit = ❌
-    selon d { Expr.ExEntier(_) -> { d_est_lit = ✅ }, Expr.ExFlottant(_) -> { d_est_lit = ✅ }, _ -> {} }
+    selon d { Expr.ExEntier(_, _) -> { d_est_lit = ✅ }, Expr.ExFlottant(_, _) -> { d_est_lit = ✅ }, _ -> {} }
 
     si non est_cmp et g_est_lit et non d_est_lit et (g_att.état() == ❌) {
         dv = essayer ceci.emettre_expr(d, Aucun)
@@ -4389,7 +4424,7 @@ fonc emettre_selon(
             }
             Motif.MotType(te, _) -> {
                 fixe t_m = selon te {
-                    TypeExpr.TyNomme(tn, targs) -> {
+                    TypeExpr.TyNomme(tn, targs, _) -> {
                         si tn == "Liste" et targs.est_vide() { Ty.TyListe(Boîte.nouvelle(Ty.TyLibre)) }
                         sinon { essayer ceci.reg.resoudre_type(te) }
                     }
@@ -4571,7 +4606,7 @@ fonc emettre_selon(
             }
             Motif.MotType(te, liaison) -> {
                 fixe t_m = selon te {
-                    TypeExpr.TyNomme(tn, targs) -> {
+                    TypeExpr.TyNomme(tn, targs, _) -> {
                         si tn == "Liste" et targs.est_vide() { Ty.TyListe(Boîte.nouvelle(Ty.TyLibre)) }
                         sinon { essayer ceci.reg.resoudre_type(te) }
                     }
@@ -4857,7 +4892,7 @@ fonc emettre_pour(
 ) : ErreurCompil!Val {
     ((( Cas 1 : Plage `a..b` ou `a..=b` )))
     selon iter {
-        Expr.ExPlage(deb_e, fin_e, incl) -> {
+        Expr.ExPlage(deb_e, fin_e, incl, _) -> {
             var deb_est_ent = ❌
             si est_entier_litteral_expr(deb_e) { deb_est_ent = ✅ }
             var fin_est_ent = ❌
@@ -5076,7 +5111,7 @@ fonc emettre_pour(
 fonc emettre_appel(mut ceci: Codegen, fonc_e: Expr, args: Liste[ArgAppel], attendu: ~Ty) : ErreurCompil!Val {
     ((( 1. Builtins globaux : afficher / écrire / afficher_erreur / écrire_erreur )))
     selon fonc_e {
-        Expr.ExIdent(nom) -> {
+        Expr.ExIdent(nom, _) -> {
             si nom == "afficher" ou nom == "écrire" ou nom == "afficher_erreur" ou nom == "écrire_erreur" {
                 fixe nl: n64 = si nom == "afficher" ou nom == "afficher_erreur" { 1 } sinon { 0 }
                 fixe is_err = nom == "afficher_erreur" ou nom == "écrire_erreur"
@@ -5186,7 +5221,7 @@ fonc emettre_appel(mut ceci: Codegen, fonc_e: Expr, args: Liste[ArgAppel], atten
 
     ((( 2. Chemins `Type::membre(...)` : Boîte, Liste, Chaîne, Fichier, Sys, essayer_depuis, Enum, associés )))
     selon fonc_e {
-        Expr.ExChemin(base, mem) -> {
+        Expr.ExChemin(base, mem, _) -> {
             si base == "Boîte" et mem == "nouvelle" {
                 fixe inner_att: ~Ty = selon attendu {
                     Présent(t_att) -> selon t_att {
@@ -5704,7 +5739,7 @@ fonc emettre_appel(mut ceci: Codegen, fonc_e: Expr, args: Liste[ArgAppel], atten
 
     ((( 3. Appel direct de fonction libre )))
     selon fonc_e {
-        Expr.ExIdent(nom) -> {
+        Expr.ExIdent(nom, _) -> {
             si nom == "flou" et args.longueur() == 1 {
                 fixe v = essayer ceci.emettre_expr(args[0].expr, Présent(Ty.TyF64))
                 ceci.charger_scalaire_reg(v, RAX())
@@ -5839,9 +5874,9 @@ fonc emettre_appel(mut ceci: Codegen, fonc_e: Expr, args: Liste[ArgAppel], atten
 fonc emettre_appel_methode(mut ceci: Codegen, rec: Expr, meth: Chaîne, args: Liste[ArgAppel], attendu: ~Ty) : ErreurCompil!Val {
     ((( Chemin statique avec '.' : Liste.nouvelle(), Enum.Variante(...), etc. )))
     selon rec {
-        Expr.ExIdent(bn) -> {
+        Expr.ExIdent(bn, _) -> {
             si ceci.chercher_var(bn).état() == ❌ et est_nom_type_statique(ceci.reg, bn) {
-                rendre essayer ceci.emettre_appel(Expr.ExChemin(bn.cloner(), meth.cloner()), args, attendu)
+                rendre essayer ceci.emettre_appel(Expr.ExChemin(bn.cloner(), meth.cloner(), emplacement_vide()), args, attendu)
             }
         }
         _ -> {}

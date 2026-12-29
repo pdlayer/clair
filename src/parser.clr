@@ -5,15 +5,22 @@ importer "lexer.clr"
 importer "ast.clr"
 
 forme Parseur {
+    fichier: Chaîne
     tokens: Liste[Token]
     pos: n64
 }
 
-fonc parseur_nouveau(prendre toks: Liste[Token]) : Parseur {
+fonc parseur_nouveau(prendre toks: Liste[Token], fichier: Chaîne) : Parseur {
     Parseur(
+        fichier: fichier.cloner(),
         tokens: toks,
         pos: 0
     )
+}
+
+fonc position_actuelle(ceci: Parseur) : Emplacement {
+    fixe idx = si ceci.pos < ceci.tokens.longueur() { ceci.pos } sinon { ceci.tokens.longueur() - 1 }
+    Emplacement(fichier: ceci.fichier.cloner(), octet: ceci.tokens[idx].span.debut)
 }
 
 fonc kind(ceci: Parseur) : TokKind {
@@ -101,7 +108,7 @@ fonc attendre(mut ceci: Parseur, k: TokKind, desc: Chaîne) : ErreurCompil!rien 
     }
     var msg = "jeton attendu : "
     msg.pousser(desc)
-    signaler_erreur("E0100", msg)
+    signaler_erreur_a(ceci.position_actuelle(), "E0100", msg)
     ⚠️ ErreurCompil.Syntaxe
 }
 
@@ -117,14 +124,14 @@ fonc attendre_ident(mut ceci: Parseur, ctx: Chaîne) : ErreurCompil!Chaîne {
     si ceci.kind() == TokKind.Conflit { ceci.avancer(); rendre "conflit" }
     var msg = "identifiant attendu "
     msg.pousser(ctx)
-    signaler_erreur("E0101", msg)
+    signaler_erreur_a(ceci.position_actuelle(), "E0101", msg)
     ⚠️ ErreurCompil.Syntaxe
 }
 
 fonc parse_budget_pile(mut ceci: Parseur) : ErreurCompil!n64 {
     essayer ceci.attendre(TokKind.ParenG, "'(' après @pile")
     si ceci.kind() != TokKind.Entier {
-        signaler_erreur("E0104", "@pile attend un entier positif suivi de oct, Ko ou Mo")
+        signaler_erreur_a(ceci.position_actuelle(), "E0104", "@pile attend un entier positif suivi de oct, Ko ou Mo")
         ⚠️ ErreurCompil.Syntaxe
     }
     fixe n = ceci.entier()
@@ -133,7 +140,7 @@ fonc parse_budget_pile(mut ceci: Parseur) : ErreurCompil!n64 {
     fixe facteur: n64 = si suffixe == "oct" { 1 } sinon si suffixe == "Ko" { 1024 }
         sinon si suffixe == "Mo" { 1048576 } sinon { 0 }
     si ceci.kind() != TokKind.Ident ou facteur == 0 ou n == 0 ou n > 0xffffffffffffffff / facteur {
-        signaler_erreur("E0104", "budget @pile invalide, attendu un nombre positif de oct, Ko ou Mo tenant sur n64")
+        signaler_erreur_a(ceci.position_actuelle(), "E0104", "budget @pile invalide, attendu un nombre positif de oct, Ko ou Mo tenant sur n64")
         ⚠️ ErreurCompil.Syntaxe
     }
     ceci.avancer()
@@ -152,7 +159,7 @@ fonc parse_programme(mut ceci: Parseur) : ErreurCompil!Programme {
         tant ceci.manger(TokKind.Arobase) {
             fixe attr = essayer ceci.attendre_ident("après '@'")
             si attr == "sans_evasion" {
-                signaler_erreur("E0010", "diacritique manquante sur l'attribut '@sans_évasion'")
+                signaler_erreur_a(ceci.position_actuelle(), "E0010", "diacritique manquante sur l'attribut '@sans_évasion'")
                 ⚠️ ErreurCompil.Syntaxe
             }
             si attr == "sans_évasion" et non ombre { ombre = ✅ }
@@ -163,29 +170,30 @@ fonc parse_programme(mut ceci: Parseur) : ErreurCompil!Programme {
                 var msg = "attribut inconnu ou répété : '@"
                 msg.pousser(attr)
                 msg.pousser("'")
-                signaler_erreur("E0101", msg)
+                signaler_erreur_a(ceci.position_actuelle(), "E0101", msg)
                 ⚠️ ErreurCompil.Syntaxe
             }
             ceci.sauter_nl()
         }
         fixe k = ceci.kind()
         si (ombre ou sans_alloc ou sans_copie ou limite_pile != 0) et k != TokKind.Fonc et k != TokKind.Externe {
-            signaler_erreur("E0101", "un attribut de fonction doit précéder une définition de fonction")
+            signaler_erreur_a(ceci.position_actuelle(), "E0101", "un attribut de fonction doit précéder une définition de fonction")
             ⚠️ ErreurCompil.Syntaxe
         }
         si k == TokKind.Importer {
+            fixe origine_import = ceci.position_actuelle()
             ceci.avancer()
             si ceci.kind() != TokKind.Chaine {
-                signaler_erreur("E0109", "chaîne attendue après 'importer'")
+                signaler_erreur_a(ceci.position_actuelle(), "E0109", "chaîne attendue après 'importer'")
                 ⚠️ ErreurCompil.Syntaxe
             }
             fixe ch = ceci.texte()
             ceci.avancer()
-            els.pousser(Element.ElImporter(ch))
+            els.pousser(Element.ElImporter(ch, origine_import))
         } sinon si k == TokKind.Externe {
             ceci.avancer()
             si ceci.kind() != TokKind.Chaine {
-                signaler_erreur("E0100", "chaîne d'ABI attendue après 'externe' (ex. \"C\")")
+                signaler_erreur_a(ceci.position_actuelle(), "E0100", "chaîne d'ABI attendue après 'externe' (ex. \"C\")")
                 ⚠️ ErreurCompil.Syntaxe
             }
             fixe abi = ceci.texte()
@@ -195,14 +203,14 @@ fonc parse_programme(mut ceci: Parseur) : ErreurCompil!Programme {
                     var msg = "ABI externe non supportée : '"
                     msg.pousser(abi)
                     msg.pousser("' (attendu \"C\")")
-                    signaler_erreur("E0271", msg)
+                    signaler_erreur_a(ceci.position_actuelle(), "E0271", msg)
                     ⚠️ ErreurCompil.Typage
                 }
                 fixe f = essayer ceci.parse_fonction_externe(ombre, sans_alloc, sans_copie, limite_pile)
                 els.pousser(Element.ElFonction(f))
             } sinon {
                 si ombre ou sans_alloc ou sans_copie ou limite_pile != 0 {
-                    signaler_erreur("E0101", "contrat interdit sur un bloc d’imports sans corps vérifiable")
+                    signaler_erreur_a(ceci.position_actuelle(), "E0101", "contrat interdit sur un bloc d’imports sans corps vérifiable")
                     ⚠️ ErreurCompil.Syntaxe
                 }
                 fixe eb = essayer ceci.parse_externe_bloc(abi)
@@ -220,7 +228,7 @@ fonc parse_programme(mut ceci: Parseur) : ErreurCompil!Programme {
                 fixe e = essayer ceci.parse_enum(✅)
                 els.pousser(Element.ElEnum(e))
             } sinon {
-                signaler_erreur("E0102", "'copie' doit précéder 'forme' ou 'choix'")
+                signaler_erreur_a(ceci.position_actuelle(), "E0102", "'copie' doit précéder 'forme' ou 'choix'")
                 ⚠️ ErreurCompil.Syntaxe
             }
         } sinon si k == TokKind.Forme {
@@ -242,7 +250,7 @@ fonc parse_programme(mut ceci: Parseur) : ErreurCompil!Programme {
             fixe g = essayer ceci.parse_globale(❌)
             els.pousser(Element.ElGlobale(g))
         } sinon {
-            signaler_erreur("E0103", "déclaration inattendue au niveau racine")
+            signaler_erreur_a(ceci.position_actuelle(), "E0103", "déclaration inattendue au niveau racine")
             ⚠️ ErreurCompil.Syntaxe
         }
         ceci.sauter_seps()
@@ -256,7 +264,7 @@ fonc parse_dim_terme(mut ceci: Parseur) : ErreurCompil!Liste[FacteurDim] {
     si k == TokKind.Entier {
         fixe v = ceci.entier()
         si v != 1 {
-            signaler_erreur("E0105", "seul '1' est autorisé comme facteur numérique dans une dimension (ex. 1/s)")
+            signaler_erreur_a(ceci.position_actuelle(), "E0105", "seul '1' est autorisé comme facteur numérique dans une dimension (ex. 1/s)")
             ⚠️ ErreurCompil.Syntaxe
         }
         ceci.avancer()
@@ -270,7 +278,7 @@ fonc parse_dim_terme(mut ceci: Parseur) : ErreurCompil!Liste[FacteurDim] {
         si ceci.manger(TokKind.XorBit) {
             fixe neg = ceci.manger(TokKind.Moins)
             si ceci.kind() != TokKind.Entier {
-                signaler_erreur("E0105", "exposant entier attendu après '^'")
+                signaler_erreur_a(ceci.position_actuelle(), "E0105", "exposant entier attendu après '^'")
                 ⚠️ ErreurCompil.Syntaxe
             }
             mul = ceci.entier() comme e64
@@ -289,7 +297,7 @@ fonc parse_dim_terme(mut ceci: Parseur) : ErreurCompil!Liste[FacteurDim] {
         si ceci.manger(TokKind.XorBit) {
             fixe neg = ceci.manger(TokKind.Moins)
             si ceci.kind() != TokKind.Entier {
-                signaler_erreur("E0105", "exposant entier attendu après '^'")
+                signaler_erreur_a(ceci.position_actuelle(), "E0105", "exposant entier attendu après '^'")
                 ⚠️ ErreurCompil.Syntaxe
             }
             exp = ceci.entier() comme e64
@@ -299,7 +307,7 @@ fonc parse_dim_terme(mut ceci: Parseur) : ErreurCompil!Liste[FacteurDim] {
         res.pousser(FacteurDim( nom: nom, exp: exp ))
         rendre res
     }
-    signaler_erreur("E0105", "expression de dimension attendue")
+    signaler_erreur_a(ceci.position_actuelle(), "E0105", "expression de dimension attendue")
     ⚠️ ErreurCompil.Syntaxe
 }
 
@@ -322,10 +330,12 @@ fonc parse_dim_expr(mut ceci: Parseur) : ErreurCompil!Liste[FacteurDim] {
 }
 
 fonc parse_unite_def(mut ceci: Parseur) : ErreurCompil!UniteDef {
+    fixe origine = ceci.position_actuelle()
     essayer ceci.attendre(TokKind.Unite, "'unité'")
     fixe nom = essayer ceci.attendre_ident("comme nom d'unité")
     si non ceci.manger(TokKind.Egal) {
         rendre UniteDef(
+            origine: origine,
             nom: nom,
             a_def: ❌,
             facteur_num: 1,
@@ -356,6 +366,7 @@ fonc parse_unite_def(mut ceci: Parseur) : ErreurCompil!UniteDef {
     }
     fixe facteurs = essayer ceci.parse_dim_expr()
     UniteDef(
+        origine: origine,
         nom: nom,
         a_def: ✅,
         facteur_num: num,
@@ -365,6 +376,7 @@ fonc parse_unite_def(mut ceci: Parseur) : ErreurCompil!UniteDef {
 }
 
 fonc parse_globale(mut ceci: Parseur, est_const: bool) : ErreurCompil!GlobaleDef {
+    fixe origine = ceci.position_actuelle()
     si est_const {
         essayer ceci.attendre(TokKind.Const, "'const'")
     } sinon {
@@ -383,6 +395,7 @@ fonc parse_globale(mut ceci: Parseur, est_const: bool) : ErreurCompil!GlobaleDef
     ceci.sauter_nl()
     fixe init = essayer ceci.parse_expr()
     GlobaleDef(
+        origine: origine,
         est_const: est_const,
         est_mut: est_mut,
         nom: nom,
@@ -397,7 +410,7 @@ fonc est_nom_type_primitif(nom: Chaîne) : bool {
 
 fonc type_expr_est_ident_simple(te: TypeExpr) : bool {
     selon te {
-        TypeExpr.TyNomme(nom, args) -> args.est_vide() et non est_nom_type_primitif(nom)
+        TypeExpr.TyNomme(nom, args, _) -> args.est_vide() et non est_nom_type_primitif(nom)
         _ -> ❌
     }
 }
@@ -409,7 +422,7 @@ fonc parse_type_params(mut ceci: Parseur) : ErreurCompil!Liste[Chaîne] {
     }
     ceci.sauter_nl()
     si ceci.kind() == TokKind.CrochetD {
-        signaler_erreur("E0320", "liste de paramètres de type vide '[]' interdite")
+        signaler_erreur_a(ceci.position_actuelle(), "E0320", "liste de paramètres de type vide '[]' interdite")
         ⚠️ ErreurCompil.Syntaxe
     }
     tant ceci.kind() != TokKind.CrochetD et ceci.kind() != TokKind.FinFichier {
@@ -419,7 +432,7 @@ fonc parse_type_params(mut ceci: Parseur) : ErreurCompil!Liste[Chaîne] {
                 var msg = "paramètre de type dupliqué : '"
                 msg.pousser(p)
                 msg.pousser("'")
-                signaler_erreur("E0320", msg)
+                signaler_erreur_a(ceci.position_actuelle(), "E0320", msg)
                 ⚠️ ErreurCompil.Syntaxe
             }
         }
@@ -497,7 +510,7 @@ fonc parse_args_type(mut ceci: Parseur) : ErreurCompil!Liste[TypeExpr] {
     essayer ceci.attendre(TokKind.CrochetG, "'['")
     ceci.sauter_nl()
     si ceci.kind() == TokKind.CrochetD {
-        signaler_erreur("E0320", "liste d'arguments de type vide '[]' interdite")
+        signaler_erreur_a(ceci.position_actuelle(), "E0320", "liste d'arguments de type vide '[]' interdite")
         ⚠️ ErreurCompil.Syntaxe
     }
     boucle {
@@ -512,6 +525,7 @@ fonc parse_args_type(mut ceci: Parseur) : ErreurCompil!Liste[TypeExpr] {
 }
 
 fonc parse_struct(mut ceci: Parseur, est_copie: bool) : ErreurCompil!StructDef {
+    fixe origine = ceci.position_actuelle()
     essayer ceci.attendre(TokKind.Forme, "'forme'")
     fixe nom = essayer ceci.attendre_ident("comme nom de forme")
     fixe tparams = essayer ceci.parse_type_params()
@@ -528,10 +542,11 @@ fonc parse_struct(mut ceci: Parseur, est_copie: bool) : ErreurCompil!StructDef {
         ceci.sauter_nl()
     }
     essayer ceci.attendre(TokKind.AccoladeD, "'}'")
-    StructDef( est_copie: est_copie, nom: nom, type_params: tparams, champs: champs )
+    StructDef( origine: origine,  est_copie: est_copie, nom: nom, type_params: tparams, champs: champs )
 }
 
 fonc parse_enum(mut ceci: Parseur, est_copie: bool) : ErreurCompil!EnumDef {
+    fixe origine = ceci.position_actuelle()
     essayer ceci.attendre(TokKind.Choix, "'choix'")
     fixe nom = essayer ceci.attendre_ident("comme nom de choix")
     fixe tparams = essayer ceci.parse_type_params()
@@ -558,7 +573,7 @@ fonc parse_enum(mut ceci: Parseur, est_copie: bool) : ErreurCompil!EnumDef {
         ceci.sauter_nl()
     }
     essayer ceci.attendre(TokKind.AccoladeD, "'}'")
-    EnumDef( est_copie: est_copie, nom: nom, type_params: tparams, variantes: vars )
+    EnumDef( origine: origine,  est_copie: est_copie, nom: nom, type_params: tparams, variantes: vars )
 }
 
 fonc parse_erreur_def(mut ceci: Parseur) : ErreurCompil!ErreurDef {
@@ -579,10 +594,11 @@ fonc parse_erreur_def(mut ceci: Parseur) : ErreurCompil!ErreurDef {
 }
 
 fonc parse_fonction_externe(mut ceci: Parseur, sans_evasion: bool, sans_allocation: bool, sans_copie: bool, limite_pile: n64) : ErreurCompil!Fonction {
+    fixe origine = ceci.position_actuelle()
     essayer ceci.attendre(TokKind.Fonc, "'fonc'")
     fixe nom = essayer ceci.attendre_ident("comme nom de fonction")
     si ceci.kind() == TokKind.CrochetG {
-        signaler_erreur("E0320", "une fonction externe ABI C ne peut pas être générique")
+        signaler_erreur_a(ceci.position_actuelle(), "E0320", "une fonction externe ABI C ne peut pas être générique")
         ⚠️ ErreurCompil.Syntaxe
     }
     essayer ceci.attendre(TokKind.ParenG, "'('")
@@ -614,7 +630,7 @@ fonc parse_fonction_externe(mut ceci: Parseur, sans_evasion: bool, sans_allocati
     var nom_export: ~Chaîne = Aucun
     si ceci.manger(TokKind.Comme) {
         si ceci.kind() != TokKind.Chaine {
-            signaler_erreur("E0100", "chaîne attendue après 'comme' pour le symbole exporté")
+            signaler_erreur_a(ceci.position_actuelle(), "E0100", "chaîne attendue après 'comme' pour le symbole exporté")
             ⚠️ ErreurCompil.Syntaxe
         }
         nom_export = Présent(ceci.texte())
@@ -623,6 +639,7 @@ fonc parse_fonction_externe(mut ceci: Parseur, sans_evasion: bool, sans_allocati
     ceci.sauter_nl()
     fixe corps = essayer ceci.parse_bloc()
     Fonction(
+        origine: origine,
         nom: nom,
         type_params: Liste.nouvelle(),
         params: params,
@@ -638,11 +655,12 @@ fonc parse_fonction_externe(mut ceci: Parseur, sans_evasion: bool, sans_allocati
 }
 
 fonc parse_externe_bloc(mut ceci: Parseur, abi: Chaîne) : ErreurCompil!ExterneBloc {
+    fixe origine = ceci.position_actuelle()
     var bib: ~Chaîne = Aucun
     si ceci.kind() == TokKind.Ident et ceci.texte() == "depuis" {
         ceci.avancer()
         si ceci.kind() != TokKind.Chaine {
-            signaler_erreur("E0100", "chemin de bibliothèque attendu après 'depuis'")
+            signaler_erreur_a(ceci.position_actuelle(), "E0100", "chemin de bibliothèque attendu après 'depuis'")
             ⚠️ ErreurCompil.Syntaxe
         }
         bib = Présent(ceci.texte())
@@ -653,6 +671,7 @@ fonc parse_externe_bloc(mut ceci: Parseur, abi: Chaîne) : ErreurCompil!ExterneB
     ceci.sauter_seps()
     var fons: Liste[ExterneFonc] = Liste.nouvelle()
     tant ceci.kind() != TokKind.AccoladeD et ceci.kind() != TokKind.FinFichier {
+        fixe origine_f = ceci.position_actuelle()
         essayer ceci.attendre(TokKind.Fonc, "'fonc'")
         fixe nom = essayer ceci.attendre_ident("comme nom de fonction externe")
         essayer ceci.attendre(TokKind.ParenG, "'('")
@@ -690,13 +709,14 @@ fonc parse_externe_bloc(mut ceci: Parseur, abi: Chaîne) : ErreurCompil!ExterneB
         var nom_c = nom.cloner()
         si ceci.manger(TokKind.Comme) {
             si ceci.kind() != TokKind.Chaine {
-                signaler_erreur("E0100", "chaîne attendue après 'comme' pour le symbole C")
+                signaler_erreur_a(ceci.position_actuelle(), "E0100", "chaîne attendue après 'comme' pour le symbole C")
                 ⚠️ ErreurCompil.Syntaxe
             }
             nom_c = ceci.texte()
             ceci.avancer()
         }
         fons.pousser(ExterneFonc(
+            origine: origine_f,
             nom: nom,
             nom_c: nom_c,
             params: params,
@@ -706,15 +726,16 @@ fonc parse_externe_bloc(mut ceci: Parseur, abi: Chaîne) : ErreurCompil!ExterneB
         ceci.sauter_seps()
     }
     essayer ceci.attendre(TokKind.AccoladeD, "'}'")
-    ExterneBloc( abi: abi.cloner(), bib: bib, fonctions: fons )
+    ExterneBloc( origine: origine,  abi: abi.cloner(), bib: bib, fonctions: fons )
 }
 
 fonc parse_fonction(mut ceci: Parseur, sans_evasion: bool, sans_allocation: bool, sans_copie: bool, limite_pile: n64) : ErreurCompil!Fonction {
+    fixe origine = ceci.position_actuelle()
     essayer ceci.attendre(TokKind.Fonc, "'fonc'")
     fixe nom = essayer ceci.attendre_ident("comme nom de fonction")
     fixe tparams = essayer ceci.parse_type_params()
     si nom == "principal" et non tparams.est_vide() {
-        signaler_erreur("E0320", "la fonction 'principal' ne peut pas être générique")
+        signaler_erreur_a(ceci.position_actuelle(), "E0320", "la fonction 'principal' ne peut pas être générique")
         ⚠️ ErreurCompil.Syntaxe
     }
     essayer ceci.attendre(TokKind.ParenG, "'('")
@@ -750,6 +771,7 @@ fonc parse_fonction(mut ceci: Parseur, sans_evasion: bool, sans_allocation: bool
     ceci.sauter_nl()
     fixe corps = essayer ceci.parse_bloc()
     Fonction(
+        origine: origine,
         nom: nom,
         type_params: tparams,
         params: params,
@@ -765,6 +787,7 @@ fonc parse_fonction(mut ceci: Parseur, sans_evasion: bool, sans_allocation: bool
 }
 
 fonc parse_type(mut ceci: Parseur) : ErreurCompil!TypeExpr {
+    fixe origine = ceci.position_actuelle()
     si ceci.manger(TokKind.CrochetG) {
         fixe elem_te = essayer ceci.parse_type()
         essayer ceci.attendre(TokKind.PointVirgule, "';'")
@@ -777,23 +800,23 @@ fonc parse_type(mut ceci: Parseur) : ErreurCompil!TypeExpr {
             n_nom = Présent(ceci.texte())
             ceci.avancer()
         } sinon {
-            signaler_erreur("E0105", "taille entière ou constante attendue après ';' dans un type tableau [T; N]")
+            signaler_erreur_a(ceci.position_actuelle(), "E0105", "taille entière ou constante attendue après ';' dans un type tableau [T; N]")
             ⚠️ ErreurCompil.Syntaxe
         }
         essayer ceci.attendre(TokKind.CrochetD, "']'")
-        rendre TypeExpr.TyTableau(Boîte.nouvelle(elem_te), n_lit, n_nom)
+        rendre TypeExpr.TyTableau(Boîte.nouvelle(elem_te), n_lit, n_nom, origine)
     }
     si ceci.manger(TokKind.Tilde) {
         fixe inner = essayer ceci.parse_type()
-        rendre TypeExpr.TyTernaire(Boîte.nouvelle(inner))
+        rendre TypeExpr.TyTernaire(Boîte.nouvelle(inner), origine)
     }
     si ceci.manger(TokKind.Exclam) {
         fixe ok = essayer ceci.parse_type()
-        rendre TypeExpr.TyUnionErreur(Aucun, Boîte.nouvelle(ok))
+        rendre TypeExpr.TyUnionErreur(Aucun, Boîte.nouvelle(ok), origine)
     }
     si ceci.manger(TokKind.Externe) {
         si ceci.kind() != TokKind.Chaine {
-            signaler_erreur("E0100", "chaîne d'ABI attendue après 'externe' (ex. \"C\")")
+            signaler_erreur_a(ceci.position_actuelle(), "E0100", "chaîne d'ABI attendue après 'externe' (ex. \"C\")")
             ⚠️ ErreurCompil.Syntaxe
         }
         fixe abi = ceci.texte()
@@ -802,7 +825,7 @@ fonc parse_type(mut ceci: Parseur) : ErreurCompil!TypeExpr {
             var msg = "ABI externe non supportée : '"
             msg.pousser(abi)
             msg.pousser("' (attendu \"C\")")
-            signaler_erreur("E0271", msg)
+            signaler_erreur_a(ceci.position_actuelle(), "E0271", msg)
             ⚠️ ErreurCompil.Typage
         }
         essayer ceci.attendre(TokKind.Fonc, "'fonc'")
@@ -820,11 +843,11 @@ fonc parse_type(mut ceci: Parseur) : ErreurCompil!TypeExpr {
             si non ceci.manger(TokKind.Virgule) { rompre }
         }
         essayer ceci.attendre(TokKind.ParenD, "')'")
-        var ret = TypeExpr.TyNomme("rien", Liste.nouvelle())
+        var ret = TypeExpr.TyNomme("rien", Liste.nouvelle(), origine)
         si ceci.manger(TokKind.DeuxPoints) {
             ret = essayer ceci.parse_type()
         }
-        rendre TypeExpr.TyFoncPtr(✅, modes, ptys, Boîte.nouvelle(ret))
+        rendre TypeExpr.TyFoncPtr(✅, modes, ptys, Boîte.nouvelle(ret), origine)
     }
     si ceci.manger(TokKind.Fonc) {
         essayer ceci.attendre(TokKind.ParenG, "'('")
@@ -841,18 +864,18 @@ fonc parse_type(mut ceci: Parseur) : ErreurCompil!TypeExpr {
             si non ceci.manger(TokKind.Virgule) { rompre }
         }
         essayer ceci.attendre(TokKind.ParenD, "')'")
-        var ret = TypeExpr.TyNomme("rien", Liste.nouvelle())
+        var ret = TypeExpr.TyNomme("rien", Liste.nouvelle(), origine)
         si ceci.manger(TokKind.DeuxPoints) {
             ret = essayer ceci.parse_type()
         }
-        rendre TypeExpr.TyFoncPtr(❌, modes, ptys, Boîte.nouvelle(ret))
+        rendre TypeExpr.TyFoncPtr(❌, modes, ptys, Boîte.nouvelle(ret), origine)
     }
     si ceci.kind() == TokKind.Ident {
         fixe nom = ceci.texte()
         ceci.avancer()
         si ceci.manger(TokKind.Exclam) {
             fixe ok = essayer ceci.parse_type()
-            rendre TypeExpr.TyUnionErreur(Présent(nom), Boîte.nouvelle(ok))
+            rendre TypeExpr.TyUnionErreur(Présent(nom), Boîte.nouvelle(ok), origine)
         }
         var args: Liste[TypeExpr] = Liste.nouvelle()
         si ceci.manger(TokKind.CrochetG) {
@@ -862,7 +885,7 @@ fonc parse_type(mut ceci: Parseur) : ErreurCompil!TypeExpr {
             si est_prim_num {
                 fixe dims = essayer ceci.parse_dim_expr()
                 essayer ceci.attendre(TokKind.CrochetD, "']'")
-                rendre TypeExpr.TyUnite(Boîte.nouvelle(TypeExpr.TyNomme(nom, Liste.nouvelle())), dims)
+                rendre TypeExpr.TyUnite(Boîte.nouvelle(TypeExpr.TyNomme(nom, Liste.nouvelle(), origine)), dims, origine)
             }
             boucle {
                 fixe a = essayer ceci.parse_type()
@@ -871,9 +894,9 @@ fonc parse_type(mut ceci: Parseur) : ErreurCompil!TypeExpr {
             }
             essayer ceci.attendre(TokKind.CrochetD, "']'")
         }
-        rendre TypeExpr.TyNomme(nom, args)
+        rendre TypeExpr.TyNomme(nom, args, origine)
     }
-    signaler_erreur("E0105", "type attendu")
+    signaler_erreur_a(ceci.position_actuelle(), "E0105", "type attendu")
     ⚠️ ErreurCompil.Syntaxe
 }
 
@@ -886,7 +909,7 @@ fonc parse_bloc(mut ceci: Parseur) : ErreurCompil!Bloc {
     tant ceci.kind() != TokKind.AccoladeD et ceci.kind() != TokKind.FinFichier {
         selon finale {
             Présent(bx) -> {
-                insts.pousser(Instruction.InstExpr(bx.cloner_interne()))
+                insts.pousser(Instruction.InstExpr(bx.cloner_interne(), emplacement_expr(bx)))
             }
             ⏳ -> {}
             Aucun -> {}
@@ -910,17 +933,17 @@ fonc parse_bloc(mut ceci: Parseur) : ErreurCompil!Bloc {
                 ceci.avancer()
                 ceci.sauter_nl()
                 fixe val = essayer ceci.parse_expr()
-                insts.pousser(Instruction.InstAssign(expr, op, val))
+                insts.pousser(Instruction.InstAssign(expr, op, val, emplacement_expr(expr)))
                 ceci.sauter_seps()
             } sinon {
                 fixe a_pv = ceci.manger(TokKind.PointVirgule)
                 ceci.sauter_nl()
                 si a_pv {
-                    insts.pousser(Instruction.InstExpr(expr))
+                    insts.pousser(Instruction.InstExpr(expr, emplacement_expr(expr)))
                 } sinon si ceci.kind() == TokKind.AccoladeD ou ceci.kind() == TokKind.FinFichier {
                     finale = Présent(Boîte.nouvelle(expr))
                 } sinon {
-                    insts.pousser(Instruction.InstExpr(expr))
+                    insts.pousser(Instruction.InstExpr(expr, emplacement_expr(expr)))
                 }
                 ceci.sauter_seps()
             }
@@ -931,6 +954,7 @@ fonc parse_bloc(mut ceci: Parseur) : ErreurCompil!Bloc {
 }
 
 fonc parse_soit(mut ceci: Parseur) : ErreurCompil!Instruction {
+    fixe origine = ceci.position_actuelle()
     var mutable = ❌
     si ceci.manger(TokKind.Fixe) {
         mutable = ❌
@@ -947,7 +971,7 @@ fonc parse_soit(mut ceci: Parseur) : ErreurCompil!Instruction {
     essayer ceci.attendre(TokKind.Egal, "'='")
     ceci.sauter_nl()
     fixe val = essayer ceci.parse_expr()
-    Instruction.InstSoit(mutable, nom, ty, val)
+    Instruction.InstSoit(mutable, nom, ty, val, origine)
 }
 
 fonc parse_expr(mut ceci: Parseur) : ErreurCompil!Expr {
@@ -959,6 +983,7 @@ fonc parse_expr_sans_struct(mut ceci: Parseur) : ErreurCompil!Expr {
 }
 
 fonc parse_expr_prec(mut ceci: Parseur, min_prec: n64) : ErreurCompil!Expr {
+    fixe origine = ceci.position_actuelle()
     var gauche = essayer ceci.parse_unaire()
 
     boucle {
@@ -967,7 +992,7 @@ fonc parse_expr_prec(mut ceci: Parseur, min_prec: n64) : ErreurCompil!Expr {
             fixe liaison = essayer ceci.attendre_ident("après 'attraper'")
             ceci.sauter_nl()
             fixe corps = essayer ceci.parse_bloc()
-            gauche = Expr.ExAttraper(Boîte.nouvelle(gauche), liaison, corps)
+            gauche = Expr.ExAttraper(Boîte.nouvelle(gauche), liaison, corps, origine)
             continuer
         }
 
@@ -976,16 +1001,16 @@ fonc parse_expr_prec(mut ceci: Parseur, min_prec: n64) : ErreurCompil!Expr {
             ceci.sauter_nl()
             fixe droite = essayer ceci.parse_expr_prec(3)
             selon droite {
-                Expr.ExAppel(callee, args_d) -> {
+                Expr.ExAppel(callee, args_d, _) -> {
                     var tous: Liste[ArgAppel] = Liste.nouvelle()
                     tous.pousser(ArgAppel( a_mode: ❌, mode: ModePassage.ModePret, expr: gauche.cloner() ))
                     pour a dans args_d { tous.pousser(a.cloner()) }
-                    gauche = Expr.ExAppel(Boîte.nouvelle(extraire_boite_expr(callee.cloner())), tous)
+                    gauche = Expr.ExAppel(Boîte.nouvelle(extraire_boite_expr(callee.cloner())), tous, origine)
                 }
                 autre -> {
                     var tous: Liste[ArgAppel] = Liste.nouvelle()
                     tous.pousser(ArgAppel( a_mode: ❌, mode: ModePassage.ModePret, expr: gauche.cloner() ))
-                    gauche = Expr.ExAppel(Boîte.nouvelle(autre.cloner()), tous)
+                    gauche = Expr.ExAppel(Boîte.nouvelle(autre.cloner()), tous, origine)
                 }
             }
             continuer
@@ -996,14 +1021,14 @@ fonc parse_expr_prec(mut ceci: Parseur, min_prec: n64) : ErreurCompil!Expr {
             ceci.avancer()
             ceci.sauter_nl()
             fixe droite = essayer ceci.parse_expr_prec(3)
-            gauche = Expr.ExPlage(Boîte.nouvelle(gauche), Boîte.nouvelle(droite), inc)
+            gauche = Expr.ExPlage(Boîte.nouvelle(gauche), Boîte.nouvelle(droite), inc, origine)
             continuer
         }
 
         si min_prec <= 13 et ceci.kind() == TokKind.Comme {
             ceci.avancer()
             fixe ty = essayer ceci.parse_type()
-            gauche = Expr.ExComme(Boîte.nouvelle(gauche), ty)
+            gauche = Expr.ExComme(Boîte.nouvelle(gauche), ty, origine)
             continuer
         }
 
@@ -1015,87 +1040,89 @@ fonc parse_expr_prec(mut ceci: Parseur, min_prec: n64) : ErreurCompil!Expr {
         ceci.avancer()
         ceci.sauter_nl()
         fixe droite = essayer ceci.parse_expr_prec(prec + 1)
-        gauche = Expr.ExBinaire(op, Boîte.nouvelle(gauche), Boîte.nouvelle(droite))
+        gauche = Expr.ExBinaire(op, Boîte.nouvelle(gauche), Boîte.nouvelle(droite), origine)
     }
     gauche
 }
 
 fonc parse_unaire(mut ceci: Parseur) : ErreurCompil!Expr {
+    fixe origine = ceci.position_actuelle()
     fixe k = ceci.kind()
     si k == TokKind.Moins {
         ceci.avancer()
         fixe e = essayer ceci.parse_unaire()
-        rendre Expr.ExUnaire(OpUnaire.OpNeg, Boîte.nouvelle(e))
+        rendre Expr.ExUnaire(OpUnaire.OpNeg, Boîte.nouvelle(e), origine)
     }
     si k == TokKind.Non {
         ceci.avancer()
         fixe e = essayer ceci.parse_unaire()
-        rendre Expr.ExUnaire(OpUnaire.OpNon, Boîte.nouvelle(e))
+        rendre Expr.ExUnaire(OpUnaire.OpNon, Boîte.nouvelle(e), origine)
     }
     si k == TokKind.Tilde {
         ceci.avancer()
         fixe e = essayer ceci.parse_unaire()
-        rendre Expr.ExUnaire(OpUnaire.OpNotBit, Boîte.nouvelle(e))
+        rendre Expr.ExUnaire(OpUnaire.OpNotBit, Boîte.nouvelle(e), origine)
     }
     si k == TokKind.Essayer {
         ceci.avancer()
         fixe e = essayer ceci.parse_unaire()
-        rendre Expr.ExEssayer(Boîte.nouvelle(e))
+        rendre Expr.ExEssayer(Boîte.nouvelle(e), origine)
     }
     si k == TokKind.Echouer {
         ceci.avancer()
         fixe e = essayer ceci.parse_expr()
-        rendre Expr.ExEchouer(Boîte.nouvelle(e))
+        rendre Expr.ExEchouer(Boîte.nouvelle(e), origine)
     }
     si k == TokKind.Rendre {
         ceci.avancer()
         fixe nk = ceci.kind()
         si nk == TokKind.NouvelleLigne ou nk == TokKind.PointVirgule ou
            nk == TokKind.AccoladeD ou nk == TokKind.FinFichier {
-            rendre Expr.ExRendre(Aucun)
+            rendre Expr.ExRendre(Aucun, origine)
         }
         fixe e = essayer ceci.parse_expr()
-        rendre Expr.ExRendre(Présent(Boîte.nouvelle(e)))
+        rendre Expr.ExRendre(Présent(Boîte.nouvelle(e)), origine)
     }
     si k == TokKind.Rompre {
         ceci.avancer()
         fixe nk = ceci.kind()
         si nk == TokKind.NouvelleLigne ou nk == TokKind.PointVirgule ou
            nk == TokKind.AccoladeD ou nk == TokKind.FinFichier {
-            rendre Expr.ExRompre(Aucun)
+            rendre Expr.ExRompre(Aucun, origine)
         }
         fixe e = essayer ceci.parse_expr()
-        rendre Expr.ExRompre(Présent(Boîte.nouvelle(e)))
+        rendre Expr.ExRompre(Présent(Boîte.nouvelle(e)), origine)
     }
     si k == TokKind.Continuer {
         ceci.avancer()
-        rendre Expr.ExContinuer
+        rendre Expr.ExContinuer(origine)
     }
     essayer ceci.parse_postfixe()
 }
 
-fonc parse_oeil(c: n8, gauche: bool) : ErreurCompil!Reaction {
+fonc parse_oeil(c: n8, gauche: bool, loc: Emplacement) : ErreurCompil!Reaction {
     si c == 94 { rendre Reaction.Affirmer } ((( ^ )))
     si c == 45 { rendre Reaction.Ignorer } ((( - )))
     si c == 84 { rendre Reaction.Propager } ((( T )))
     si (gauche et c == 62) ou (non gauche et c == 60) { rendre Reaction.Paniquer }
-    signaler_erreur("E0110", "visage inconnu, attendu @(o_O) ou deux yeux parmi ^, -, T et > à gauche, < à droite")
+    signaler_erreur_a(loc, "E0110", "visage inconnu, attendu @(o_O) ou deux yeux parmi ^, -, T et > à gauche, < à droite")
     ⚠️ ErreurCompil.Syntaxe
 }
 
 fonc parse_visage(mut ceci: Parseur) : ErreurCompil!Visage {
+    fixe loc = ceci.position_actuelle()
     fixe s = ceci.texte()
     ceci.avancer()
     si s == "o_O" {
         rendre Visage(absence: Reaction.Observer, attente: Reaction.Observer, message: "")
     }
-    fixe g = essayer parse_oeil(s.octet(0), ✅)
-    fixe d = essayer parse_oeil(s.octet(2), ❌)
+    fixe g = essayer parse_oeil(s.octet(0), ✅, loc)
+    fixe d = essayer parse_oeil(s.octet(2), ❌, loc)
     var msg = ""
     si (g == Reaction.Paniquer ou d == Reaction.Paniquer) et ceci.kind() == TokKind.ParenG {
         ceci.avancer()
         si ceci.kind() != TokKind.Chaine {
-            signaler_erreur("E0110", "le message de panique d’un visage doit être une chaîne littérale")
+            signaler_erreur_a(ceci.position_actuelle(), "E0110", "le message de panique d’un visage doit être une chaîne littérale")
             ⚠️ ErreurCompil.Syntaxe
         }
         msg = ceci.texte()
@@ -1106,14 +1133,15 @@ fonc parse_visage(mut ceci: Parseur) : ErreurCompil!Visage {
 }
 
 fonc parse_postfixe(mut ceci: Parseur) : ErreurCompil!Expr {
+    fixe origine = ceci.position_actuelle()
     var expr = essayer ceci.parse_primaire()
     boucle {
         si ceci.kind() == TokKind.Visage {
             fixe v = essayer ceci.parse_visage()
-            expr = Expr.ExVisage(Boîte.nouvelle(expr), v)
+            expr = Expr.ExVisage(Boîte.nouvelle(expr), v, origine)
         } sinon si ceci.kind() == TokKind.ParenG {
             fixe args = essayer ceci.parse_args()
-            expr = Expr.ExAppel(Boîte.nouvelle(expr), args)
+            expr = Expr.ExAppel(Boîte.nouvelle(expr), args, origine)
         } sinon si ceci.kind() == TokKind.Point {
             ceci.avancer()
             fixe membre = essayer ceci.attendre_ident("après '.'")
@@ -1121,16 +1149,16 @@ fonc parse_postfixe(mut ceci: Parseur) : ErreurCompil!Expr {
                 fixe targs = essayer ceci.parse_args_type()
                 si ceci.kind() == TokKind.ParenG {
                     fixe args = essayer ceci.parse_args()
-                    expr = Expr.ExAppelMethodeGen(Boîte.nouvelle(expr), membre, targs, args)
+                    expr = Expr.ExAppelMethodeGen(Boîte.nouvelle(expr), membre, targs, args, origine)
                 } sinon {
-                    signaler_erreur("E0106", "'(' attendu après les arguments de type d'une méthode générique")
+                    signaler_erreur_a(ceci.position_actuelle(), "E0106", "'(' attendu après les arguments de type d'une méthode générique")
                     ⚠️ ErreurCompil.Syntaxe
                 }
             } sinon si ceci.kind() == TokKind.ParenG {
                 fixe args = essayer ceci.parse_args()
-                expr = Expr.ExAppelMethode(Boîte.nouvelle(expr), membre, args)
+                expr = Expr.ExAppelMethode(Boîte.nouvelle(expr), membre, args, origine)
             } sinon {
-                expr = Expr.ExChamp(Boîte.nouvelle(expr), membre)
+                expr = Expr.ExChamp(Boîte.nouvelle(expr), membre, origine)
             }
         } sinon si ceci.kind() == TokKind.CrochetG {
             ceci.avancer()
@@ -1138,7 +1166,7 @@ fonc parse_postfixe(mut ceci: Parseur) : ErreurCompil!Expr {
             fixe idx = essayer ceci.parse_expr()
             ceci.sauter_nl()
             essayer ceci.attendre(TokKind.CrochetD, "']'")
-            expr = Expr.ExIndex(Boîte.nouvelle(expr), Boîte.nouvelle(idx))
+            expr = Expr.ExIndex(Boîte.nouvelle(expr), Boîte.nouvelle(idx), origine)
         } sinon {
             rompre
         }
@@ -1182,6 +1210,7 @@ fonc ressemble_init_struct_paren(ceci: Parseur) : bool {
 }
 
 fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
+    fixe origine = ceci.position_actuelle()
     fixe k = ceci.kind()
     si k == TokKind.Entier {
         fixe v = ceci.entier()
@@ -1189,9 +1218,9 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
         si ceci.kind() == TokKind.Ident {
             fixe unom = ceci.texte()
             ceci.avancer()
-            rendre Expr.ExUniteLit(Boîte.nouvelle(Expr.ExEntier(v)), unom)
+            rendre Expr.ExUniteLit(Boîte.nouvelle(Expr.ExEntier(v, origine)), unom, origine)
         }
-        rendre Expr.ExEntier(v)
+        rendre Expr.ExEntier(v, origine)
     }
     si k == TokKind.Flottant {
         fixe t = ceci.texte()
@@ -1199,26 +1228,26 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
         si ceci.kind() == TokKind.Ident {
             fixe unom = ceci.texte()
             ceci.avancer()
-            rendre Expr.ExUniteLit(Boîte.nouvelle(Expr.ExFlottant(t)), unom)
+            rendre Expr.ExUniteLit(Boîte.nouvelle(Expr.ExFlottant(t, origine)), unom, origine)
         }
-        rendre Expr.ExFlottant(t)
+        rendre Expr.ExFlottant(t, origine)
     }
     si k == TokKind.Chaine {
         fixe t = ceci.texte()
         ceci.avancer()
-        rendre Expr.ExChaine(t)
+        rendre Expr.ExChaine(t, origine)
     }
     si k == TokKind.Car {
         fixe c = ceci.entier()
         ceci.avancer()
-        rendre Expr.ExCar(c)
+        rendre Expr.ExCar(c, origine)
     }
-    si k == TokKind.Vrai { ceci.avancer(); rendre Expr.ExVrai }
-    si k == TokKind.Faux { ceci.avancer(); rendre Expr.ExFaux }
-    si k == TokKind.Inconnu { ceci.avancer(); rendre Expr.ExInconnu }
-    si k == TokKind.Conflit { ceci.avancer(); rendre Expr.ExConflit }
-    si k == TokKind.KwAttente { ceci.avancer(); rendre Expr.ExAttente }
-    si k == TokKind.KwAucun { ceci.avancer(); rendre Expr.ExAucun }
+    si k == TokKind.Vrai { ceci.avancer(); rendre Expr.ExVrai(origine) }
+    si k == TokKind.Faux { ceci.avancer(); rendre Expr.ExFaux(origine) }
+    si k == TokKind.Inconnu { ceci.avancer(); rendre Expr.ExInconnu(origine) }
+    si k == TokKind.Conflit { ceci.avancer(); rendre Expr.ExConflit(origine) }
+    si k == TokKind.KwAttente { ceci.avancer(); rendre Expr.ExAttente(origine) }
+    si k == TokKind.KwAucun { ceci.avancer(); rendre Expr.ExAucun(origine) }
     si k == TokKind.KwPresent {
         ceci.avancer()
         essayer ceci.attendre(TokKind.ParenG, "'('")
@@ -1226,7 +1255,7 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
         fixe e = essayer ceci.parse_expr()
         ceci.sauter_nl()
         essayer ceci.attendre(TokKind.ParenD, "')'")
-        rendre Expr.ExPresent(Boîte.nouvelle(e))
+        rendre Expr.ExPresent(Boîte.nouvelle(e), origine)
     }
     si k == TokKind.Panique {
         ceci.avancer()
@@ -1235,7 +1264,7 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
         fixe e = essayer ceci.parse_expr()
         ceci.sauter_nl()
         essayer ceci.attendre(TokKind.ParenD, "')'")
-        rendre Expr.ExPanique(Boîte.nouvelle(e))
+        rendre Expr.ExPanique(Boîte.nouvelle(e), origine)
     }
     si k == TokKind.Point {
         ceci.avancer()
@@ -1252,7 +1281,7 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
             }
             essayer ceci.attendre(TokKind.ParenD, "')'")
         }
-        rendre Expr.ExVarianteCourte(vn, vargs)
+        rendre Expr.ExVarianteCourte(vn, vargs, origine)
     }
     si k == TokKind.Ident {
         fixe nom = ceci.texte()
@@ -1263,8 +1292,8 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
             fixe te = essayer ceci.parse_type()
             ceci.sauter_nl()
             essayer ceci.attendre(TokKind.ParenD, "')'")
-            si nom == "taille_de" { rendre Expr.ExTailleDe(te) }
-            rendre Expr.ExAlignDe(te)
+            si nom == "taille_de" { rendre Expr.ExTailleDe(te, origine) }
+            rendre Expr.ExAlignDe(te, origine)
         }
         si ceci.kind() == TokKind.CrochetG et ceci.peut_commencer_args_type() {
             fixe targs = essayer ceci.parse_args_type()
@@ -1283,9 +1312,9 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
                     ceci.sauter_nl()
                 }
                 essayer ceci.attendre(TokKind.ParenD, "')'")
-                rendre Expr.ExInitStructGen(nom, targs, champs)
+                rendre Expr.ExInitStructGen(nom, targs, champs, origine)
             }
-            rendre Expr.ExInstGen(nom, targs)
+            rendre Expr.ExInstGen(nom, targs, origine)
         }
         si ceci.kind() == TokKind.ParenG et ceci.ressemble_init_struct_paren() {
             essayer ceci.attendre(TokKind.ParenG, "'('")
@@ -1302,9 +1331,9 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
                 ceci.sauter_nl()
             }
             essayer ceci.attendre(TokKind.ParenD, "')'")
-            rendre Expr.ExInitStruct(nom, champs)
+            rendre Expr.ExInitStruct(nom, champs, origine)
         }
-        rendre Expr.ExIdent(nom)
+        rendre Expr.ExIdent(nom, origine)
     }
     si k == TokKind.ParenG {
         ceci.avancer()
@@ -1332,12 +1361,12 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
                     n_nom = Présent(ceci.texte())
                     ceci.avancer()
                 } sinon {
-                    signaler_erreur("E0105", "taille entière ou constante attendue après ';' dans [val; N]")
+                    signaler_erreur_a(ceci.position_actuelle(), "E0105", "taille entière ou constante attendue après ';' dans [val; N]")
                     ⚠️ ErreurCompil.Syntaxe
                 }
                 ceci.sauter_nl()
                 essayer ceci.attendre(TokKind.CrochetD, "']'")
-                rendre Expr.ExTableauRep(Boîte.nouvelle(e0), n_lit, n_nom)
+                rendre Expr.ExTableauRep(Boîte.nouvelle(e0), n_lit, n_nom, origine)
             }
             elems.pousser(e0)
             si ceci.manger(TokKind.Virgule) {
@@ -1352,17 +1381,17 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
             }
         }
         essayer ceci.attendre(TokKind.CrochetD, "']'")
-        rendre Expr.ExListeLit(elems)
+        rendre Expr.ExListeLit(elems, origine)
     }
     si k == TokKind.AccoladeG {
         fixe b = essayer ceci.parse_bloc()
-        rendre Expr.ExBloc(b)
+        rendre Expr.ExBloc(b, origine)
     }
     si k == TokKind.NonSur {
         ceci.avancer()
         ceci.sauter_nl()
         fixe b = essayer ceci.parse_bloc()
-        rendre Expr.ExNonSur(b)
+        rendre Expr.ExNonSur(b, origine)
     }
     si k == TokKind.Si { rendre essayer ceci.parse_si() }
     si k == TokKind.Selon { rendre essayer ceci.parse_selon() }
@@ -1371,13 +1400,13 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
         fixe cond = essayer ceci.parse_expr_sans_struct()
         ceci.sauter_nl()
         fixe corps = essayer ceci.parse_bloc()
-        rendre Expr.ExTant(Boîte.nouvelle(cond), corps)
+        rendre Expr.ExTant(Boîte.nouvelle(cond), corps, origine)
     }
     si k == TokKind.Boucle {
         ceci.avancer()
         ceci.sauter_nl()
         fixe corps = essayer ceci.parse_bloc()
-        rendre Expr.ExBoucle(corps)
+        rendre Expr.ExBoucle(corps, origine)
     }
     si k == TokKind.Pour {
         ceci.avancer()
@@ -1393,14 +1422,15 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
         fixe iter = essayer ceci.parse_expr_sans_struct()
         ceci.sauter_nl()
         fixe corps = essayer ceci.parse_bloc()
-        rendre Expr.ExPour(mode, vnom, Boîte.nouvelle(iter), corps)
+        rendre Expr.ExPour(mode, vnom, Boîte.nouvelle(iter), corps, origine)
     }
 
-    signaler_erreur("E0106", "expression inattendue")
+    signaler_erreur_a(ceci.position_actuelle(), "E0106", "expression inattendue")
     ⚠️ ErreurCompil.Syntaxe
 }
 
 fonc parse_si(mut ceci: Parseur) : ErreurCompil!Expr {
+    fixe origine = ceci.position_actuelle()
     essayer ceci.attendre(TokKind.Si, "'si'")
     fixe cond = essayer ceci.parse_expr_sans_struct()
     ceci.sauter_nl()
@@ -1419,7 +1449,7 @@ fonc parse_si(mut ceci: Parseur) : ErreurCompil!Expr {
             sinon_e = Présent(Boîte.nouvelle(s))
         } sinon {
             fixe b = essayer ceci.parse_bloc()
-            sinon_e = Présent(Boîte.nouvelle(Expr.ExBloc(b)))
+            sinon_e = Présent(Boîte.nouvelle(Expr.ExBloc(b, origine)))
         }
     }
     si ceci.peek_non_nl(0) == TokKind.Inconnu {
@@ -1436,10 +1466,11 @@ fonc parse_si(mut ceci: Parseur) : ErreurCompil!Expr {
         fixe b = essayer ceci.parse_bloc()
         conf_b = Présent(b)
     }
-    Expr.ExSi(Boîte.nouvelle(cond), alors, sinon_e, inc_b, conf_b)
+    Expr.ExSi(Boîte.nouvelle(cond), alors, sinon_e, inc_b, conf_b, origine)
 }
 
 fonc parse_selon(mut ceci: Parseur) : ErreurCompil!Expr {
+    fixe origine = ceci.position_actuelle()
     essayer ceci.attendre(TokKind.Selon, "'selon'")
     var mode = ModePassage.ModePret
     si ceci.manger(TokKind.Mut) { mode = ModePassage.ModeMut }
@@ -1460,7 +1491,7 @@ fonc parse_selon(mut ceci: Parseur) : ErreurCompil!Expr {
         ceci.sauter_seps()
     }
     essayer ceci.attendre(TokKind.AccoladeD, "'}'")
-    Expr.ExSelon(mode, Boîte.nouvelle(cible), branches)
+    Expr.ExSelon(mode, Boîte.nouvelle(cible), branches, origine)
 }
 
 fonc parse_liaison(mut ceci: Parseur) : ErreurCompil!LiaisonMotif {
@@ -1473,6 +1504,7 @@ fonc parse_liaison(mut ceci: Parseur) : ErreurCompil!LiaisonMotif {
 }
 
 fonc parse_motif(mut ceci: Parseur) : ErreurCompil!Motif {
+    fixe origine = ceci.position_actuelle()
     fixe k = ceci.kind()
     si k == TokKind.Vrai { ceci.avancer(); rendre Motif.MotVrai }
     si k == TokKind.Faux { ceci.avancer(); rendre Motif.MotFaux }
@@ -1494,7 +1526,7 @@ fonc parse_motif(mut ceci: Parseur) : ErreurCompil!Motif {
             ceci.avancer()
             rendre Motif.MotEntier(0 - v)
         }
-        signaler_erreur("E0107", "entier attendu après '-'")
+        signaler_erreur_a(ceci.position_actuelle(), "E0107", "entier attendu après '-'")
         ⚠️ ErreurCompil.Syntaxe
     }
     si k == TokKind.Entier {
@@ -1509,7 +1541,7 @@ fonc parse_motif(mut ceci: Parseur) : ErreurCompil!Motif {
         var vu_reste = ❌
         tant ceci.kind() != TokKind.CrochetD et ceci.kind() != TokKind.FinFichier {
             si vu_reste {
-                signaler_erreur("E0108", "le motif '..' doit être le dernier élément d'un motif d'octets")
+                signaler_erreur_a(ceci.position_actuelle(), "E0108", "le motif '..' doit être le dernier élément d'un motif d'octets")
                 ⚠️ ErreurCompil.Syntaxe
             }
             fixe ek = ceci.kind()
@@ -1520,7 +1552,7 @@ fonc parse_motif(mut ceci: Parseur) : ErreurCompil!Motif {
             } sinon si ek == TokKind.Entier {
                 fixe v = ceci.entier()
                 si v > 255 {
-                    signaler_erreur("E0108", "l'octet littéral doit être compris entre 0 et 255")
+                    signaler_erreur_a(ceci.position_actuelle(), "E0108", "l'octet littéral doit être compris entre 0 et 255")
                     ⚠️ ErreurCompil.Syntaxe
                 }
                 ceci.avancer()
@@ -1528,7 +1560,7 @@ fonc parse_motif(mut ceci: Parseur) : ErreurCompil!Motif {
             } sinon si ek == TokKind.Car {
                 fixe c = ceci.entier()
                 si c > 255 {
-                    signaler_erreur("E0108", "le caractère littéral dans un motif d'octets doit tenir sur 1 octet")
+                    signaler_erreur_a(ceci.position_actuelle(), "E0108", "le caractère littéral dans un motif d'octets doit tenir sur 1 octet")
                     ⚠️ ErreurCompil.Syntaxe
                 }
                 ceci.avancer()
@@ -1561,11 +1593,11 @@ fonc parse_motif(mut ceci: Parseur) : ErreurCompil!Motif {
                         fixe te = essayer ceci.parse_type()
                         elems.pousser(ElemMotifOctet.OctetLiaison(enom, te))
                     } sinon {
-                        elems.pousser(ElemMotifOctet.OctetLiaison(enom, TypeExpr.TyNomme("n8", Liste.nouvelle())))
+                        elems.pousser(ElemMotifOctet.OctetLiaison(enom, TypeExpr.TyNomme("n8", Liste.nouvelle(), origine)))
                     }
                 }
             } sinon {
-                signaler_erreur("E0108", "élément de motif d'octets inattendu")
+                signaler_erreur_a(ceci.position_actuelle(), "E0108", "élément de motif d'octets inattendu")
                 ⚠️ ErreurCompil.Syntaxe
             }
             ceci.sauter_nl()
@@ -1639,7 +1671,7 @@ fonc parse_motif(mut ceci: Parseur) : ErreurCompil!Motif {
         }
         rendre Motif.MotIdent(nom)
     }
-    signaler_erreur("E0108", "motif inattendu")
+    signaler_erreur_a(ceci.position_actuelle(), "E0108", "motif inattendu")
     ⚠️ ErreurCompil.Syntaxe
 }
 
@@ -1722,7 +1754,8 @@ fonc charger_fichier_recursif(
     dossier_std: Chaîne,
     plateforme: Cible,
     mut visites: Liste[Chaîne],
-    mut out: Liste[Element]
+    mut out: Liste[Element],
+    origine_import: Emplacement
 ) : ErreurCompil!rien {
     si contient_chaine(visites, chemin) {
         rendre
@@ -1733,26 +1766,26 @@ fonc charger_fichier_recursif(
         var msg = "impossible de lire le fichier '"
         msg.pousser(chemin)
         msg.pousser("'")
-        signaler_erreur("E0021", msg)
+        signaler_erreur_a(origine_import, "E0021", msg)
         ⚠️ ErreurCompil.EntreeSortie
     }
 
-    fixe toks = essayer lexer_source(src)
-    var 📦 = parseur_nouveau(toks)
+    fixe toks = essayer lexer_source(src, chemin)
+    var 📦 = parseur_nouveau(toks, chemin)
     fixe prog = essayer 📦.parse_programme()
 
     fixe dos = dossier_parent(chemin)
     var locaux: Liste[Element] = Liste.nouvelle()
     pour el dans prog.elements {
         selon el {
-            Element.ElImporter(modele) -> {
+            Element.ElImporter(modele, origine_import) -> {
                 fixe rel = chemin_import(modele, plateforme)
                 fixe cible = si rel.longueur() >= 4 et rel.tranche(0, 4) == "std/" {
                     joindre_chemin(dossier_std, rel.tranche(4, rel.longueur()))
                 } sinon {
                     joindre_chemin(dos, rel)
                 }
-                essayer charger_fichier_recursif(cible, dossier_std, plateforme, mut visites, mut out)
+                essayer charger_fichier_recursif(cible, dossier_std, plateforme, mut visites, mut out, origine_import)
             }
             autre -> locaux.pousser(autre.cloner())
         }
@@ -1765,6 +1798,6 @@ fonc charger_fichier_recursif(
 fonc charger_programme_complet(chemin: Chaîne, dossier_std: Chaîne, plateforme: Cible) : ErreurCompil!Programme {
     var visites: Liste[Chaîne] = Liste.nouvelle()
     var els: Liste[Element] = Liste.nouvelle()
-    essayer charger_fichier_recursif(chemin, dossier_std, plateforme, mut visites, mut els)
+    essayer charger_fichier_recursif(chemin, dossier_std, plateforme, mut visites, mut els, emplacement_vide())
     Programme( elements: els )
 }

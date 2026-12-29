@@ -95,6 +95,7 @@ forme Encodeur {
     ((( Par fonction, dans le même ordre que sym_noms. )))
     debuts_patchs: Liste[n64]
     causes_alloc: Liste[Chaîne]
+    origines_source: Liste[Emplacement]
     noms_source: Liste[Chaîne]
     contrats_alloc: Liste[n64]
     destinations: Liste[n64]
@@ -187,6 +188,7 @@ fonc encodeur_nouveau(cible: Cible) : Encodeur {
         compteur_lbl: 0,
         debuts_patchs: Liste.nouvelle(),
         causes_alloc: Liste.nouvelle(),
+        origines_source: Liste.nouvelle(),
         noms_source: Liste.nouvelle(),
         contrats_alloc: Liste.nouvelle(),
         destinations: Liste.nouvelle(),
@@ -284,6 +286,7 @@ fonc definir_fonction(mut ceci: Encodeur, sym: Chaîne) {
     ceci.sym_offs.pousser(off)
     ceci.debuts_patchs.pousser(ceci.patch_cibles.longueur())
     ceci.causes_alloc.pousser("")
+    ceci.origines_source.pousser(emplacement_vide())
     ceci.noms_source.pousser(sym.cloner())
     ceci.causes_copie.pousser("")
     ceci.appels_opaques.pousser("")
