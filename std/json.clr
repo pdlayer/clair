@@ -21,9 +21,12 @@ choix ValeurJson {
     JsonObjet(Liste[Chaîne], Liste[ValeurJson])
 }
 
+const STD_JSON_PROF_MAX: n64 = 128
+
 forme StdJsonEtat {
     src: Chaîne
     pos: n64
+    prof: n64
 }
 
 fonc std_json_hex(b: n8) : ~n64 {
@@ -214,18 +217,22 @@ fonc std_json_valeur(mut st: StdJsonEtat) : ErreurJson!ValeurJson {
         rendre ValeurJson.JsonChaine(s)
     }
     si c == 123 {
+        si st.prof >= STD_JSON_PROF_MAX { échouer ErreurJson.Syntaxe }
+        st.prof += 1
         st.pos += 1
         var cles: Liste[Chaîne] = Liste.nouvelle()
         var vals: Liste[ValeurJson] = Liste.nouvelle()
         essayer std_json_sauter(mut st)
         si st.pos < st.src.longueur() et st.src.octet(st.pos) == 125 {
             st.pos += 1
+            st.prof -= 1
             rendre ValeurJson.JsonObjet(cles, vals)
         }
         tant ✅ {
             essayer std_json_sauter(mut st)
             si st.pos < st.src.longueur() et st.src.octet(st.pos) == 125 {
                 st.pos += 1
+                st.prof -= 1
                 rendre ValeurJson.JsonObjet(cles, vals)
             }
             fixe cle = essayer std_json_chaine(mut st)
@@ -246,24 +253,30 @@ fonc std_json_valeur(mut st: StdJsonEtat) : ErreurJson!ValeurJson {
             }
             si sep == 125 {
                 st.pos += 1
+                st.prof -= 1
                 rendre ValeurJson.JsonObjet(cles, vals)
             }
             échouer ErreurJson.Syntaxe
         }
+        st.prof -= 1
         rendre ValeurJson.JsonObjet(cles, vals)
     }
     si c == 91 {
+        si st.prof >= STD_JSON_PROF_MAX { échouer ErreurJson.Syntaxe }
+        st.prof += 1
         st.pos += 1
         var elems: Liste[ValeurJson] = Liste.nouvelle()
         essayer std_json_sauter(mut st)
         si st.pos < st.src.longueur() et st.src.octet(st.pos) == 93 {
             st.pos += 1
+            st.prof -= 1
             rendre ValeurJson.JsonTableau(elems)
         }
         tant ✅ {
             essayer std_json_sauter(mut st)
             si st.pos < st.src.longueur() et st.src.octet(st.pos) == 93 {
                 st.pos += 1
+                st.prof -= 1
                 rendre ValeurJson.JsonTableau(elems)
             }
             fixe elem = essayer std_json_valeur(mut st)
@@ -277,10 +290,12 @@ fonc std_json_valeur(mut st: StdJsonEtat) : ErreurJson!ValeurJson {
             }
             si sep == 93 {
                 st.pos += 1
+                st.prof -= 1
                 rendre ValeurJson.JsonTableau(elems)
             }
             échouer ErreurJson.Syntaxe
         }
+        st.prof -= 1
         rendre ValeurJson.JsonTableau(elems)
     }
     si std_json_correspond(mut st, "true") { rendre ValeurJson.JsonBool(✅) }
@@ -294,7 +309,7 @@ fonc std_json_valeur(mut st: StdJsonEtat) : ErreurJson!ValeurJson {
 
 ((( Analyse une chaîne JSON ou JSONC en `ValeurJson`. Refuse les caractères trailing. )))
 fonc analyser_json(texte: Chaîne) : ErreurJson!ValeurJson {
-    var st = StdJsonEtat(src: texte.cloner(), pos: 0)
+    var st = StdJsonEtat(src: texte.cloner(), pos: 0, prof: 0)
     fixe val = essayer std_json_valeur(mut st)
     essayer std_json_sauter(mut st)
     si st.pos != st.src.longueur() { échouer ErreurJson.Syntaxe }

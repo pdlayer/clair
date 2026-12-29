@@ -139,8 +139,19 @@ Analyseur déclaratif en Clair pur (erreurs `ErreurCli` : `OptionInconnue`, `Val
 
 ## Maths (`std/maths.clr`), table (`std/table.clr`), crypto (`std/crypto.clr`), JSON/JSONC (`std/json.clr`) et zlib (`std/zlib.clr`)
 
-- **`std/maths.clr`** : 100 % en Clair pur (zéro `libm`) — constantes (`PI`, `TAU`, `PI_SUR_2`, `PI_SUR_4`, `E`, `LN2`), prédicats IEEE-754 (`est_nan`, `est_infini`), arrondis (`tronquer`, `plancher`, `plafond`, `arrondir`), `racine` (Newton–Raphson), trigonométrie `fdlibm` / Cody–Waite (`sinus`, `cosinus`, `tangente`, `atan`, `atan2`), `exp`, `ln` et utilitaires (`abs_e64`, `abs_f64`, `min_*`, `max_*`, `borner_*`).
-- **`std/table.clr`** : table de hachage `Table` (`Chaîne -> libre`, FNV-1a 64 bits, adressage ouvert avec réindexation automatique) — `table_nouvelle()`, `longueur()`, `est_vide()`, `mettre(mut, cle, val)`, `obtenir(cle)` (`~libre`), `contient(cle)`, `supprimer(mut, cle)`, `clés()`.
-- **`std/crypto.clr`** : SHA-256 et SHA-1 FIPS 180-4 en Clair pur (zéro dépendance externe) — `sha256`, `sha256_hex`, `sha256_texte`, `sha1`, `sha1_hex`, `sha1_texte`.
+- **`std/maths.clr`** : 100 % en Clair pur (zéro `libm`) — constantes (`PI`, `TAU`, `PI_SUR_2`, `PI_SUR_4`, `E`, `LN2`), prédicats IEEE-754 (`est_nan`, `est_infini`), arrondis (`tronquer`, `plancher`, `plafond`, `arrondir`), `racine`, trigonométrie (`sinus`, `cosinus`, `tangente`, `atan`, `atan2`), `exp`, `ln` et utilitaires (`abs_e64`, `abs_f64`, `min_*`, `max_*`, `borner_*`).
+- **`std/table.clr`** : table de hachage `Table` (`Chaîne -> libre`, SipHash-2-4 avec clé aléatoire par table pour résister aux collisions adversariales) — `table_nouvelle()`, `table_avec_graine(k0, k1)`, `longueur()`, `est_vide()`, `mettre(mut, cle, val)`, `obtenir(cle)` (`~libre`), `contient(cle)`, `supprimer(mut, cle)`, `clés()`.
+- **`std/crypto.clr`** : `comparer_temps_constant[_texte]`, `siphash24[_texte]`, `sha256`, `sha256_hex`, `sha256_texte`, `sha512`, `sha512_hex`, `sha512_texte`, `sha1`, `sha1_hex`, `sha1_texte` (hérité), `hmac_sha256[_hex]`, `hmac_sha512[_hex]`, `hkdf_sha256[_extraire|_etendre]`, `pbkdf2_hmac_sha256`, `chacha20_xor`, `poly1305`, `chacha20_poly1305_chiffrer`, `chacha20_poly1305_dechiffrer`. Erreurs `ErreurCrypto` (`ParametreInvalide`, `AuthentificationEchouee`).
 - **`std/json.clr`** : analyseur et sérialiseur JSON / JSONC (`//`, `/* ... */`, virgules finales, `\uXXXX`) — `ValeurJson`, `ErreurJson`, `analyser_json`, `json_champ`, `json_chaine`, `json_entier`, `json_flottant`, `json_bool`, `json_elements`, `json_vers_texte`.
 - **`std/zlib.clr`** *(opt-in, non importé par `std/std.clr`)* : liaison `libz` (`compress`, `uncompress` avec croissance automatique jusqu'à 64 Mio, `crc32`) — `crc32`, `compresser_zlib`, `décompresser_zlib`.
+
+## Contrats de précision, complexité et limites
+
+| Module | Précision / garantie | Complexité | Limites par défaut et notes |
+| --- | --- | --- | --- |
+| `std/maths.clr` | Erreur `< 1e-12` sur `racine`, `sinus`, `cosinus`, `tangente`, `atan`, `atan2`, `exp`, `ln` (testée dans `std_maths_pur.clr`) | `O(1)` | Réduction rapide des angles `|x| >= 1e9` (précision réduite pour les très grands angles). `est_nan`/`est_infini` lisent directement les bits IEEE-754. |
+| `std/motif.clr` | Automate NFA sans retour arrière catastrophique | `O(n · m)` | Profondeur d'imbrication max. `64` (`(...)`, `{...}`), bornes `{m,n}` max. `256`. |
+| `std/table.clr` | SipHash-2-4 avec clé aléatoire par table | `O(1)` amorti | Réindexation automatique à 70 % de charge (`table_avec_graine` pour les tests déterministes). |
+| `std/http.clr` | RFC 9110 / 9112 (anti-CRLF, anti-smuggling `CL`/`TE`, vérifications `chunked` sans débordement) | `O(n)` | En-têtes `16 Kio` / `64` max., corps `10 Mio` max., délai `10 s` (configurables via `LimitesHttp`). Pas de TLS. |
+| `std/json.clr`, `std/toml.clr` | Rejet des entrées malformées ou trop imbriquées | `O(n)` | Profondeur max. `128` (JSON) et `64` (TOML). |
+| `std/crypto.clr` | Vecteurs officiels NIST FIPS 180-4, RFC 2104/4231, RFC 5869, RFC 6070, RFC 8439, Aumasson–Bernstein | Linéaire | HKDF limité à `8 160` octets. Comparaison des tags en temps constant ; code non audité contre les canaux auxiliaires matériels/compilateur. |

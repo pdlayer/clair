@@ -26,9 +26,12 @@ forme DocumentToml {
     valeurs: Liste[ValeurToml]
 }
 
+const STD_TOML_PROF_MAX: n64 = 64
+
 forme StdTomlEtat {
     src: Chaîne
     pos: n64
+    prof: n64
 }
 
 fonc std_toml_hex(b: n8) : ~n64 {
@@ -368,17 +371,21 @@ fonc std_toml_lire_valeur(mut st: StdTomlEtat) : ErreurToml!ValeurToml {
         rendre ValeurToml.TomlChaine(essayer std_toml_chaine_litterale(mut st))
     }
     si c == 91 {
+        si st.prof >= STD_TOML_PROF_MAX { échouer ErreurToml.Syntaxe }
+        st.prof += 1
         st.pos += 1
         var elems: Liste[ValeurToml] = Liste.nouvelle()
         std_toml_sauter_tout(mut st)
         si st.pos < n et st.src.octet(st.pos) == 93 {
             st.pos += 1
+            st.prof -= 1
             rendre ValeurToml.TomlTableau(elems)
         }
         tant ✅ {
             std_toml_sauter_tout(mut st)
             si st.pos < n et st.src.octet(st.pos) == 93 {
                 st.pos += 1
+                st.prof -= 1
                 rendre ValeurToml.TomlTableau(elems)
             }
             fixe elem = essayer std_toml_lire_valeur(mut st)
@@ -392,10 +399,12 @@ fonc std_toml_lire_valeur(mut st: StdTomlEtat) : ErreurToml!ValeurToml {
             }
             si sep == 93 {
                 st.pos += 1
+                st.prof -= 1
                 rendre ValeurToml.TomlTableau(elems)
             }
             échouer ErreurToml.Syntaxe
         }
+        st.prof -= 1
         rendre ValeurToml.TomlTableau(elems)
     }
     si std_toml_correspond_mot(mut st, "true") { rendre ValeurToml.TomlBool(✅) }
@@ -415,7 +424,7 @@ fonc std_toml_cle_existe(cles: Liste[Chaîne], cle: Chaîne) : bool {
 
 ((( Analyse un texte TOML en `DocumentToml` et rejette les clés dupliquées. )))
 fonc analyser_toml(texte: Chaîne) : ErreurToml!DocumentToml {
-    var st = StdTomlEtat(src: texte.cloner(), pos: 0)
+    var st = StdTomlEtat(src: texte.cloner(), pos: 0, prof: 0)
     var cles: Liste[Chaîne] = Liste.nouvelle()
     var valeurs: Liste[ValeurToml] = Liste.nouvelle()
     var section = Chaîne.nouvelle()

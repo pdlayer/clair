@@ -23,7 +23,11 @@
   <code>x86_64-windows (PE32+)</code> ·
   <code>Auto-hébergé</code> ·
   <code>Zéro outil externe</code> ·
-  <code>250/250 tests</code>
+  <code>252/252 tests</code>
+</p>
+
+<p align="center">
+  <a href="https://github.com/pdlayer/clair/actions/workflows/ci.yml"><img src="https://github.com/pdlayer/clair/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
 ## Aperçu
@@ -134,7 +138,7 @@ Importer la [bibliothèque standard](std/README.md) avec `importer "std/std.clr"
 - **Texte & nombres** : `std/texte.clr`, `std/octets.clr`, `std/nombres.clr`.
 - **Chemins** : `std/chemin.clr` (POSIX et Windows : `/`, `\`, lettres de lecteur `C:\`, chemins UNC `\\serveur\partage`).
 - **Système & I/O** : `std/fichier.clr`, `std/dossier.clr`, `std/processus.clr`, `std/reseau.clr`, `std/http.clr`, `std/environnement.clr`, `std/identite.clr`, `std/materiel.clr`, `std/terminal.clr`, `std/temps.clr`, `std/aleatoire.clr`.
-- **Utilitaires** : `std/maths.clr`, `std/table.clr`, `std/motif.clr` (NFA regex, DSL lisible & glob), `std/encodage.clr` (Base64/Hex/URL), `std/date.clr` (UTC & ISO-8601), `std/cli.clr`, `std/csv.clr`, `std/toml.clr`, `std/crypto.clr` (SHA-256 / SHA-1 en Clair pur), `std/json.clr` (analyseur/sérialiseur JSON & JSONC), `std/zlib.clr` *(opt-in)*.
+- **Utilitaires** : `std/maths.clr` (sans `libm`), `std/table.clr` (SipHash-2-4 à clé aléatoire), `std/motif.clr` (NFA regex, DSL lisible & glob), `std/encodage.clr` (Base64/Hex/URL), `std/date.clr` (UTC & ISO-8601), `std/cli.clr`, `std/csv.clr`, `std/toml.clr`, `std/crypto.clr` (SHA-256/512/1, SipHash-2-4, HMAC, HKDF, PBKDF2, ChaCha20-Poly1305), `std/json.clr` (JSON & JSONC), `std/zlib.clr` *(opt-in)*.
 
 Garder le dossier `std` à côté de `clair` ou passer `--std <dossier>` à `compiler` et `vérifier`. Dans un import, `{os}` est remplacé par `macos`, `linux`, `android`, `freebsd`, `netbsd`, `openbsd` ou `windows` selon la cible. Par exemple, `importer "std/os/{os}/materiel.clr"` charge uniquement l'implémentation correspondant à `--cible`.
 
@@ -405,7 +409,7 @@ CLAIR=/chemin/vers/clair ./tests/run.sh
 | --- | ---: | --- |
 | `compile-fail` | 172 | Diagnostics `E0001`–`E0312` (`E0010` incl. `sédénion`/`appel_système`, `E0110`, `E0220`, `E0230` incl. `belnap`, `E0260`–`E0266`, `E0270`–`E0277`, `E0280`–`E0281`, `E0285`–`E0286`, `E0290`–`E0292`, `E0306`–`E0312`) |
 | `contrats` | 1 | Vérification et compilation sur 12 cibles (incl. `visages`), exports C, allocations, copies et budgets de pile à l’octet près |
-| `e2e` | 45 | Exécution avec `--vérifier-mémoire` (`libre`, UFCS/`|>`, motifs d'octets, `unité`, `belnap`, `flou`, tour Cayley–Dickson 2D→64D incl. `trigintaduonion`/`sexagintaquatornion`/`.paire`, ombres & cristaux sous `@sans_évasion`, `visages`, `const`/`statique`/`[T; N]`/`uname`, `Sys.os()`/`Sys.arch()`, `std` incl. chemins POSIX & Windows, `motif`/DSL/`glob`, `encodage`/`date`/`cli`/`csv`/`toml`, `aleatoire`/`fichier`/`dossier` v2/`processus`/`reseau`/`http` durci, `maths` pur sans `libm`, JSON/zlib, FFI) |
+| `e2e` | 47 | Exécution avec `--vérifier-mémoire` (`libre`, UFCS/`|>`, motifs d'octets, `unité`, `belnap`, `flou`, tour Cayley–Dickson 2D→64D incl. `trigintaduonion`/`sexagintaquatornion`/`.paire`, ombres & cristaux sous `@sans_évasion`, `visages`, `const`/`statique`/`[T; N]`/`uname`, `Sys.os()`/`Sys.arch()`, `std` incl. chemins POSIX & Windows, `motif`/DSL/`glob`, `encodage`/`date`/`cli`/`csv`/`toml`, `aleatoire`/`fichier`/`dossier` v2/`processus`/`reseau`/`http` durci, `maths` pur sans `libm`, `crypto` RFC + `table` SipHash-2-4, fuzzing des parseurs, JSON/zlib, FFI) |
 | `paniques` | 14 | Débordement, division par zéro, hors limites (listes et `[T; N]`), conversions invalides sur `libre`, paniques de `visages` |
 | `v02` | 1 | Multi-fichiers (`importer`, `Fichier`, `Sys`, arguments CLI) |
 | `calculatrice` | 1 | `examples/calculatrice.clr` |
@@ -418,7 +422,17 @@ CLAIR=/chemin/vers/clair ./tests/run.sh
 | `std` | 1 | Imports, fichiers binaires, flux, variables absentes et vides (4 cibles) |
 | `std complet` | 1 | `std/std.clr` complet + `std/zlib.clr` (macOS + Linux + FreeBSD + Windows) |
 | `auto-hébergement` | 1 | Bootstrap `clair -> clair2 -> clair3` avec `clair2 == clair3` |
-| **Total** | **250** | **250/250** |
+| **Total** | **252** | **252/252** |
+
+### Fuzzing et CI
+
+- **Fuzzer des parseurs (`make fuzz`)** : exécute `tests/fuzz.clr` compilé avec `--vérifier-mémoire` (`FUZZ_ITERS=5000` par défaut, graine CSPRNG ou explicite en second argument) sur les 7 parseurs (`json`, `toml`, `csv`, `encodage`/`url`, `date`, `motif`/`motif_lisible`/`glob`, `http`). Une version déterministe (`tests/e2e/std_fuzz_parseurs.clr`) est intégrée directement à `make test`, et les parseurs récursifs bornent leur profondeur (`JSON: 128`, `TOML: 64`, `Motif: 64`).
+- **CI multi-OS (`.github/workflows/ci.yml`)** :
+  - `macos-15-intel` : hygiène (`std/` sans bannières, SHA-256 bootstrap), `make test`, `make fuzz` et compilation croisée des binaires Linux/ARM64/Windows.
+  - `ubuntu-latest` (`x86_64-linux`) : bootstrap natif `s2 == s3`, contrôle d'absence de `libm`, tests e2e (incl. syscalls Linux et boucle TCP réelle) et fuzzing natif.
+  - `macos-15` (`aarch64-macos`) : bootstrap natif `s2 == s3`, `codesign --verify --strict`, tests e2e et fuzzing natif.
+  - `windows-latest` (`x86_64-windows`) : bootstrap natif PE32+ `s2 == s3`, tests e2e portables et fuzzing natif.
+  - Campagne de fuzzing prolongée (`FUZZ_ITERS=25000`) chaque lundi (`schedule`).
 
 ## Feuille de route
 

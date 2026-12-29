@@ -1,0 +1,75 @@
+importer "std/aleatoire.clr"
+importer "std/json.clr"
+importer "std/toml.clr"
+importer "std/csv.clr"
+importer "std/encodage.clr"
+importer "std/date.clr"
+importer "std/motif.clr"
+importer "std/http.clr"
+
+fonc repeter_octet(b: n8, n: n64) : Chaîne {
+    var out: Chaîne = Chaîne.nouvelle()
+    pour _ dans 0..n { out.pousser_octet(b) }
+    out
+}
+
+fonc gen_entree(mut g: Generateur, alphabet: Chaîne, max_len: n64) : Chaîne {
+    fixe alen = alphabet.longueur()
+    fixe len = (suivant_n64(mut g) % (max_len + 1))
+    var out: Chaîne = Chaîne.nouvelle()
+    pour _ dans 0..len {
+        fixe idx = suivant_n64(mut g) % alen
+        out.pousser_octet(alphabet.octet(idx))
+    }
+    out
+}
+
+fonc principal() : e64 {
+    var g = generateur_depuis_graine(0xC1A10F022026)
+
+    ((( Garde-fous de profondeur contre débordement de pile )))
+    afficher(analyser_json(repeter_octet(91, 200)) @(-_-) @(o_O))
+    afficher(analyser_toml(repeter_octet(91, 100)) @(-_-) @(o_O))
+    afficher(motif(repeter_octet(40, 100)) @(-_-) @(o_O))
+    afficher(motif_lisible(repeter_octet(40, 100)) @(-_-) @(o_O))
+    afficher(glob(repeter_octet(123, 100)) @(-_-) @(o_O))
+
+    fixe alph_json = "{}[],:\"-0123456789truefalsn\\/\n\r\t "
+    fixe alph_toml = "[]=,.'\"#0123456789abcdefx_truefals-\n\r\t "
+    fixe alph_csv = ",;\"\r\nabc123"
+    fixe alph_url = ":/?#[]@!$&'()*+,;=-._~%0123456789ABCDEFabcdefgh\r\n "
+    fixe alph_date = "0123456789-:TZ+ "
+    fixe alph_motif = ".*+?|^$()[]{}<>\\dwshab012,-/!\"' "
+    fixe alph_http = "HTTP/1.0123456789 GETPOST:\r\n;- abcdef0123456789\t"
+
+    pour _ dans 0..200 {
+        fixe s_json = gen_entree(mut g, alph_json, 48)
+        fixe _ = analyser_json(s_json) attraper _ { ValeurJson.JsonNul }
+
+        fixe s_toml = gen_entree(mut g, alph_toml, 48)
+        fixe _ = analyser_toml(s_toml) attraper _ { DocumentToml(cles: Liste.nouvelle(), valeurs: Liste.nouvelle()) }
+
+        fixe s_csv = gen_entree(mut g, alph_csv, 48)
+        fixe _ = analyser_csv(s_csv) attraper _ { Liste.nouvelle() }
+
+        fixe s_url = gen_entree(mut g, alph_url, 48)
+        fixe _ = analyser_url(s_url) attraper _ { Url(schéma: "", hôte: "", port: Aucun, chemin: "", requête: Aucun, fragment: Aucun) }
+        fixe _ = base64_décoder(s_url) attraper _ { Liste.nouvelle() }
+        fixe _ = hex_décoder(s_url) attraper _ { Liste.nouvelle() }
+        fixe _ = url_décoder(s_url) attraper _ { "" }
+
+        fixe s_date = gen_entree(mut g, alph_date, 32)
+        fixe _ = analyser_iso8601(s_date) attraper _ { DateHeure(année: 1970, mois: 1, jour: 1, heure: 0, minute: 0, seconde: 0) }
+
+        fixe s_mot = gen_entree(mut g, alph_motif, 32)
+        fixe _ = motif(s_mot) attraper _ { Motif(ops: Liste.nouvelle(), classes: Liste.nouvelle(), noms_groupes: Liste.nouvelle()) }
+        fixe _ = motif_lisible(s_mot) attraper _ { Motif(ops: Liste.nouvelle(), classes: Liste.nouvelle(), noms_groupes: Liste.nouvelle()) }
+        fixe _ = correspond_glob(s_mot, "src/a/b.clr")
+
+        fixe s_http = gen_entree(mut g, alph_http, 64)
+        fixe _ = analyser_requete_http(s_http) attraper _ { RequeteHttp(methode: "", chemin: "", entetes: Liste.nouvelle(), corps: "") }
+        fixe _ = analyser_reponse_http(s_http) attraper _ { ReponseHttp(statut: 200, raison: "", entetes: Liste.nouvelle(), corps: "") }
+    }
+    afficher("fuzz_ok")
+    0
+}

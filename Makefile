@@ -1,6 +1,7 @@
-.PHONY: all bootstrap test cross clean
+.PHONY: all bootstrap test fuzz cross clean
 
 CLAIR ?= ./clair
+FUZZ_ITERS ?= 5000
 
 all: test
 
@@ -17,6 +18,11 @@ bootstrap:
 
 test:
 	./tests/run.sh
+
+fuzz:
+	@mkdir -p build
+	$(CLAIR) compiler tests/fuzz.clr -o build/fuzz --vérifier-mémoire
+	./build/fuzz $(FUZZ_ITERS)
 
 cross:
 	@mkdir -p build

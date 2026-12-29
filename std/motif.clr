@@ -136,9 +136,12 @@ forme Capture {
     valeurs_groupes: Liste[~Chaîne]
 }
 
+const STD_MOTIF_PROF_MAX: n64 = 64
+
 forme StdMotifEtat {
     src: Chaîne
     pos: n64
+    prof: n64
     classes: Liste[StdMotifClasse]
     noms_groupes: Liste[Chaîne]
 }
@@ -154,6 +157,7 @@ fonc std_motif_etat_nouveau(src: Chaîne) : StdMotifEtat {
     StdMotifEtat(
         src: src,
         pos: 0,
+        prof: 0,
         classes: Liste.nouvelle(),
         noms_groupes: noms
     )
@@ -451,7 +455,10 @@ fonc std_motif_rx_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
             }
         }
         fixe gid = si capturer { st.std_motif_ajouter_groupe(nom_opt) } sinon { 0 }
+        si st.prof >= STD_MOTIF_PROF_MAX { échouer ErreurMotif.Syntaxe }
+        st.prof += 1
         fixe interne = std_motif_rx_alt(mut st) @(T_T)
+        st.prof -= 1
         si st.pos >= n ou st.src.octet(st.pos) != 41 { échouer ErreurMotif.FinInattendue }
         st.pos += 1
         si capturer {
@@ -666,8 +673,11 @@ fonc std_motif_dsl_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
     si st.pos >= n { échouer ErreurMotif.FinInattendue }
     fixe b = st.src.octet(st.pos)
     si b == 40 {
+        si st.prof >= STD_MOTIF_PROF_MAX { échouer ErreurMotif.Syntaxe }
+        st.prof += 1
         st.pos += 1
         fixe interne = std_motif_dsl_alt(mut st) @(T_T)
+        st.prof -= 1
         std_motif_dsl_sauter(mut st)
         si st.pos >= n ou st.src.octet(st.pos) != 41 { échouer ErreurMotif.FinInattendue }
         st.pos += 1
@@ -790,6 +800,7 @@ fonc std_motif_dsl_peek_ou(st: StdMotifEtat) : bool {
     var tmp = StdMotifEtat(
         src: st.src,
         pos: st.pos,
+        prof: 0,
         classes: Liste.nouvelle(),
         noms_groupes: Liste.nouvelle()
     )
@@ -868,6 +879,8 @@ fonc std_motif_glob_seq(mut st: StdMotifEtat, arret_accolade: bool) : ErreurMoti
         } sinon si b == 91 {
             elems.pousser(std_motif_parser_classe(mut st, ✅) @(T_T))
         } sinon si b == 123 {
+            si st.prof >= STD_MOTIF_PROF_MAX { échouer ErreurMotif.Syntaxe }
+            st.prof += 1
             st.pos += 1
             var branches: Liste[StdMotifNoeud] = Liste.nouvelle()
             branches.pousser(std_motif_glob_seq(mut st, ✅) @(T_T))
@@ -875,6 +888,7 @@ fonc std_motif_glob_seq(mut st: StdMotifEtat, arret_accolade: bool) : ErreurMoti
                 st.pos += 1
                 branches.pousser(std_motif_glob_seq(mut st, ✅) @(T_T))
             }
+            st.prof -= 1
             si st.pos >= n ou st.src.octet(st.pos) != 125 { échouer ErreurMotif.FinInattendue }
             st.pos += 1
             si branches.longueur() == 1 {

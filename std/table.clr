@@ -1,4 +1,7 @@
-((( Table de hachage `Chaîne -> libre`. )))
+((( Table de hachage `Chaîne -> libre` résistante aux collisions adversariales (clé aléatoire par table). )))
+
+importer "std/crypto.clr"
+importer "std/aleatoire.clr"
 
 ((( Dictionnaire associant des clés `Chaîne` à des valeurs dynamiques `libre`. )))
 forme Table {
@@ -7,26 +10,28 @@ forme Table {
     valeurs: Liste[libre]
     compte: n64
     utilises: n64
+    k0: n64
+    k1: n64
 }
 
-fonc std_fnv1a(s: Chaîne) : n64 {
-    var h: n64 = 14695981039346656037
-    pour i dans 0..s.longueur() {
-        h = h ^ (s.octet(i) comme n64)
-        h = h *% 1099511628211
-    }
-    h
-}
-
-((( Crée une table de hachage vide. )))
-fonc table_nouvelle() : Table {
+((( Crée une table de hachage vide avec une clé déterministe `(k0, k1)`. )))
+fonc table_avec_graine(k0: n64, k1: n64) : Table {
     Table(
         etats: Liste.nouvelle(),
         cles: Liste.nouvelle(),
         valeurs: Liste.nouvelle(),
         compte: 0,
-        utilises: 0
+        utilises: 0,
+        k0: k0,
+        k1: k1
     )
+}
+
+((( Crée une table de hachage vide initialisée avec une clé aléatoire issue du système. )))
+fonc table_nouvelle() : Table {
+    fixe k0 = entier_aléatoire() attraper _ { 0x0706050403020100 }
+    fixe k1 = entier_aléatoire() attraper _ { 0x0f0e0d0c0b0a0908 }
+    table_avec_graine(k0, k1)
 }
 
 ((( Renvoie le nombre de paires clé/valeur actuellement présentes. )))
@@ -46,7 +51,7 @@ fonc std_table_reindexer(mut ceci: Table, nouv_cap: n64) {
     var n_compte: n64 = 0
     pour i dans 0..ceci.etats.longueur() {
         si ceci.etats[i] == 1 {
-            var idx = std_fnv1a(ceci.cles[i]) % nouv_cap
+            var idx = siphash24_texte(ceci.k0, ceci.k1, ceci.cles[i]) % nouv_cap
             tant n_etats[idx] == 1 {
                 idx = (idx + 1) % nouv_cap
             }
@@ -72,7 +77,7 @@ fonc mettre(mut ceci: Table, cle: Chaîne, valeur: libre) {
         std_table_reindexer(mut ceci, cap * 2)
     }
     fixe n = ceci.etats.longueur()
-    var idx = std_fnv1a(cle) % n
+    var idx = siphash24_texte(ceci.k0, ceci.k1, cle) % n
     var premier_suppr: ~n64 = Aucun
     tant ✅ {
         fixe st = ceci.etats[idx]
@@ -103,7 +108,7 @@ fonc mettre(mut ceci: Table, cle: Chaîne, valeur: libre) {
 fonc obtenir(ceci: Table, cle: Chaîne) : ~libre {
     fixe n = ceci.etats.longueur()
     si n == 0 { rendre Aucun }
-    var idx = std_fnv1a(cle) % n
+    var idx = siphash24_texte(ceci.k0, ceci.k1, cle) % n
     pour _ dans 0..n {
         fixe st = ceci.etats[idx]
         si st == 0 { rendre Aucun }
@@ -124,7 +129,7 @@ fonc contient(ceci: Table, cle: Chaîne) : bool {
 fonc supprimer(mut ceci: Table, cle: Chaîne) : bool {
     fixe n = ceci.etats.longueur()
     si n == 0 { rendre ❌ }
-    var idx = std_fnv1a(cle) % n
+    var idx = siphash24_texte(ceci.k0, ceci.k1, cle) % n
     pour _ dans 0..n {
         fixe st = ceci.etats[idx]
         si st == 0 { rendre ❌ }
