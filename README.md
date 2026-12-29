@@ -425,3 +425,7 @@ CLAIR=/chemin/vers/clair ./tests/run.sh
 - Exécuter la suite sur matériel AArch64 Linux et Apple Silicon.
 - Lecture par blocs avec limite de taille, écriture atomique et pré-allocation `Liste.réserver`.
 - Exécution des binaires `x86_64-windows` et `x86_64-freebsd` en CI / émulation.
+
+## Licence
+
+Distribué sous licence [Apache-2.0](LICENSE).
