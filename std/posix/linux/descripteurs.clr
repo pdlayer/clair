@@ -1,0 +1,142 @@
+importer "std/octets.clr"
+importer "std/os/linux/syscall.clr"
+
+const POSIX_AT_FDCWD: e32 = -100
+const POSIX_LECTURE: e32 = 0
+const POSIX_ECRITURE: e32 = 1
+const POSIX_LECTURE_ECRITURE: e32 = 2
+const POSIX_CREER: e32 = 64
+const POSIX_EXCLUSIF: e32 = 128
+const POSIX_TRONQUER: e32 = 512
+const POSIX_AJOUT: e32 = 1024
+const POSIX_NON_BLOQUANT: e32 = 2048
+const POSIX_VERROU_PARTAGE: e32 = 1
+const POSIX_VERROU_EXCLUSIF: e32 = 2
+const POSIX_VERROU_SANS_ATTENTE: e32 = 4
+const POSIX_DEVERROUILLER: e32 = 8
+
+copie forme PosixStat {
+    mode: n16
+    uid: n32
+    gid: n32
+    liens: n32
+    inode: n64
+    taille: n64
+}
+
+copie forme PosixTransfert {
+    octets: n64
+    code: e32
+}
+
+fonc posix_drapeau_dossier() : e32 { std_linux_o_directory() comme e32 }
+
+((( L'ouverture applique toujours O_NOFOLLOW au dernier composant et O_CLOEXEC.
+    Le répertoire et les composants parents doivent déjà être dignes de confiance. )))
+fonc posix_ouvrir_at(dossier: e32, chemin: Chaîne, drapeaux: e32, mode: n32) : e32 {
+    si chemin.est_vide() ou contient_octet(chemin, 0) { rendre -22 }
+    fixe permis: e32 = 3 | POSIX_CREER | POSIX_EXCLUSIF | POSIX_TRONQUER | POSIX_AJOUT | POSIX_NON_BLOQUANT | posix_drapeau_dossier()
+    si (drapeaux & permis) != drapeaux ou (drapeaux & 3) == 3 ou mode > 4095 { rendre -22 }
+    fixe sans_lien: e64 = si std_linux_est_arm() { 0x8000 } sinon { 0x20000 }
+    fixe nom = chemin.vers_cstr()
+    fixe flags = (drapeaux comme e64) | STD_LINUX_O_CLOEXEC | sans_lien
+    var rc: e64 = -4
+    tant rc == -4 {
+        rc = non_sûr { Sys.appel_système(std_nr_openat(), dossier comme e64, nom.comme_ptr().comme_adresse(), flags, mode comme n64) }
+    }
+    rc comme e32
+}
+
+((( Un seul nom strictement relatif ; un fd de répertoire fiable suffit ici. )))
+fonc posix_ouvrir_enfant(dossier: e32, nom: Chaîne, drapeaux: e32, mode: n32) : e32 {
+    si nom == "." ou nom == ".." ou contient_octet(nom, 47) { rendre -22 }
+    posix_ouvrir_at(dossier, nom, drapeaux, mode)
+}
+
+((( Linux libère le numéro même si close signale EINTR : ne jamais le réessayer. )))
+fonc posix_fermer(fd: e32) : e32 {
+    non_sûr { Sys.appel_système(std_nr_close(), fd comme e64) } comme e32
+}
+
+fonc posix_drapeaux_fd(fd: e32) : e32 {
+    fixe nr: e64 = si std_linux_est_arm() { 25 } sinon { 72 }
+    non_sûr { Sys.appel_système(nr, fd comme e64, 1, 0) } comme e32
+}
+
+((( fcntl(F_GETFL) : drapeaux de la description ouverte, distincts de FD_CLOEXEC. )))
+fonc posix_drapeaux_ouverture(fd: e32) : e32 {
+    fixe nr: e64 = si std_linux_est_arm() { 25 } sinon { 72 }
+    non_sûr { Sys.appel_système(nr, fd comme e64, 3, 0) } comme e32
+}
+
+((( F_DUPFD_CLOEXEC : copie atomique, fd >= minimum. )))
+fonc posix_dupliquer_fd(fd: e32, minimum: e32) : e32 {
+    fixe nr: e64 = si std_linux_est_arm() { 25 } sinon { 72 }
+    non_sûr { Sys.appel_système(nr, fd comme e64, 1030, minimum comme e64) } comme e32
+}
+
+fonc posix_verrouiller(fd: e32, operation: e32) : e32 {
+    fixe nr: e64 = si std_linux_est_arm() { 32 } sinon { 73 }
+    var rc: e64 = -4
+    tant rc == -4 { rc = non_sûr { Sys.appel_système(nr, fd comme e64, operation comme e64) } }
+    rc comme e32
+}
+
+((( Lit au plus tampon.longueur() octets ; 0 = EOF sauf requête vide, <0 = -errno. )))
+fonc posix_lire(fd: e32, mut tampon: Liste[n8]) : e64 {
+    si tampon.est_vide() { rendre 0 }
+    fixe nr: e64 = si std_linux_est_arm() { 63 } sinon { 0 }
+    var rc: e64 = -4
+    tant rc == -4 {
+        rc = non_sûr { Sys.appel_système(nr, fd comme e64, tampon.comme_ptr_mut().comme_adresse(), tampon.longueur()) }
+    }
+    rc
+}
+
+((( Boucle sur les écritures partielles et EINTR. Une erreur conserve le nombre
+    d'octets déjà transmis ; EAGAIN n'est pas masquée. )))
+fonc posix_ecrire_tout(fd: e32, donnees: Chaîne) : PosixTransfert {
+    fixe nr: e64 = si std_linux_est_arm() { 64 } sinon { 1 }
+    var total: n64 = 0
+    tant total < donnees.longueur() {
+        fixe rc = non_sûr {
+            fixe p = donnees.comme_ptr().comme_adresse().décaler_octets(total)
+            Sys.appel_système(nr, fd comme e64, p, donnees.longueur() - total)
+        }
+        si rc == 0 { rendre PosixTransfert(octets: total, code: -5) }
+        si rc < 0 et rc != -4 { rendre PosixTransfert(octets: total, code: rc comme e32) }
+        si rc > 0 { total += rc comme n64 }
+    }
+    PosixTransfert(octets: total, code: 0)
+}
+
+((( statx a une disposition UAPI identique sur les deux architectures. )))
+fonc std_posix_statx(fd: e32, chemin: Chaîne, flags: e64, mut sortie: PosixStat) : e32 {
+    si contient_octet(chemin, 0) { rendre -22 }
+    fixe nom = chemin.vers_cstr()
+    var buf: [n64; 32] = [0; 32]
+    fixe nr: e64 = si std_linux_est_arm() { 291 } sinon { 332 }
+    ((( TYPE|MODE|NLINK|UID|GID|INO|SIZE. )))
+    fixe masque: n32 = 0x31f
+    fixe rc = non_sûr { Sys.appel_système(nr, fd comme e64, nom.comme_ptr().comme_adresse(), flags, masque, buf.comme_ptr_mut().comme_adresse()) }
+    si rc < 0 { rendre rc comme e32 }
+    non_sûr {
+        fixe p = buf.comme_ptr().comme_adresse()
+        fixe mots = p comme Ptr[n32]
+        si (mots.lire_à(0) & masque) != masque { rendre -95 }
+        fixe courts = p comme Ptr[n16]
+        sortie = PosixStat(mode: courts.lire_à(14), uid: mots.lire_à(5), gid: mots.lire_à(6),
+                           liens: mots.lire_à(4), inode: buf[4], taille: buf[5])
+    }
+    0
+}
+
+fonc posix_stat_fd(fd: e32, mut sortie: PosixStat) : e32 {
+    si fd < 0 { rendre -9 }
+    std_posix_statx(fd, "", 0x1000, mut sortie)
+}
+
+fonc posix_lstat_at(dossier: e32, chemin: Chaîne, mut sortie: PosixStat) : e32 {
+    si chemin.est_vide() { rendre -22 }
+    std_posix_statx(dossier, chemin, 0x100, mut sortie)
+}

@@ -1,0 +1,306 @@
+((( Constantes et fonctions mathématiques usuelles. )))
+
+((( Rapport de la circonférence au diamètre. )))
+const PI: f64 = 3.1415926535897932
+((( Constante de tour complet (`2 * PI`). )))
+const TAU: f64 = 6.2831853071795864
+((( Quart de tour (`PI / 2`). )))
+const PI_SUR_2: f64 = 1.5707963267948966
+((( Huitième de tour (`PI / 4`). )))
+const PI_SUR_4: f64 = 0.7853981633974483
+((( Base des logarithmes népériens. )))
+const E: f64 = 2.7182818284590452
+((( Logarithme népérien de 2. )))
+const LN2: f64 = 0.6931471805599453
+
+const STD_MATH_PIO2_1: f64 = 1.5707963267341256
+const STD_MATH_PIO2_2: f64 = 0.000000000060771005
+const STD_MATH_PIO2_3: f64 = 0.0
+const STD_MATH_DEUX_32: f64 = 4294967296.0
+const STD_MATH_DEUX_52: f64 = 4503599627370496.0
+const STD_MATH_SQRT2: f64 = 1.4142135623730951
+const STD_MATH_INV_SQRT2: f64 = 0.7071067811865475
+
+fonc std_math_bits(x: f64) : n64 {
+    var v: f64 = x
+    non_sûr {
+        fixe p: Ptr[n64] = PtrMut.depuis(mut v).comme_adresse() comme Ptr[n64]
+        p.lire()
+    }
+}
+
+((( Indique si `x` vaut `NaN`. )))
+fonc est_nan(x: f64) : bool {
+    fixe b = std_math_bits(x)
+    ((b >> 52) & 0x7FF) == 0x7FF et (b & 0x000FFFFFFFFFFFFF) != 0
+}
+
+((( Indique si `x` vaut `+Inf` ou `-Inf`. )))
+fonc est_infini(x: f64) : bool {
+    fixe b = std_math_bits(x)
+    ((b >> 52) & 0x7FF) == 0x7FF et (b & 0x000FFFFFFFFFFFFF) == 0
+}
+
+((( Valeur absolue d'un entier signé `e64`. )))
+fonc abs_e64(x: e64) : e64 {
+    si x < 0 { 0 - x } sinon { x }
+}
+
+((( Valeur absolue d'un flottant `f64`. )))
+fonc abs_f64(x: f64) : f64 {
+    si x < 0.0 { 0.0 - x } sinon { x }
+}
+
+((( Minimum de deux entiers `e64`. )))
+fonc min_e64(a: e64, b: e64) : e64 { si a < b { a } sinon { b } }
+((( Maximum de deux entiers `e64`. )))
+fonc max_e64(a: e64, b: e64) : e64 { si a > b { a } sinon { b } }
+((( Minimum de deux entiers `n64`. )))
+fonc min_n64(a: n64, b: n64) : n64 { si a < b { a } sinon { b } }
+((( Maximum de deux entiers `n64`. )))
+fonc max_n64(a: n64, b: n64) : n64 { si a > b { a } sinon { b } }
+((( Minimum de deux flottants `f64`. )))
+fonc min_f64(a: f64, b: f64) : f64 { si a < b { a } sinon { b } }
+((( Maximum de deux flottants `f64`. )))
+fonc max_f64(a: f64, b: f64) : f64 { si a > b { a } sinon { b } }
+
+((( Contraint `x` à l'intervalle fermé `[bas, haut]`. )))
+fonc borner_e64(x: e64, bas: e64, haut: e64) : e64 {
+    si x < bas { rendre bas }
+    si x > haut { rendre haut }
+    x
+}
+
+((( Contraint `x` à l'intervalle fermé `[bas, haut]`. )))
+fonc borner_f64(x: f64, bas: f64, haut: f64) : f64 {
+    si x < bas { rendre bas }
+    si x > haut { rendre haut }
+    x
+}
+
+((( Supprime la partie fractionnaire de `x` (arrondi vers zéro). )))
+fonc tronquer(x: f64) : f64 {
+    si est_nan(x) ou est_infini(x) ou abs_f64(x) >= STD_MATH_DEUX_52 { rendre x }
+    (x comme e64) comme f64
+}
+
+((( Plus grand entier inférieur ou égal à `x`. )))
+fonc plancher(x: f64) : f64 {
+    fixe t = tronquer(x)
+    si x < t { t - 1.0 } sinon { t }
+}
+
+((( Plus petit entier supérieur ou égal à `x`. )))
+fonc plafond(x: f64) : f64 {
+    fixe t = tronquer(x)
+    si x > t { t + 1.0 } sinon { t }
+}
+
+((( Arrondit `x` à l'entier le plus proche (demi-entiers éloignés de zéro). )))
+fonc arrondir(x: f64) : f64 {
+    si est_nan(x) ou est_infini(x) ou abs_f64(x) >= STD_MATH_DEUX_52 { rendre x }
+    si x >= 0.0 { plancher(x + 0.5) } sinon { plafond(x - 0.5) }
+}
+
+((( Racine carrée de `x`. Renvoie `NaN` pour `x < 0` ou `NaN`. )))
+fonc racine(x: f64) : f64 {
+    si est_nan(x) ou x < 0.0 { rendre 0.0 / 0.0 }
+    si x == 0.0 ou est_infini(x) { rendre x }
+    fixe deux_64 = STD_MATH_DEUX_32 * STD_MATH_DEUX_32
+    fixe inv_deux_64 = 1.0 / deux_64
+    var m = x
+    var s: f64 = 1.0
+    tant m >= deux_64 {
+        m = m * inv_deux_64
+        s = s * STD_MATH_DEUX_32
+    }
+    tant m < inv_deux_64 {
+        m = m * deux_64
+        s = s / STD_MATH_DEUX_32
+    }
+    tant m >= 2.0 {
+        m = m * 0.25
+        s = s * 2.0
+    }
+    tant m < 0.5 {
+        m = m * 4.0
+        s = s * 0.5
+    }
+    var y = 0.5 * (m + 1.0)
+    pour _ dans 0..8 {
+        y = 0.5 * (y + m / y)
+    }
+    y * s
+}
+
+fonc std_math_kernel_sin(x: f64) : f64 {
+    fixe z = x * x
+    fixe s1: f64 = -0.1666666666666632
+    fixe s2: f64 = 0.008333333333224895
+    fixe s3: f64 = -0.000198412698298579
+    fixe s4: f64 = 0.000002755731370707
+    fixe s5: f64 = -0.000000025050760253
+    fixe s6: f64 = 0.000000000158969100
+    fixe r = s1 + z * (s2 + z * (s3 + z * (s4 + z * (s5 + z * s6))))
+    x + x * z * r
+}
+
+fonc std_math_kernel_cos(x: f64) : f64 {
+    fixe z = x * x
+    fixe c1: f64 = 0.0416666666666666
+    fixe c2: f64 = -0.001388888888874110
+    fixe c3: f64 = 0.000024801587289477
+    fixe c4: f64 = -0.000000275573143514
+    fixe c5: f64 = 0.000000002087572321
+    fixe c6: f64 = -0.000000000011359648
+    fixe r = c1 + z * (c2 + z * (c3 + z * (c4 + z * (c5 + z * c6))))
+    1.0 - 0.5 * z + z * z * r
+}
+
+fonc std_math_reduire_trig(x: f64, decalage_q: e64) : f64 {
+    si est_nan(x) ou est_infini(x) { rendre 0.0 / 0.0 }
+    var a = x
+    si abs_f64(a) >= 1000000000.0 {
+        a = a - arrondir(a / TAU) * TAU
+    }
+    fixe k = arrondir(a / PI_SUR_2)
+    fixe r = ((a - k * STD_MATH_PIO2_1) - k * STD_MATH_PIO2_2) - k * STD_MATH_PIO2_3
+    fixe q = ((k comme e64) + decalage_q) & 3
+    si q == 0 { rendre std_math_kernel_sin(r) }
+    si q == 1 { rendre std_math_kernel_cos(r) }
+    si q == 2 { rendre 0.0 - std_math_kernel_sin(r) }
+    0.0 - std_math_kernel_cos(r)
+}
+
+((( Sinus de `x` (en radians). Renvoie `NaN` pour `NaN` ou `±Inf`. )))
+fonc sinus(x: f64) : f64 { std_math_reduire_trig(x, 0) }
+
+((( Cosinus de `x` (en radians). Renvoie `NaN` pour `NaN` ou `±Inf`. )))
+fonc cosinus(x: f64) : f64 { std_math_reduire_trig(x, 1) }
+
+((( Tangente de `x` (en radians). )))
+fonc tangente(x: f64) : f64 {
+    si est_nan(x) ou est_infini(x) { rendre 0.0 / 0.0 }
+    sinus(x) / cosinus(x)
+}
+
+fonc std_math_atan_kernel(x: f64) : f64 {
+    fixe z = x * x
+    fixe p0: f64 = 0.333333333333293180
+    fixe p1: f64 = -0.199999999987648325
+    fixe p2: f64 = 0.142857142725034664
+    fixe p3: f64 = -0.111111040546235579
+    fixe p4: f64 = 0.090908871334365066
+    fixe p5: f64 = -0.076918762050448300
+    fixe p6: f64 = 0.066610731373875312
+    fixe p7: f64 = -0.058335701337905735
+    fixe p8: f64 = 0.049768779946159324
+    fixe p9: f64 = -0.036531572744216916
+    fixe p10: f64 = 0.016285820115365782
+    fixe p = p0 + z * (p1 + z * (p2 + z * (p3 + z * (p4 + z * (p5 + z * (p6 + z * (p7 + z * (p8 + z * (p9 + z * p10)))))))))
+    x - x * z * p
+}
+
+((( Arctangente de `x` en radians dans `[-PI/2, PI/2]`. )))
+fonc atan(x: f64) : f64 {
+    si est_nan(x) { rendre 0.0 / 0.0 }
+    fixe neg = x < 0.0
+    var ax = abs_f64(x)
+    si est_infini(ax) {
+        rendre si neg { 0.0 - PI_SUR_2 } sinon { PI_SUR_2 }
+    }
+    var res: f64 = 0.0
+    si ax > 2.4142135623730950 {
+        res = PI_SUR_2 - std_math_atan_kernel(1.0 / ax)
+    } sinon si ax > 0.4142135623730950 {
+        res = PI_SUR_4 + std_math_atan_kernel((ax - 1.0) / (ax + 1.0))
+    } sinon {
+        res = std_math_atan_kernel(ax)
+    }
+    si neg { 0.0 - res } sinon { res }
+}
+
+((( Arctangente de `y / x` en radians dans `[-PI, PI]`, en tenant compte du quadrant. )))
+fonc atan2(y: f64, x: f64) : f64 {
+    si est_nan(x) ou est_nan(y) { rendre 0.0 / 0.0 }
+    si x > 0.0 { rendre atan(y / x) }
+    si x < 0.0 {
+        si y >= 0.0 { rendre atan(y / x) + PI }
+        rendre atan(y / x) - PI
+    }
+    si y > 0.0 { rendre PI_SUR_2 }
+    si y < 0.0 { rendre 0.0 - PI_SUR_2 }
+    0.0
+}
+
+((( Exponentielle naturelle `e^x`. Renvoie `+Inf` au-dessus de 709.78 et `0.0` en dessous de -745.13. )))
+fonc exp(x: f64) : f64 {
+    si est_nan(x) { rendre 0.0 / 0.0 }
+    si x > 709.782712893384 { rendre 1.0 / 0.0 }
+    si x < -745.1332191019412 { rendre 0.0 }
+    fixe k_f = arrondir(x / LN2)
+    fixe r = x - k_f * LN2
+    var terme: f64 = 1.0
+    var somme: f64 = 1.0
+    pour i dans 1..24 {
+        terme = terme * r / (i comme f64)
+        somme = somme + terme
+    }
+    var k = k_f comme e64
+    var res = somme
+    tant k > 0 {
+        si k >= 30 {
+            res = res * 1073741824.0
+            k -= 30
+        } sinon {
+            res = res * 2.0
+            k -= 1
+        }
+    }
+    tant k < 0 {
+        si k <= -30 {
+            res = res / 1073741824.0
+            k += 30
+        } sinon {
+            res = res * 0.5
+            k += 1
+        }
+    }
+    res
+}
+
+((( Logarithme népérien de `x`. Renvoie `NaN` pour `x < 0` et `-Inf` pour `x == 0`. )))
+fonc ln(x: f64) : f64 {
+    si est_nan(x) ou x < 0.0 { rendre 0.0 / 0.0 }
+    si x == 0.0 { rendre 0.0 - 1.0 / 0.0 }
+    si est_infini(x) { rendre x }
+    fixe deux_64 = STD_MATH_DEUX_32 * STD_MATH_DEUX_32
+    fixe inv_deux_64 = 1.0 / deux_64
+    var m = x
+    var k: e64 = 0
+    tant m >= deux_64 {
+        m = m * inv_deux_64
+        k += 64
+    }
+    tant m < inv_deux_64 {
+        m = m * deux_64
+        k -= 64
+    }
+    tant m > STD_MATH_SQRT2 {
+        m = m * 0.5
+        k += 1
+    }
+    tant m < STD_MATH_INV_SQRT2 {
+        m = m * 2.0
+        k -= 1
+    }
+    fixe u = (m - 1.0) / (m + 1.0)
+    fixe u2 = u * u
+    var p = u
+    var somme = u
+    pour i dans 1..18 {
+        p = p * u2
+        somme = somme + p / ((2 * i + 1) comme f64)
+    }
+    (k comme f64) * LN2 + 2.0 * somme
+}

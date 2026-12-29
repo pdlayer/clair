@@ -1,0 +1,24 @@
+importer "std/posix/descripteurs.clr"
+
+externe "C" {
+    fonc test_posix_pipe2(fds: PtrMut[e32], drapeaux: e32) : e32 comme "pipe2"
+}
+
+fonc principal() : e64 {
+    var fds: [e32; 2] = [-1, -1]
+    si non_sûr { test_posix_pipe2(fds.comme_ptr_mut(), POSIX_NON_BLOQUANT | 0x80000) } != 0 { rendre 1 }
+    ((( Fixer la capacité à une page, sans privilèges, pour rendre l'écriture
+        partielle indépendante de la configuration par défaut du noyau. )))
+    fixe nr: e64 = si std_linux_est_arm() { 25 } sinon { 72 }
+    fixe capacite = non_sûr { Sys.appel_système(nr, fds[1] comme e64, 1031, 4096) }
+    si capacite <= 0 { rendre 2 }
+    var buf: Liste[n8] = [0, 0]
+    si posix_lire(fds[0], mut buf) != -11 { rendre 3 }
+    var texte = Chaîne.nouvelle()
+    pour i dans 0..(2 * (capacite comme n64)) { texte.pousser_octet(90) }
+    fixe w = posix_ecrire_tout(fds[1], texte)
+    si w.octets != (capacite comme n64) ou w.code != -11 { rendre 4 }
+    si posix_lire(fds[0], mut buf) != 2 ou buf[0] != 90 ou buf[1] != 90 { rendre 5 }
+    si posix_fermer(fds[1]) != 0 ou posix_fermer(fds[0]) != 0 { rendre 6 }
+    0
+}

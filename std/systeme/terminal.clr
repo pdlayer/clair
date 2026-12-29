@@ -1,0 +1,22 @@
+((( Contrôle du terminal (`est_terminal`, `taille_terminal`, mode brut, touches, signaux, `dormir_ms`). )))
+
+((( Signal d'interruption clavier (`Ctrl+C`). )))
+const SIGINT: e32 = 2
+((( Signal de demande d'arrêt propre. )))
+const SIGTERM: e32 = 15
+((( Signal de redimensionnement de la fenêtre du terminal. )))
+const SIGWINCH: e32 = 28
+
+((( Dimensions d'un terminal en nombre de colonnes et de lignes. )))
+copie forme TailleTerminal {
+    colonnes: n64
+    lignes: n64
+}
+
+((( Sauvegarde opaque de l'état `termios` ou console Win32 avant passage en mode brut. )))
+copie forme EtatTerminal {
+    octets: [n8; 72]
+    valide: bool
+}
+
+importer "std/os/{os}/terminal.clr"

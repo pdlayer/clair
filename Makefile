@@ -17,7 +17,7 @@ bootstrap:
 	shasum -a 256 ./clair
 
 test:
-	./tests/run.sh
+	CLAIR="$(CLAIR)" ./tests/run.sh
 
 fuzz:
 	@mkdir -p build

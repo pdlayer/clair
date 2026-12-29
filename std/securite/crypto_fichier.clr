@@ -1,0 +1,22 @@
+((( SHA-256 d'un fichier ou d'un flux nommé sans en charger tout le contenu. )))
+importer "std/crypto.clr"
+importer "std/fichier.clr"
+
+((( Ouvre le chemin une seule fois en mode binaire. Pas de seek ; fonctionne aussi
+    sur un tube nommé. L'empreinte décrit les octets lus, pas l'identité du chemin. )))
+fonc sha256_fichier(chemin: Chaîne) : ErreurFichier![n8; 32] {
+    fixe f = essayer std_ouvrir(chemin, "rb")
+    var ctx = sha256_nouveau()
+    var buf: [n8; 4096] = [0; 4096]
+    tant ✅ {
+        fixe n = non_sûr { std_fread(buf.comme_ptr_mut(), 1, buf.longueur(), f) }
+        ctx.longueur += n
+        pour i dans 0..n { std_sha256_octet(mut ctx, buf[i]) }
+        si n < buf.longueur() { rompre }
+    }
+    fixe erreur_lecture = non_sûr { std_ferror(f) }
+    fixe fermeture = non_sûr { std_fclose(f) }
+    si erreur_lecture != 0 { échouer ErreurFichier.Lecture }
+    si fermeture != 0 { échouer ErreurFichier.Fermeture }
+    sha256_finir(ctx)
+}

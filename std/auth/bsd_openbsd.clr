@@ -1,0 +1,6 @@
+((( ABI OpenBSD de <bsd_auth.h>, pas OpenPAM. Les paramètres char * restent
+    la propriété de l'appelant. Consulter auth_userokay(3) pour les valeurs
+    nulles et le choix du service. Non testé sur un hôte OpenBSD natif. )))
+externe "C" depuis "c" {
+    fonc bsd_auth_userokay(nom: PtrMut[n8], style: PtrMut[n8], type_service: PtrMut[n8], secret: PtrMut[n8]) : e32 comme "auth_userokay"
+}

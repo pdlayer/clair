@@ -1,0 +1,7 @@
+externe "C" {
+    fonc std_explicit_bzero(ptr: PtrMut[n8], taille: n64) comme "explicit_bzero"
+}
+
+fonc std_effacer_memoire(ptr: PtrMut[n8], taille: n64) {
+    non_sûr { std_explicit_bzero(ptr, taille) }
+}

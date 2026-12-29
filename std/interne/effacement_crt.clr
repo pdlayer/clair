@@ -1,0 +1,9 @@
+((( Le backend natif Clair appelle la CRT par sa table d'imports. Cette voie
+    ne suppose pas que des écritures ordinaires mortes sont conservées. )))
+externe "C" {
+    fonc std_memset_externe(ptr: PtrMut[n8], octet: e32, taille: n64) : PtrMut[n8] comme "memset"
+}
+
+fonc std_effacer_memoire(ptr: PtrMut[n8], taille: n64) {
+    fixe _ = non_sûr { std_memset_externe(ptr, 0, taille) }
+}

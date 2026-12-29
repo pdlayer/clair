@@ -1,5 +1,5 @@
-importer "std/texte.clr"
-importer "std/nombres.clr"
+importer "std/texte/texte.clr"
+importer "std/calcul/nombres.clr"
 
 ((( Lire la première occurrence sans construire une liste de toutes les lignes. )))
 fonc std_champ_proc(texte: Chaîne, cle: Chaîne) : ~Chaîne {

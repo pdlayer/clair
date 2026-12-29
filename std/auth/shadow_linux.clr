@@ -1,0 +1,19 @@
+((( ABI Linux/glibc LP64 de <shadow.h>. Les pointeurs de l'enregistrement
+    restent empruntés au tampon fourni; aucun de ces pointeurs ne se libère.
+    rc == 0 ET resultat non nul indiquent la présence d'un enregistrement. )))
+copie forme EntreeShadow {
+    nom: Ptr[n8]
+    empreinte: Ptr[n8]
+    changement: e64
+    minimum: e64
+    maximum: e64
+    avertissement: e64
+    inactif: e64
+    expiration: e64
+    options: n64
+}
+
+externe "C" {
+    fonc shadow_lire_nom(nom: Ptr[n8], entree: PtrMut[EntreeShadow], tampon: PtrMut[n8], taille: n64, resultat: PtrMut[Adresse]) : e32 comme "getspnam_r"
+    fonc shadow_analyser_ligne(ligne: Ptr[n8], entree: PtrMut[EntreeShadow], tampon: PtrMut[n8], taille: n64, resultat: PtrMut[Adresse]) : e32 comme "sgetspent_r"
+}

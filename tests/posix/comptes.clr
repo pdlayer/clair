@@ -1,0 +1,30 @@
+importer "std/posix/comptes.clr"
+
+fonc principal() : e64 {
+    var u = posix_compte_vide()
+    si posix_compte_uid(posix_uid(), mut u) != 0 { rendre 1 }
+    si u.uid != posix_uid() ou u.nom.est_vide() { rendre 2 }
+    fixe nom = u.nom.cloner()
+    var bis = posix_compte_vide()
+    si posix_compte_nom(nom, mut bis) != 0 ou bis.uid != u.uid ou bis.gid != u.gid { rendre 3 }
+    si posix_compte_nom("abc\0x", mut bis) != -22 ou bis.nom != nom { rendre 4 }
+    si posix_compte_nom("__clair_nonexistent_8901712__", mut bis) != -2 ou bis.nom != nom { rendre 5 }
+    var g = posix_groupe_vide()
+    si posix_groupe_gid(posix_gid(), mut g) != 0 { rendre 6 }
+    fixe groupe = g.nom.cloner()
+    si posix_groupe_nom(groupe, mut g) != 0 ou g.gid != posix_gid() { rendre 7 }
+    var liste: Liste[n32] = Liste.nouvelle()
+    si posix_groupes(mut liste) != 0 { rendre 8 }
+    si posix_groupes_compte(nom, u.gid, mut liste) != 0 { rendre 9 }
+    var principal_present = ❌
+    pour i dans 0..liste.longueur() { si liste[i] == u.gid { principal_present = ✅ } }
+    si non principal_present { rendre 10 }
+    ((( Le sentinelle (uid_t)-1 ne change aucun des trois IDs. )))
+    fixe uid = posix_euid()
+    fixe gid = posix_egid()
+    si posix_definir_uids(0xffffffff, 0xffffffff, 0xffffffff) != 0 ou posix_euid() != uid { rendre 11 }
+    si posix_definir_gids(0xffffffff, 0xffffffff, 0xffffffff) != 0 ou posix_egid() != gid { rendre 12 }
+    si posix_initialiser_groupes("x\0y", gid) != -22 { rendre 13 }
+    afficher(nom)
+    0
+}

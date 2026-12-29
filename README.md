@@ -133,12 +133,9 @@ L'aide CLI s'affiche sans arguments (`./clair`).
 
 ### Bibliothèque standard
 
-Importer la [bibliothèque standard](std/README.md) avec `importer "std/std.clr"` ou choisir les modules utiles :
+Importer la [bibliothèque standard](std/README.md) avec `importer "std/std.clr"` ou choisir les modules utiles.
 
-- **Texte & nombres** : `std/texte.clr`, `std/octets.clr`, `std/nombres.clr`.
-- **Chemins** : `std/chemin.clr` (POSIX et Windows : `/`, `\`, lettres de lecteur `C:\`, chemins UNC `\\serveur\partage`).
-- **Système & I/O** : `std/fichier.clr`, `std/dossier.clr`, `std/processus.clr`, `std/reseau.clr`, `std/http.clr`, `std/environnement.clr`, `std/identite.clr`, `std/materiel.clr`, `std/terminal.clr`, `std/temps.clr`, `std/aleatoire.clr`.
-- **Utilitaires** : `std/maths.clr` (sans `libm`), `std/table.clr` (SipHash-2-4 à clé aléatoire), `std/motif.clr` (NFA regex, DSL lisible & glob), `std/encodage.clr` (Base64/Hex/URL), `std/date.clr` (UTC & ISO-8601), `std/cli.clr`, `std/csv.clr`, `std/toml.clr`, `std/crypto.clr` (SHA-256/512/1, SipHash-2-4, HMAC, HKDF, PBKDF2, ChaCha20-Poly1305), `std/json.clr` (JSON & JSONC), `std/zlib.clr` *(opt-in)*.
+Les modules sont classés par domaine : [texte](std/texte/), [fichiers](std/fichiers/), [système](std/systeme/), [données](std/donnees/), [réseau](std/reseau/), [calcul](std/calcul/) et [sécurité](std/securite/). Par exemple, `importer "std/fichiers/chemin.clr"` charge les opérations de chemin POSIX et Windows. Les anciens imports plats comme `std/chemin.clr` restent compatibles. La liaison à zlib (`std/donnees/zlib.clr`) reste facultative.
 
 Garder le dossier `std` à côté de `clair` ou passer `--std <dossier>` à `compiler` et `vérifier`. Dans un import, `{os}` est remplacé par `macos`, `linux`, `android`, `freebsd`, `netbsd`, `openbsd` ou `windows` selon la cible. Par exemple, `importer "std/os/{os}/materiel.clr"` charge uniquement l'implémentation correspondant à `--cible`.
 
@@ -403,7 +400,11 @@ Point fixe actuel (`./clair`) :
 ./tests/run.sh
 # ou avec un autre binaire :
 CLAIR=/chemin/vers/clair ./tests/run.sh
+# ou
+make test CLAIR=/chemin/vers/clair
 ```
+
+La suite complète s’exécute nativement sur macOS et Linux (avec Python 3 et zlib). Les tests FFI utilisent des bibliothèques natives. Les empreintes SHA-256 des signatures Mach-O AArch64 croisées sont contrôlées sur les deux systèmes ; les validations supplémentaires par `codesign` ne sont effectuées que sur macOS.
 
 | Suite | Cas | Couverture |
 | --- | ---: | --- |
@@ -413,14 +414,14 @@ CLAIR=/chemin/vers/clair ./tests/run.sh
 | `paniques` | 14 | Débordement, division par zéro, hors limites (listes et `[T; N]`), conversions invalides sur `libre`, paniques de `visages` |
 | `v02` | 1 | Multi-fichiers (`importer`, `Fichier`, `Sys`, arguments CLI) |
 | `calculatrice` | 1 | `examples/calculatrice.clr` |
-| `signature Mach-O` | 1 | Validation `codesign --verify` |
-| `ffi bidirectionnel` | 1 | `MH_DYLIB` signée, liaison `-L`/`-l`, `dlopen`/`dlsym` |
+| `exécutable natif` | 1 | Exécution, validation `codesign --verify` sur macOS |
+| `ffi bidirectionnel` | 1 | `MH_DYLIB` signée sur macOS ou `.so` Linux, liaison `-L`/`-l`, `dlopen`/`dlsym` |
 | `cible Linux x86_64` | 1 | ELF64 PIE, `.so`, `DT_HASH`, `DT_RELA`, `DT_SONAME`, `DT_RUNPATH`, `.data`, auto-hébergement croisé |
 | `AArch64 Linux, macOS, Android, FreeBSD et Windows + x86_64 Android, NetBSD et OpenBSD` | 8 | Exécutables, bibliothèques, imports, relocalisations ELF, signatures Mach-O et imports UCRT |
 | `cible FreeBSD x86_64` | 1 | ELF64 FreeBSD (`EI_OSABI=9`, `PT_NOTE`, `/libexec/ld-elf.so.1`, `libc.so.7`, `environ`), `.so`, auto-hébergement croisé |
 | `cible Windows x86_64` | 1 | PE32+ `.exe`/`.dll`, IDT/ILT/IAT, Export Directory triée, Win64 ABI, auto-hébergement croisé |
 | `std` | 1 | Imports, fichiers binaires, flux, variables absentes et vides (4 cibles) |
-| `std complet` | 1 | `std/std.clr` complet + `std/zlib.clr` (macOS + Linux + FreeBSD + Windows) |
+| `std complet` | 1 | `std/std.clr` complet + `std/donnees/zlib.clr` (macOS + Linux + FreeBSD + Windows) |
 | `auto-hébergement` | 1 | Bootstrap `clair -> clair2 -> clair3` avec `clair2 == clair3` |
 | **Total** | **252** | **252/252** |
 

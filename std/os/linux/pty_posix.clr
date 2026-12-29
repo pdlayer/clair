@@ -1,0 +1,38 @@
+importer "std/os/linux/processus_posix.clr"
+
+fonc std_proc_ioctl(fd: e32, requête: n64, arg: n64) : e64 {
+    fixe nr: e64 = si std_linux_est_arm() { 29 } sinon { 16 }
+    non_sûr { Sys.appel_système(nr, fd, requête, arg) }
+}
+
+((( Les deux descripteurs sont O_CLOEXEC et O_NOCTTY. Linux >= 4.13 requis
+    pour TIOCGPTPEER. En cas d'échec, sortie n'est pas modifiée. )))
+fonc posix_ouvrir_pty(mut sortie: PaireFdPosix) : e64 {
+    fixe nom = "/dev/ptmx".vers_cstr()
+    fixe options: e64 = 0x80000 | 0x100 | 2
+    fixe maître = non_sûr { Sys.appel_système(std_nr_openat(), -100, nom.comme_ptr().comme_adresse(), options, 0) }
+    si maître < 0 { rendre maître }
+    var déverrouillé: e32 = 0
+    fixe rc = std_proc_ioctl(maître comme e32, 0x40045431, PtrMut.depuis(mut déverrouillé).comme_adresse().comme_entier())
+    si rc < 0 {
+        fixe _ = non_sûr { Sys.appel_système(std_nr_close(), maître) }
+        rendre rc
+    }
+    fixe esclave = std_proc_ioctl(maître comme e32, 0x5441, options comme n64)
+    si esclave < 0 {
+        fixe _ = non_sûr { Sys.appel_système(std_nr_close(), maître) }
+        rendre esclave
+    }
+    sortie = PaireFdPosix(premier: maître comme e32, second: esclave comme e32)
+    0
+}
+
+((( Appeler dans l'enfant après setsid. Pas de vol de terminal. )))
+fonc posix_terminal_de_contrôle(esclave: e32) : e64 {
+    std_proc_ioctl(esclave, 0x540e, 0)
+}
+
+fonc posix_dimensionner_pty(fd: e32, lignes: n16, colonnes: n16) : e64 {
+    fixe taille: [n16; 4] = [lignes, colonnes, 0, 0]
+    std_proc_ioctl(fd, 0x5414, taille.comme_ptr().comme_adresse().comme_entier())
+}

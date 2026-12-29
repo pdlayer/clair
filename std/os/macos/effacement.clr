@@ -1,0 +1,14 @@
+externe "C" {
+    fonc std_memset_s(ptr: PtrMut[n8], capacite: n64, octet: e32, taille: n64) : e32 comme "memset_s"
+}
+
+fonc std_effacer_memoire(ptr: PtrMut[n8], taille: n64) {
+    var pos: n64 = 0
+    tant pos < taille {
+        ((( Petites tranches non nulles : respect de RSIZE_MAX, même sur les grands buffers. )))
+        fixe reste = taille - pos
+        fixe n = si reste > 4096 { 4096 } sinon { reste }
+        fixe _ = non_sûr { std_memset_s(ptr.décaler(pos), n, 0, n) }
+        pos += n
+    }
+}

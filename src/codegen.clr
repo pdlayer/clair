@@ -1011,7 +1011,23 @@ fonc verifier_plage_petit(mut ceci: Codegen, r: n64, ty: Ty) {
     }
 }
 
+((( Après la copie des paramètres dans leurs slots définitifs, la sauvegarde
+    temporaire de registre à [rbp-8] est libre (ABI Clair et C System V).
+    La réutiliser place le canari devant le cadre appelant, sans accroître @pile. )))
+fonc armer_garde_pile(mut ceci: Codegen) {
+    si ceci.cible == Cible.LinuxX64 {
+        ceci.enc.charger_garde_pile_linux_x64()
+        ceci.enc.mov_mr64(RBP(), -8, R11())
+    }
+}
+
 fonc emettre_epilogue(mut ceci: Codegen) {
+    si ceci.cible == Cible.LinuxX64 {
+        ceci.enc.charger_garde_pile_linux_x64()
+        ceci.enc.mov_rm64(R10(), RBP(), -8)
+        ceci.enc.cmp_rr(R10(), R11())
+        ceci.enc.jcc(CC_NE(), "__clair_echec_garde_pile")
+    }
     si ceci.est_fonc_c et ceci.cible == Cible.WindowsX64 {
         ceci.enc.mov_rm64(RDI(), RBP(), -8)
         ceci.enc.mov_rm64(RSI(), RBP(), -16)
@@ -1599,6 +1615,7 @@ fonc emettre_fonction(mut ceci: Codegen, cible: ~Chaîne, f: Fonction) : ErreurC
                 ))
             }
         }
+        ceci.armer_garde_pile()
         fixe res = essayer ceci.emettre_bloc(f.corps, Présent(sig.retour.cloner()))
         si non ty_egaux(res.ty, Ty.TyJamais) {
             si ty_egaux(sig.retour, Ty.TyRien) {
@@ -1662,6 +1679,7 @@ fonc emettre_fonction(mut ceci: Codegen, cible: ~Chaîne, f: Fonction) : ErreurC
         _ -> Présent(sig.retour.cloner())
     }
 
+    ceci.armer_garde_pile()
     fixe res = essayer ceci.emettre_bloc(f.corps, att_corps)
     si non ty_egaux(res.ty, Ty.TyJamais) {
         si ty_egaux(sig.retour, Ty.TyRien) {

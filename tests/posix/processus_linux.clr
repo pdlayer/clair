@@ -1,0 +1,115 @@
+importer "std/posix/processus.clr"
+importer "std/posix/signaux.clr"
+importer "std/posix/pty.clr"
+
+fonc fermer_test(fd: e32) {
+    fixe _ = non_sûr { Sys.appel_système(std_nr_close(), fd) }
+}
+
+fonc scénario(pty: bool) : e64 {
+    fixe mode = si pty { "pty" } sinon { "pipe" }
+    fixe args: Liste[Chaîne] = ["nom choisi", " ;$(exit 77) *", "", mode]
+    fixe env: Liste[Chaîne] = ["CLAIR=val=eur"]
+    var image = posix_préparer_image(args, env) @(^_^)
+    fixe chemin = posix_préparer_chemin("./enfant") @(^_^)
+    var paire = PaireFdPosix(premier: -1, second: -1)
+    var fd: e32 = -1
+    si pty {
+        si posix_ouvrir_pty(mut paire) < 0 { rendre 1 }
+        si posix_dimensionner_pty(paire.second, 24, 80) < 0 { rendre 2 }
+        fd = (non_sûr { Sys.appel_système(std_nr_openat(), -100, chemin.comme_ptr().comme_adresse(), 0x80000, 0) }) comme e32
+        si fd < 0 { rendre 3 }
+    } sinon {
+        si posix_tube(mut paire) < 0 { rendre 4 }
+    }
+    fixe pid = posix_fourcher()
+    si pid < 0 { rendre 5 }
+    si pid == 0 {
+        fermer_test(paire.premier)
+        si pty {
+            si posix_créer_session() < 0 { posix_sortir_enfant(40) }
+            si posix_terminal_de_contrôle(paire.second) < 0 { posix_sortir_enfant(41) }
+            si posix_dupliquer(paire.second, 0) < 0 { posix_sortir_enfant(42) }
+            si posix_dupliquer(paire.second, 2) < 0 { posix_sortir_enfant(43) }
+        }
+        si posix_dupliquer(paire.second, 1) < 0 { posix_sortir_enfant(44) }
+        fermer_test(paire.second)
+        si pty { fixe _ = posix_exécuter_fd(fd, mut image) }
+        sinon { fixe _ = posix_exécuter_image(chemin, mut image) }
+        posix_sortir_enfant(45)
+    }
+    fermer_test(paire.second)
+    si pty { fermer_test(fd) }
+    var fds: Liste[SondagePosix] = [SondagePosix(fd: paire.premier, événements: POSIX_POLLIN, reçus: 0)]
+    si posix_sonder(mut fds, 5000) != 1 { rendre 6 }
+    si (fds[0].reçus & POSIX_POLLIN) == 0 { rendre 7 }
+    var data: [n8; 2] = [0; 2]
+    fixe nr: e64 = si std_linux_est_arm() { 63 } sinon { 0 }
+    fixe n = non_sûr { Sys.appel_système(nr, paire.premier, data.comme_ptr_mut().comme_adresse(), 2) }
+    fermer_test(paire.premier)
+    si n != 2 ou data[0] != 111 ou data[1] != 107 { rendre 8 }
+    var statut: e32 = 0
+    si posix_attendre(pid, mut statut, 0) != pid ou posix_code_sortie(statut) != 37 ou posix_signal_fin(statut) != -1 { rendre 9 }
+    0
+}
+
+fonc erreurs() : e64 {
+    fixe vide: Liste[Chaîne] = []
+    fixe args: Liste[Chaîne] = ["test"]
+    fixe env: Liste[Chaîne] = ["=invalide"]
+    selon posix_préparer_image(vide, vide) {
+        ErreurImagePosix.ArgumentsInvalides -> {}
+        _ -> rendre 31
+    }
+    selon posix_préparer_image(args, env) {
+        ErreurImagePosix.EnvironnementInvalide -> {}
+        _ -> rendre 32
+    }
+    fixe doubles: Liste[Chaîne] = ["TEST=x", "TEST=y"]
+    selon posix_préparer_image(args, doubles) {
+        ErreurImagePosix.EnvironnementInvalide -> {}
+        _ -> rendre 38
+    }
+    var b = Chaîne.nouvelle()
+    b.pousser_octet(65)
+    b.pousser_octet(0)
+    b.pousser_octet(66)
+    fixe mauvais: Liste[Chaîne] = [b]
+    selon posix_préparer_image(mauvais, vide) {
+        ErreurImagePosix.ArgumentsInvalides -> {}
+        _ -> rendre 33
+    }
+    var im = posix_préparer_image(args, vide) @(^_^)
+    fixe absent = posix_préparer_chemin("./absence") @(^_^)
+    si posix_exécuter_image(absent, mut im) != -2 { rendre 34 }
+    si posix_exécuter_fd(-1, mut im) != -9 { rendre 35 }
+    si posix_dupliquer(-1, 1) != -9 { rendre 36 }
+    0
+}
+
+fonc signaux_test() : e64 {
+    fixe masque = posix_bit_signal(10)
+    var précédent: n64 = 0
+    si posix_masque_signaux(POSIX_BLOQUER, masque, mut précédent) < 0 { rendre 51 }
+    fixe fd = posix_fd_signaux(masque) comme e32
+    si fd < 0 { rendre 52 }
+    si posix_lire_signal(fd) != -11 { rendre 53 }
+    fixe me = (non_sûr { Sys.appel_système(std_nr_getpid()) }) comme e32
+    si posix_signaler(me, 10) < 0 { rendre 54 }
+    si posix_lire_signal(fd) != 10 { rendre 55 }
+    fermer_test(fd)
+    var ancien: n64 = 0
+    si posix_masque_signaux(POSIX_REMPLACER_MASQUE, précédent, mut ancien) < 0 { rendre 56 }
+    si (ancien & masque) == 0 { rendre 57 }
+    0
+}
+
+fonc principal() : e64 {
+    fixe a = scénario(❌)
+    si a != 0 { rendre a }
+    fixe b = scénario(✅)
+    si b != 0 { rendre b + 10 }
+    fixe c = erreurs()
+    si c != 0 { rendre c }
+    signaux_test()
+}

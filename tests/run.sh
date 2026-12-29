@@ -25,6 +25,18 @@ trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 PASSES=0
 ECHECS=0
+HOTE=$(uname -s)
+ARCH=$(uname -m)
+case "$HOTE" in
+    Darwin) OS_CLAIR=macos ;;
+    Linux) OS_CLAIR=linux ;;
+    *) echo "Suite native non adaptée à cet hôte : $HOTE" >&2; exit 1 ;;
+esac
+case "$ARCH" in
+    arm64|aarch64) ARCH_CLAIR=aarch64 ;;
+    x86_64) ARCH_CLAIR=x86_64 ;;
+    *) echo "Architecture native non prise en charge : $ARCH" >&2; exit 1 ;;
+esac
 
 passer() {
     PASSES=$((PASSES + 1))
@@ -69,15 +81,36 @@ for f in tests/e2e/*.clr; do
     N_E2E=$((N_E2E + 1))
     base=${f%.clr}
     attendu="$base.stdout"
-    if [ "$base" = tests/e2e/v2_sys_os ] && [ "$(uname -m)" = arm64 ]; then
-        printf 'macos\naarch64\n' >"$TMP/os-arm.stdout"
-        attendu="$TMP/os-arm.stdout"
-    fi
+    source="$f"
+    set --
+    case "$base" in
+        tests/e2e/v2_sys_os)
+            printf '%s\n%s\n' "$OS_CLAIR" "$ARCH_CLAIR" >"$TMP/os.stdout"
+            attendu="$TMP/os.stdout"
+            ;;
+        tests/e2e/v2_const_statique_tableaux)
+            sed "s/^Darwin$/$HOTE/" "$attendu" >"$TMP/utsname.stdout"
+            attendu="$TMP/utsname.stdout"
+            ;;
+        tests/e2e/ffi_libsystem_et_pointeurs)
+            # Sous macOS, libSystem fournit les fonctions mathématiques ;
+            # sous Linux, il faut lier explicitement libm.
+            if [ "$HOTE" = Linux ]; then set -- -l m; fi
+            ;;
+        tests/e2e/ffi_libz)
+            # Conserver le test du chemin absolu Mach-O sur macOS et tester
+            # la résolution portable de libz sur Linux.
+            if [ "$HOTE" = Linux ]; then
+                source="$TMP/ffi_libz.clr"
+                sed 's|"/usr/lib/libz.1.dylib"|"z"|' "$f" >"$source"
+            fi
+            ;;
+    esac
     if [ ! -f "$attendu" ]; then
         echouer "$f : fichier de sortie attendue manquant"
         continue
     fi
-    if ! "$CLAIR" compiler "$f" --std "$RACINE/std" -o "$TMP/e2e.bin" --vérifier-mémoire >"$TMP/compilation.txt" 2>&1; then
+    if ! "$CLAIR" compiler "$source" --std "$RACINE/std" -o "$TMP/e2e.bin" --vérifier-mémoire "$@" >"$TMP/compilation.txt" 2>&1; then
         premier=$(head -n 1 "$TMP/compilation.txt")
         echouer "$f : échec de compilation : $premier"
         continue
@@ -163,7 +196,7 @@ else
 fi
 echo "calculatrice : 1 cas"
 
-# ==================== 6. Signature Mach-O validée par codesign ====================
+# ==================== 6. Exécutable natif, signature Mach-O sur macOS ====================
 if ! "$CLAIR" compiler tests/signature.clr -o "$TMP/signature" >"$TMP/compilation.txt" 2>&1; then
     echouer "signature : échec de compilation : $(head -n 1 "$TMP/compilation.txt")"
 else
@@ -174,42 +207,55 @@ else
         echouer "signature : code de retour $rc (attendu 0)"
     elif ! cmp -s "$TMP/stdout.txt" "$TMP/signature.attendu"; then
         echouer "signature : stdout inattendu"
-    elif command -v codesign >/dev/null 2>&1 && ! codesign -dv --verify "$TMP/signature" >"$TMP/codesign.txt" 2>&1; then
+    elif [ "$HOTE" = Darwin ] && ! codesign -dv --verify "$TMP/signature" >"$TMP/codesign.txt" 2>&1; then
         echouer "signature : codesign a rejeté le Mach-O : $(head -n 1 "$TMP/codesign.txt")"
     else
         passer
     fi
 fi
-echo "signature Mach-O : 1 cas"
+if [ "$HOTE" = Darwin ]; then
+    echo "signature Mach-O : 1 cas"
+else
+    echo "exécutable ELF natif : 1 cas (signature Mach-O contrôlée ci-dessous en compilation croisée)"
+fi
 
-# ==================== 6b. FFI bidirectionnel (.dylib, -L/-l, dlopen/dlsym) ====================
+# ==================== 6b. FFI bidirectionnel (bibliothèque native, -L/-l, dlopen/dlsym) ====================
 mkdir -p "$TMP/ffi"
-if ! "$CLAIR" compiler tests/ffi/lib.clr -o "$TMP/ffi/libclair_ffi_test.dylib" --dylib >"$TMP/ffi_lib.txt" 2>&1; then
-    echouer "ffi dylib : échec de compilation de la dylib : $(head -n 1 "$TMP/ffi_lib.txt")"
-elif command -v codesign >/dev/null 2>&1 && ! codesign -dv --verify "$TMP/ffi/libclair_ffi_test.dylib" >"$TMP/ffi_cs.txt" 2>&1; then
-    echouer "ffi dylib : codesign a rejeté la dylib : $(head -n 1 "$TMP/ffi_cs.txt")"
+LIB_DL=
+if [ "$HOTE" = Linux ]; then LIB_DL="-l dl"; fi
+if [ "$HOTE" = Darwin ]; then
+    LIB_FFI="$TMP/ffi/libclair_ffi_test.dylib"
+    set -- --dylib
+else
+    LIB_FFI="$TMP/ffi/libclair_ffi_test.so"
+    set -- --so --soname libclair_ffi_test.so
+fi
+if ! "$CLAIR" compiler tests/ffi/lib.clr -o "$LIB_FFI" "$@" >"$TMP/ffi_lib.txt" 2>&1; then
+    echouer "ffi native : échec de compilation de la bibliothèque : $(head -n 1 "$TMP/ffi_lib.txt")"
+elif [ "$HOTE" = Darwin ] && ! codesign -dv --verify "$LIB_FFI" >"$TMP/ffi_cs.txt" 2>&1; then
+    echouer "ffi native : codesign a rejeté la dylib : $(head -n 1 "$TMP/ffi_cs.txt")"
 elif ! "$CLAIR" compiler tests/ffi/main_link.clr -o "$TMP/ffi/main_link" -L "$TMP/ffi" -l clair_ffi_test --vérifier-mémoire >"$TMP/ffi_link.txt" 2>&1; then
-    echouer "ffi dylib : échec de liaison -L/-l : $(head -n 1 "$TMP/ffi_link.txt")"
-elif ! "$CLAIR" compiler tests/ffi/main_dlopen.clr -o "$TMP/ffi/main_dlopen" --vérifier-mémoire >"$TMP/ffi_dl.txt" 2>&1; then
-    echouer "ffi dylib : échec de compilation dlopen : $(head -n 1 "$TMP/ffi_dl.txt")"
+    echouer "ffi native : échec de liaison -L/-l : $(head -n 1 "$TMP/ffi_link.txt")"
+elif ! "$CLAIR" compiler tests/ffi/main_dlopen.clr -o "$TMP/ffi/main_dlopen" --vérifier-mémoire $LIB_DL >"$TMP/ffi_dl.txt" 2>&1; then
+    echouer "ffi native : échec de compilation dlopen : $(head -n 1 "$TMP/ffi_dl.txt")"
 else
     : >"$TMP/stdout.txt"
     : >"$TMP/stderr.txt"
     "$TMP/ffi/main_link" >>"$TMP/stdout.txt" 2>>"$TMP/stderr.txt"
     rc1=$?
-    "$TMP/ffi/main_dlopen" "$TMP/ffi/libclair_ffi_test.dylib" >>"$TMP/stdout.txt" 2>>"$TMP/stderr.txt"
+    "$TMP/ffi/main_dlopen" "$LIB_FFI" >>"$TMP/stdout.txt" 2>>"$TMP/stderr.txt"
     rc2=$?
     if [ "$rc1" -ne 0 ] || [ "$rc2" -ne 0 ]; then
-        echouer "ffi dylib : codes de retour $rc1 / $rc2 (attendu 0 / 0)"
+        echouer "ffi native : codes de retour $rc1 / $rc2 (attendu 0 / 0)"
     elif [ -s "$TMP/stderr.txt" ]; then
-        echouer "ffi dylib : stderr inattendu : $(head -n 1 "$TMP/stderr.txt")"
+        echouer "ffi native : stderr inattendu : $(head -n 1 "$TMP/stderr.txt")"
     elif ! cmp -s "$TMP/stdout.txt" tests/ffi/stdout.attendu; then
-        echouer "ffi dylib : stdout inattendu"
+        echouer "ffi native : stdout inattendu"
     else
         passer
     fi
 fi
-echo "ffi bidirectionnel (dylib) : 1 cas"
+echo "ffi bidirectionnel (bibliothèque native) : 1 cas"
 
 # ==================== 6c. Cible Linux x86_64 (ELF64 PIE + .so + auto-hébergement croisé) ====================
 mkdir -p "$TMP/linux"
@@ -793,6 +839,9 @@ for plateforme in aarch64-linux aarch64-macos aarch64-android aarch64-windows aa
     fi
 done
 echo "Cibles croisées AArch64 et x86_64 : 8 cas"
+if [ "$HOTE" != Darwin ]; then
+    echo "Contrôle externe codesign : 3 validations croisées non exécutées (hôte non macOS) ; le contrôle SHA-256 des Mach-O est inclus dans les tests Python."
+fi
 
 # ==================== 7. Auto-hébergement: point fixe ====================
 BOOT="$TMP/bootstrap"

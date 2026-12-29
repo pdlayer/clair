@@ -1,0 +1,2 @@
+((( Descripteurs POSIX : disponible sur Linux x86_64 et aarch64. )))
+importer "std/posix/{os}/descripteurs.clr"

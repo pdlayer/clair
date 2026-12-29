@@ -1,3 +1,1 @@
-((( Horloges système en secondes entières (`secondes_unix`, `depuis_démarrage`). )))
-
-importer "std/os/{os}/temps.clr"
+importer "std/systeme/temps.clr"

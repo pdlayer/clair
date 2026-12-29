@@ -1,0 +1,29 @@
+((( Interopérabilité Linux/libxcrypt : variante réentrante qui alloue son
+    propre espace de travail afin de ne pas figer sizeof(struct crypt_data).
+    Le moteur installé choisit l'algorithme selon le paramètre; aucun repli.
+    Au premier appel utiliser zone = Adresse.nulle(), taille = 0. Le résultat
+    pointe DANS zone; il expire au prochain appel ou à la libération. L'erreur
+    est signalée par NULL; ne jamais accepter une sortie/clause vide, verrouillée
+    ou commençant par '*'. La politique de compte appartient à l'application. )))
+externe "C" depuis "libcrypt.so.1" {
+    fonc xcrypt_calculer(secret: Ptr[n8], parametre: Ptr[n8], zone: PtrMut[Adresse], taille: PtrMut[e32]) : Ptr[n8] comme "crypt_ra"
+}
+
+externe "C" {
+    fonc std_xcrypt_effacer(zone: Adresse, taille: n64) comme "explicit_bzero"
+    fonc std_xcrypt_free(zone: Adresse) comme "free"
+}
+
+((( Après crypt_ra, y compris après un échec, libérer l'espace possédé. Les
+    deux arguments sont exactement ceux précédemment passés à cette fonction.
+    Ne libère ni le résultat emprunté, ni le secret fourni par l'appelant. )))
+fonc xcrypt_liberer(mut zone: Adresse, mut taille: e32) {
+    si non zone.est_nulle() {
+        non_sûr {
+            si taille > 0 { std_xcrypt_effacer(zone, taille comme n64) }
+            std_xcrypt_free(zone)
+        }
+    }
+    zone = Adresse.nulle()
+    taille = 0
+}

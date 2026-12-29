@@ -1,6 +1,6 @@
-importer "std/environnement.clr"
-importer "std/texte.clr"
-importer "std/octets.clr"
+importer "std/systeme/environnement.clr"
+importer "std/texte/texte.clr"
+importer "std/texte/octets.clr"
 
 externe "C" depuis "advapi32.dll" {
     fonc std_win_reg_get(

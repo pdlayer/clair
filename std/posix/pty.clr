@@ -1,0 +1,2 @@
+((( Pseudo-terminaux Unix98 Linux. Pairage sans résolution d'un chemin esclave. )))
+importer "std/os/{os}/pty_posix.clr"

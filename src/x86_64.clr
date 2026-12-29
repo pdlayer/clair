@@ -440,6 +440,17 @@ fonc ret(mut ceci: Encodeur) {
     ceci.code.u8(0xC3)
 }
 
+((( Linux x86_64 / glibc : mov r11, qword ptr fs:[0x28].
+    Le chargeur initialise ce garde dans le TCB avant le code utilisateur. )))
+fonc charger_garde_pile_linux_x64(mut ceci: Encodeur) {
+    ceci.code.u8(0x64)
+    ceci.code.u8(0x4C)
+    ceci.code.u8(0x8B)
+    ceci.code.u8(0x1C)
+    ceci.code.u8(0x25)
+    ceci.code.u32(0x28)
+}
+
 fonc ud2(mut ceci: Encodeur) {
     si cible_arm(ceci.cible) {
         ceci.code.u32(0xD4200000)

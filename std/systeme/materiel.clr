@@ -1,0 +1,20 @@
+((( Mesures matérielles du système (`processeur`, `mémoire_totale`, `coeurs_cpu`, `disque`). )))
+
+((( Capacité totale et espace disponible d'un volume de stockage, exprimés en octets. )))
+copie forme Disque {
+    total: n64
+    disponible: n64
+}
+
+fonc std_le_n32(buf: [n8; 112], off: n64) : n64 {
+    (buf[off] comme n64) |
+    ((buf[off + 1] comme n64) << 8) |
+    ((buf[off + 2] comme n64) << 16) |
+    ((buf[off + 3] comme n64) << 24)
+}
+
+fonc std_le_n64(buf: [n8; 112], off: n64) : n64 {
+    std_le_n32(buf, off) | (std_le_n32(buf, off + 4) << 32)
+}
+
+importer "std/os/{os}/materiel.clr"

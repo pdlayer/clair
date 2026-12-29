@@ -1,0 +1,2 @@
+((( Réception synchrone de signaux par signalfd ; backend Linux. )))
+importer "std/os/{os}/signaux_posix.clr"
