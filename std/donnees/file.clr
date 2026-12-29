@@ -1,0 +1,45 @@
+((( File FIFO générique à deux piles. Les opérations de retrait/insertion ont
+    un coût amorti constant. Les champs sont des détails d'implémentation. )))
+forme File[T] {
+    entrees: Liste[T]
+    sorties: Liste[T]
+}
+
+fonc file_nouvelle[T]() : File[T] {
+    fixe a: Liste[T] = Liste.nouvelle()
+    fixe b: Liste[T] = Liste.nouvelle()
+    File(entrees: a, sorties: b)
+}
+
+fonc file_longueur[T](file: File[T]) : n64 {
+    file.entrees.longueur() + file.sorties.longueur()
+}
+
+fonc file_est_vide[T](file: File[T]) : bool {
+    file_longueur(file) == 0
+}
+
+fonc enfiler[T](mut file: File[T], x: T) {
+    file.entrees.pousser(x)
+}
+
+fonc défiler[T](mut file: File[T]) : ~T {
+    si file.sorties.longueur() == 0 {
+        tant file.entrees.longueur() > 0 {
+            fixe res = file.entrees.retirer()
+            selon prendre res {
+                Présent(v) -> file.sorties.pousser(v)
+                _ -> {}
+            }
+        }
+    }
+    file.sorties.retirer()
+}
+
+((( Renvoie une copie du prochain élément, sans modifier la file. )))
+fonc file_tête[T](file: File[T]) : ~T {
+    fixe n = file.sorties.longueur()
+    si n > 0 { rendre Présent(file.sorties[n-1].cloner()) }
+    si file.entrees.longueur() > 0 { rendre Présent(file.entrees[0].cloner()) }
+    Aucun
+}

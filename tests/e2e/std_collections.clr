@@ -1,0 +1,129 @@
+importer "std/donnees/liste.clr"
+importer "std/donnees/file.clr"
+importer "std/std.clr"
+
+forme ElementCollection {
+    nom: Chaîne
+    donnees: Liste[n64]
+}
+
+fonc positif(x: e64) : bool { x > 0 }
+fonc ordre(a: e64, b: e64) : bool { a < b }
+fonc ordre_element(a: ElementCollection, b: ElementCollection) : bool {
+    a.donnees[0] < b.donnees[0]
+}
+fonc grand_element(x: ElementCollection) : bool { x.donnees[0] > 1 }
+fonc nom_element(x: ElementCollection) : Chaîne { x.nom.cloner() }
+fonc ajouter_nom(acc: Chaîne, x: ElementCollection) : Chaîne {
+    var s = acc
+    s.pousser(x.nom)
+    s
+}
+
+fonc principal() : e64 {
+    fixe vals: Liste[e64] = [1, -2, 3, 3, 0]
+    fixe vide: Liste[e64] = Liste.nouvelle()
+    fixe tranche = liste_tranche(vals, 1, 99)
+    si tranche.longueur() != 4 ou tranche[0] != -2 ou tranche[3] != 0 { rendre 1 }
+    si liste_tranche(vals, 3, 1).longueur() != 0 { rendre 2 }
+    si liste_tranche(vals, 18446744073709551615, 18446744073709551615).longueur() != 0 { rendre 3 }
+    fixe conc = liste_concaténer(vide, vals)
+    si conc.longueur() != 5 ou conc[4] != 0 { rendre 4 }
+    fixe inv = liste_inverser(vals)
+    si inv[0] != 0 ou inv[4] != 1 { rendre 5 }
+    si liste_inverser(vide).longueur() != 0 { rendre 6 }
+    si liste_compter(vals, positif) != 3 { rendre 7 }
+    si liste_compter(vide, positif) != 0 { rendre 8 }
+    si liste_tous(vals, positif) ou non liste_tous(vide, positif) { rendre 9 }
+    si non liste_au_moins_un(vals, positif) ou liste_au_moins_un(vide, positif) { rendre 10 }
+    selon liste_trouver(vals, positif) {
+        Présent(i) -> si i != 0 { rendre 11 }
+        _ -> rendre 12
+    }
+    si liste_trouver(vide, positif).état() != ❌ { rendre 13 }
+    fixe trie = liste_trier(vals, ordre)
+    si trie.longueur() != 5 ou trie[0] != -2 ou trie[1] != 0 ou trie[2] != 1 ou trie[3] != 3 ou trie[4] != 3 { rendre 14 }
+    si liste_trier(vide, ordre).longueur() != 0 { rendre 15 }
+
+    ((( Valeurs non-Copie allouées, stabilité du tri, source conservée. )))
+    var nom = "b"
+    nom.pousser("eta")
+    var xs: Liste[ElementCollection] = [
+        ElementCollection(nom: nom, donnees: [2, 9]),
+        ElementCollection(nom: "alpha", donnees: [1]),
+        ElementCollection(nom: "gamma", donnees: [2, 7])
+    ]
+    fixe elems_vides: Liste[ElementCollection] = Liste.nouvelle()
+    fixe noms_vides = liste_transformer[ElementCollection, Chaîne](elems_vides, nom_element)
+    si noms_vides.longueur() != 0 { rendre 41 }
+    si liste_réduire[ElementCollection, Chaîne](elems_vides, "initial", ajouter_nom) != "initial" { rendre 42 }
+    si liste_compter(xs, grand_element) != 2 { rendre 43 }
+    fixe tri = liste_trier(xs, ordre_element)
+    si tri[0].nom != "alpha" ou tri[1].nom != "beta" ou tri[2].nom != "gamma" { rendre 16 }
+    si xs[0].nom != "beta" { rendre 17 }
+    fixe filtre = liste_filtrer(xs, grand_element)
+    si filtre.longueur() != 2 ou filtre[1].donnees[1] != 7 { rendre 18 }
+    fixe noms = liste_transformer[ElementCollection, Chaîne](xs, nom_element)
+    si noms[0] != "beta" ou noms[2] != "gamma" { rendre 19 }
+    fixe reduit = liste_réduire[ElementCollection, Chaîne](xs, "", ajouter_nom)
+    si reduit != "betaalphagamma" { rendre 20 }
+    fixe y = liste_concaténer(xs, xs)
+    si y.longueur() != 6 ou y[5].nom != "gamma" { rendre 21 }
+    fixe z = liste_inverser(xs)
+    fixe t = liste_tranche(xs, 0, 2)
+    xs[0].nom = "change"
+    xs[0].donnees[0] = 100
+    si t[0].nom != "beta" ou t[0].donnees[0] != 2 ou z[2].nom != "beta" { rendre 22 }
+
+    var f = file_nouvelle[ElementCollection]()
+    si non file_est_vide(f) ou file_tête(f).état() != ❌ ou f.défiler().état() != ❌ { rendre 23 }
+    f.enfiler(tri[0].cloner())
+    f.enfiler(tri[1].cloner())
+    selon file_tête(f) {
+        Présent(v) -> si v.nom != "alpha" { rendre 24 }
+        _ -> rendre 25
+    }
+    selon f.défiler() {
+        Présent(v) -> si v.nom != "alpha" { rendre 26 }
+        _ -> rendre 27
+    }
+    f.enfiler(tri[2].cloner())
+    si file_longueur(f) != 2 { rendre 28 }
+    selon file_tête(f) {
+        Présent(v) -> si v.nom != "beta" { rendre 29 }
+        _ -> rendre 30
+    }
+    selon f.défiler() {
+        Présent(v) -> si v.nom != "beta" { rendre 31 }
+        _ -> rendre 32
+    }
+    selon f.défiler() {
+        Présent(v) -> si v.nom != "gamma" { rendre 33 }
+        _ -> rendre 34
+    }
+    si non file_est_vide(f) { rendre 35 }
+    var compteurs = file_nouvelle[n64]()
+    pour i dans 0..128 { compteurs.enfiler(i) }
+    pour i dans 0..128 {
+        selon compteurs.défiler() {
+            Présent(v) -> si v != i { rendre 36 }
+            _ -> rendre 37
+        }
+        compteurs.enfiler(i+128)
+    }
+    pour i dans 128..256 {
+        selon compteurs.défiler() {
+            Présent(v) -> si v != i { rendre 38 }
+            _ -> rendre 39
+        }
+    }
+    si non file_est_vide(compteurs) { rendre 40 }
+    var ordre_inverse: Liste[e64] = Liste.nouvelle()
+    pour i dans 0..257 { ordre_inverse.pousser(256 - (i comme e64)) }
+    fixe ordonne = liste_trier(ordre_inverse, ordre)
+    pour i dans 0..257 {
+        si ordonne[i] != (i comme e64) { rendre 44 }
+    }
+    afficher("collections : ok")
+    0
+}

@@ -104,7 +104,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in generiques std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out"
@@ -173,7 +173,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in generiques std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out"
@@ -229,7 +229,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in generiques std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out"
@@ -294,6 +294,7 @@ jobs:
             @{ src = "tests/e2e/std_crypto_complet.clr"; expected = "tests/e2e/std_crypto_complet.stdout"; name = "std_crypto_complet" },
             @{ src = "tests/e2e/std_sha256_flux.clr"; expected = "tests/e2e/std_sha256_flux.stdout"; name = "std_sha256_flux" },
             @{ src = "tests/e2e/std_http_securite.clr"; expected = "tests/e2e/std_http_securite.stdout"; name = "std_http_securite" },
+            @{ src = "tests/e2e/std_collections.clr"; expected = "tests/e2e/std_collections.stdout"; name = "std_collections" },
             @{ src = "tests/e2e/std_vague1.clr"; expected = "tests/e2e/std_vague1.stdout"; name = "std_vague1" },
             @{ src = "tests/e2e/std_motif.clr"; expected = "tests/e2e/std_motif.stdout"; name = "std_motif" },
             @{ src = "tests/e2e/std_fuzz_parseurs.clr"; expected = "tests/e2e/std_fuzz_parseurs.stdout"; name = "std_fuzz_parseurs" },

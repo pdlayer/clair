@@ -1,0 +1,107 @@
+((( Algorithmes génériques non destructifs pour Liste[T]. )))
+
+((( Copie la tranche [debut, fin) ; les bornes hors liste sont ramenées à sa longueur. )))
+fonc liste_tranche[T](xs: Liste[T], debut: n64, fin: n64) : Liste[T] {
+    var res: Liste[T] = Liste.nouvelle()
+    var i = debut
+    tant i < fin et i < xs.longueur() {
+        res.pousser(xs[i].cloner())
+        i += 1
+    }
+    res
+}
+
+((( Concatène deux listes sans les modifier. )))
+fonc liste_concaténer[T](a: Liste[T], b: Liste[T]) : Liste[T] {
+    var res: Liste[T] = Liste.nouvelle()
+    pour x dans a { res.pousser(x.cloner()) }
+    pour x dans b { res.pousser(x.cloner()) }
+    res
+}
+
+fonc liste_inverser[T](xs: Liste[T]) : Liste[T] {
+    var res: Liste[T] = Liste.nouvelle()
+    var i = xs.longueur()
+    tant i > 0 {
+        i -= 1
+        res.pousser(xs[i].cloner())
+    }
+    res
+}
+
+((( Indice du premier élément accepté par le prédicat. )))
+fonc liste_trouver[T](xs: Liste[T], predicat: fonc(T) : bool) : ~n64 {
+    pour i dans 0..xs.longueur() {
+        si predicat(xs[i]) { rendre Présent(i) }
+    }
+    Aucun
+}
+
+fonc liste_compter[T](xs: Liste[T], predicat: fonc(T) : bool) : n64 {
+    var n: n64 = 0
+    pour x dans xs { si predicat(x) { n += 1 } }
+    n
+}
+
+fonc liste_tous[T](xs: Liste[T], predicat: fonc(T) : bool) : bool {
+    pour x dans xs { si non predicat(x) { rendre ❌ } }
+    ✅
+}
+
+fonc liste_au_moins_un[T](xs: Liste[T], predicat: fonc(T) : bool) : bool {
+    pour x dans xs { si predicat(x) { rendre ✅ } }
+    ❌
+}
+
+fonc liste_filtrer[T](xs: Liste[T], predicat: fonc(T) : bool) : Liste[T] {
+    var res: Liste[T] = Liste.nouvelle()
+    pour x dans xs { si predicat(x) { res.pousser(x.cloner()) } }
+    res
+}
+
+((( Applique f à chaque élément dans l'ordre. T et U peuvent être différents. )))
+fonc liste_transformer[T, U](xs: Liste[T], f: fonc(T) : U) : Liste[U] {
+    var res: Liste[U] = Liste.nouvelle()
+    pour x dans xs { res.pousser(f(x)) }
+    res
+}
+
+((( Réduction de gauche à droite ; la liste vide renvoie initial. )))
+fonc liste_réduire[T, U](xs: Liste[T], initial: U, f: fonc(U, T) : U) : U {
+    var acc = initial
+    pour x dans xs { acc = f(acc, x) }
+    acc
+}
+
+fonc std_liste_fusion[T](a: Liste[T], b: Liste[T], avant: fonc(T, T) : bool) : Liste[T] {
+    var r: Liste[T] = Liste.nouvelle()
+    var i: n64 = 0
+    var j: n64 = 0
+    tant i < a.longueur() et j < b.longueur() {
+        si avant(b[j], a[i]) {
+            r.pousser(b[j].cloner())
+            j += 1
+        } sinon {
+            r.pousser(a[i].cloner())
+            i += 1
+        }
+    }
+    tant i < a.longueur() {
+        r.pousser(a[i].cloner())
+        i += 1
+    }
+    tant j < b.longueur() {
+        r.pousser(b[j].cloner())
+        j += 1
+    }
+    r
+}
+
+((( Tri fusion stable ; avant(a,b) doit définir un ordre strict. )))
+fonc liste_trier[T](xs: Liste[T], avant: fonc(T, T) : bool) : Liste[T] {
+    fixe l = xs.longueur()
+    si l < 2 { rendre xs.cloner() }
+    fixe a = liste_trier(liste_tranche(xs, 0, l/2), avant)
+    fixe b = liste_trier(liste_tranche(xs, l/2, l), avant)
+    std_liste_fusion(a, b, avant)
+}

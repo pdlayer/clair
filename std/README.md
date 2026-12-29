@@ -29,7 +29,7 @@ Le préfixe `std/` désigne le dossier `std` voisin du chemin d'invocation de Cl
 | [`std/texte/`](texte/) | [`texte`](texte/texte.clr), [`octets`](texte/octets.clr), [`motif`](texte/motif.clr), [`encodage`](texte/encodage.clr) |
 | [`std/fichiers/`](fichiers/) | [`chemin`](fichiers/chemin.clr), [`fichier`](fichiers/fichier.clr), [`dossier`](fichiers/dossier.clr) |
 | [`std/systeme/`](systeme/) | [`systeme`](systeme/systeme.clr), [`cli`](systeme/cli.clr), [`environnement`](systeme/environnement.clr), [`identite`](systeme/identite.clr), [`materiel`](systeme/materiel.clr), [`processus`](systeme/processus.clr), [`terminal`](systeme/terminal.clr), [`temps`](systeme/temps.clr), [`date`](systeme/date.clr) |
-| [`std/donnees/`](donnees/) | [`table`](donnees/table.clr), [`csv`](donnees/csv.clr), [`json`](donnees/json.clr), [`toml`](donnees/toml.clr), [`zlib`](donnees/zlib.clr) |
+| [`std/donnees/`](donnees/) | [`liste`](donnees/liste.clr), [`file`](donnees/file.clr), [`table`](donnees/table.clr), [`csv`](donnees/csv.clr), [`json`](donnees/json.clr), [`toml`](donnees/toml.clr), [`zlib`](donnees/zlib.clr) |
 | [`std/reseau/`](reseau/) | [`reseau`](reseau/reseau.clr), [`http`](reseau/http.clr) |
 | [`std/calcul/`](calcul/) | [`maths`](calcul/maths.clr), [`nombres`](calcul/nombres.clr) |
 | [`std/securite/`](securite/) | [`crypto`](securite/crypto.clr), [`aleatoire`](securite/aleatoire.clr), [`crypto_fichier`](securite/crypto_fichier.clr) (facultatif) |
@@ -193,6 +193,48 @@ Analyseur déclaratif en Clair pur (erreurs `ErreurCli` : `OptionInconnue`, `Val
 - `cli_spec(programme, description)`, `ajouter_drapeau(mut spec, nom_long, court: ~n8, description)`, `ajouter_option(mut spec, nom_long, court: ~n8, description)`, `texte_aide(spec)`.
 - `analyser_cli(spec, args)` gère `--drapeau`, `--opt val`, `--opt=val`, `-f`, `-o val`, `--`, `-h`/`--aide`.
 - Accès au résultat `CliResultat` : `a_drapeau`, `valeur_option`, `valeurs_option`, `positionnels`.
+
+## Collections génériques (`std/donnees/liste.clr`, `std/donnees/file.clr`)
+
+Les opérations sur `Liste[T]` ne modifient pas leur entrée. Les éléments retenus sont clonés ; les types possédés (chaînes, listes, formes) restent utilisables indépendamment dans la source. Les prédicats et comparateurs sont des fonctions Clair ordinaires, par exemple `fonc pair(x: e64) : bool { x % 2 == 0 }`. Les coûts ci-dessous comptent les éléments (sans le coût des callbacks ni le coût des clones d'objets imbriqués).
+
+| Appel | Résultat / coût |
+| --- | --- |
+| `liste_tranche(xs, debut, fin)` | Copie de l’intervalle demi-ouvert `[debut, fin)` ; bornes limitées à la longueur ; intervalle inversé → vide. O(k) |
+| `liste_concaténer(a, b)`, `liste_inverser(xs)` | Nouvelles listes, O(n+m) / O(n) |
+| `liste_trouver(xs, predicat)` | Premier indice correspondant (`~n64`), O(n) au pire |
+| `liste_compter(xs, predicat)` | Nombre de correspondances, O(n) |
+| `liste_tous(xs, predicat)`, `liste_au_moins_un(xs, predicat)` | Tests à arrêt anticipé ; respectivement vrai et faux pour une liste vide |
+| `liste_filtrer(xs, predicat)` | Nouvelle liste des correspondances, ordre conservé, O(n) |
+| `liste_transformer[T,U](xs, f)` | Transformation de chaque élément vers un U, O(n) |
+| `liste_réduire[T,U](xs, initial, f)` | Accumulateur U de gauche à droite ; renvoie initial si xs est vide, O(n) |
+| `liste_trier(xs, avant)` | Tri fusion stable non destructif, O(n log n) comparaisons, O(n) éléments auxiliaires au plus et pile O(log n). `avant(a,b)` doit définir un ordre strict (faux pour deux éléments équivalents). |
+
+Le compilateur peut inférer T à partir de la liste, mais pour une transformation vers un nouveau type U, indiquer explicitement les deux paramètres.
+
+```clair
+importer "std/donnees/liste.clr"
+importer "std/donnees/file.clr"
+
+fonc longueur_mot(s: Chaîne) : n64 { s.longueur() }
+fonc avant(a: n64, b: n64) : bool { a < b }
+
+fonc principal() : e64 {
+    fixe mots: Liste[Chaîne] = ["abc", "a", "zz"]
+    fixe tailles = liste_transformer[Chaîne, n64](mots, longueur_mot)
+    fixe triees = liste_trier(tailles, avant)
+
+    var file = file_nouvelle[n64]()
+    pour x dans triees { file.enfiler(x) }
+    selon file.défiler() {
+        Présent(x) -> afficher(x)
+        _ -> {}
+    }
+    0
+}
+```
+
+`File[T]` est une file FIFO à deux piles : `file_nouvelle[T]()`, `enfiler(mut file, valeur)`, `défiler(mut file)` et `file_tête(file)` (`~T` ; `Aucun` si vide). La tête non destructive renvoie un clone. `file_longueur(file)` et `file_est_vide(file)` sont O(1). Insertion et retrait sont O(1) amorti par élément : chaque élément n'est transféré qu'une seule fois entre les deux piles. Le transfert d'une pile complète peut prendre O(n). Ne pas modifier directement les champs internes de la file. Pour une pile LIFO, les primitives `Liste.pousser` et `Liste.retirer` suffisent.
 
 ## CSV (`std/donnees/csv.clr`) et TOML (`std/donnees/toml.clr`)
 
