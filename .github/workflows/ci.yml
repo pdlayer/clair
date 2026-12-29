@@ -24,12 +24,32 @@ env:
   FUZZ_ITERS_DEFAULT: ${{ github.event_name == 'schedule' && '25000' || (github.event_name == 'workflow_dispatch' && github.event.inputs.fuzz_iters || '3000') }}
 
 jobs:
+  cross:
+    name: Cross-compile bootstrap (~15s)
+    runs-on: macos-15-intel
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compiler les compilateurs croisés
+        run: |
+          mkdir -p dist/linux-x86_64 dist/macos-arm64 dist/windows-x86_64
+          ./clair compiler src/principal.clr -o dist/linux-x86_64/clair --cible x86_64-linux
+          ./clair compiler src/principal.clr -o dist/macos-arm64/clair --cible aarch64-macos
+          ./clair compiler src/principal.clr -o dist/windows-x86_64/clair.exe --cible x86_64-windows
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clair-cross-compilers
+          path: dist/
+          retention-days: 1
+
   macos-x86_64:
-    name: macOS x86_64 (tests, fuzz, cross)
+    name: macOS x86_64 (tests, fuzz)
     runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Vérifier l'hygiène du dépôt et le SHA-256 bootstrap
         run: |
@@ -47,28 +67,15 @@ jobs:
       - name: Exécuter le fuzzer natif (make fuzz)
         run: make fuzz FUZZ_ITERS="${FUZZ_ITERS_DEFAULT}"
 
-      - name: Compiler les compilateurs croisés
-        run: |
-          mkdir -p dist/linux-x86_64 dist/macos-arm64 dist/windows-x86_64
-          ./clair compiler src/principal.clr -o dist/linux-x86_64/clair --cible x86_64-linux
-          ./clair compiler src/principal.clr -o dist/macos-arm64/clair --cible aarch64-macos
-          ./clair compiler src/principal.clr -o dist/windows-x86_64/clair.exe --cible x86_64-windows
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: clair-cross-compilers
-          path: dist/
-          retention-days: 1
-
   linux-x86_64:
     name: Linux x86_64 (bootstrap, syscalls, fuzz)
-    needs: macos-x86_64
+    needs: cross
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: clair-cross-compilers
           path: dist
@@ -91,7 +98,8 @@ jobs:
             ldd build/std_check
             exit 1
           fi
-          ./build/std_check > /dev/null
+          python3 -c 'print("a"*8192+"Z", end="")' | env CLAIR_TEST=é VIDE= ./build/std_check > /dev/null
+          rm -f test.bin
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
@@ -112,13 +120,13 @@ jobs:
 
   macos-arm64:
     name: macOS ARM64 (bootstrap, codesign, fuzz)
-    needs: macos-x86_64
-    runs-on: macos-15
+    needs: cross
+    runs-on: macos-14
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: clair-cross-compilers
           path: dist
@@ -154,16 +162,16 @@ jobs:
 
   windows-x86_64:
     name: Windows x86_64 (bootstrap, e2e, fuzz)
-    needs: macos-x86_64
+    needs: cross
     runs-on: windows-latest
     timeout-minutes: 15
     defaults:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: clair-cross-compilers
           path: dist
@@ -172,11 +180,20 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build/s1, build/s2, build/s3 | Out-Null
           ./dist/windows-x86_64/clair.exe compiler src/principal.clr -o build/s1/clair.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "clair.exe failed with exit code $LASTEXITCODE (0x$("{0:X8}" -f $LASTEXITCODE))"
+            exit $LASTEXITCODE
+          }
           ./build/s1/clair.exe compiler src/principal.clr -o build/s2/clair.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "clair.exe failed with exit code $LASTEXITCODE (0x$("{0:X8}" -f $LASTEXITCODE))"
+            exit $LASTEXITCODE
+          }
           ./build/s2/clair.exe compiler src/principal.clr -o build/s3/clair.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "clair.exe failed with exit code $LASTEXITCODE (0x$("{0:X8}" -f $LASTEXITCODE))"
+            exit $LASTEXITCODE
+          }
           $h2 = (Get-FileHash build/s2/clair.exe -Algorithm SHA256).Hash
           $h3 = (Get-FileHash build/s3/clair.exe -Algorithm SHA256).Hash
           Write-Host "s2=$h2 s3=$h3"

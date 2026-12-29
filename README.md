@@ -394,7 +394,7 @@ shasum -a 256 build/s1/clair build/s2/clair build/s3/clair
 Point fixe actuel (`./clair`) :
 
 ```text
-f3f5c996413a5543283b23f2cf923728d4a04006b4f36406d3df3ce4981def08
+3e14ea9910479ae07ad89bb40a51ac7f5c7499a749615a47c4ce6b231a7418c1
 ```
 
 ## Suite de tests

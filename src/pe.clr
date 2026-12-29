@@ -370,7 +370,7 @@ fonc emettre_pe64(
     📦.u32(0) ((( CheckSum )))
     📦.u16(3) ((( IMAGE_SUBSYSTEM_WINDOWS_CUI )))
     📦.u16(0x0160) ((( HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT )))
-    si cible_arm(enc.cible) { 📦.u64(0x800000) } sinon { 📦.u64(0x100000) } ((( SizeOfStackReserve )))
+    📦.u64(0x1000000) ((( SizeOfStackReserve : 16 Mio )))
     📦.u64(0x1000)   ((( SizeOfStackCommit )))
     📦.u64(0x100000) ((( SizeOfHeapReserve )))
     📦.u64(0x1000)   ((( SizeOfHeapCommit )))
