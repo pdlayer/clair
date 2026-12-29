@@ -104,7 +104,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in std_vague3 std_http_securite std_maths_pur std_crypto_complet std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in generiques std_vague3 std_http_securite std_maths_pur std_crypto_complet std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out"
@@ -156,7 +156,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in std_vague3 std_http_securite std_maths_pur std_crypto_complet std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in generiques std_vague3 std_http_securite std_maths_pur std_crypto_complet std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out"
@@ -198,7 +198,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in std_vague3 std_http_securite std_maths_pur std_crypto_complet std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in generiques std_vague3 std_http_securite std_maths_pur std_crypto_complet std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out"
@@ -258,6 +258,7 @@ jobs:
           $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
           $utf8 = [System.Text.UTF8Encoding]::new($false)
           $tests = @(
+            @{ src = "tests/e2e/generiques.clr"; expected = "tests/e2e/generiques.stdout"; name = "generiques" },
             @{ src = "tests/e2e/std_maths_pur.clr"; expected = "tests/e2e/std_maths_pur.stdout"; name = "std_maths_pur" },
             @{ src = "tests/e2e/std_crypto_complet.clr"; expected = "tests/e2e/std_crypto_complet.stdout"; name = "std_crypto_complet" },
             @{ src = "tests/e2e/std_http_securite.clr"; expected = "tests/e2e/std_http_securite.stdout"; name = "std_http_securite" },

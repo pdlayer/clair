@@ -8,6 +8,7 @@
 )))
 
 importer "codegen.clr"
+importer "mono.clr"
 
 fonc afficher_aide_cli() {
     afficher_erreur("Clair (auto-hébergé en Clair) — compilateur natif x86_64 et AArch64 (Mach-O / ELF64 / PE32+)")
@@ -68,7 +69,8 @@ fonc executer_compilation(
     bibs_cli: Liste[Chaîne],
     dirs_bib: Liste[Chaîne]
 ) : ErreurCompil!n64 {
-    fixe prog = essayer charger_programme_complet(chemin_src, dossier_std, cible)
+    fixe prog_brut = essayer charger_programme_complet(chemin_src, dossier_std, cible)
+    fixe prog = essayer monomorphiser_programme(prog_brut)
     fixe reg = essayer analyser_programme(prog)
 
     var ⚙️ = codegen_nouveau(reg, cible)
@@ -395,7 +397,8 @@ fonc principal() : e64 {
         afficher(msg)
         rendre 0
     } sinon {
-        fixe prog = charger_programme_complet(chemin_src, dossier_std, cible) attraper _ { rendre 1 }
+        fixe prog_brut = charger_programme_complet(chemin_src, dossier_std, cible) attraper _ { rendre 1 }
+        fixe prog = monomorphiser_programme(prog_brut) attraper _ { rendre 1 }
         fixe reg = analyser_programme(prog) attraper _ { rendre 1 }
         ((( Les contrats portent sur le code émis, même sans fichier de sortie.
             Le mode bibliothèque accepte les modules dépourvus de principal. )))

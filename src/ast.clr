@@ -74,6 +74,7 @@ forme ChampDef {
 forme StructDef {
     est_copie: bool
     nom: Chaîne
+    type_params: Liste[Chaîne]
     champs: Liste[ChampDef]
 }
 
@@ -85,6 +86,7 @@ forme VarianteDef {
 forme EnumDef {
     est_copie: bool
     nom: Chaîne
+    type_params: Liste[Chaîne]
     variantes: Liste[VarianteDef]
 }
 
@@ -100,6 +102,7 @@ forme Bloc {
 
 forme Fonction {
     nom: Chaîne
+    type_params: Liste[Chaîne]
     params: Liste[Param]
     retour: ~TypeExpr
     corps: Bloc
@@ -185,6 +188,7 @@ choix Motif {
     MotAttente
     MotAucun
     MotVariante(Chaîne, Chaîne, Liste[LiaisonMotif])
+    MotVarianteGen(Chaîne, Liste[TypeExpr], Chaîne, Liste[LiaisonMotif])
     MotVarianteCourte(Chaîne, Liste[LiaisonMotif])
     MotType(TypeExpr, LiaisonMotif)
     MotOctets(Liste[ElemMotifOctet])
@@ -247,9 +251,12 @@ choix Expr {
     ExPlage(Boîte[Expr], Boîte[Expr], bool)
     ExAppel(Boîte[Expr], Liste[ArgAppel])
     ExAppelMethode(Boîte[Expr], Chaîne, Liste[ArgAppel])
+    ExAppelMethodeGen(Boîte[Expr], Chaîne, Liste[TypeExpr], Liste[ArgAppel])
     ExChamp(Boîte[Expr], Chaîne)
     ExIndex(Boîte[Expr], Boîte[Expr])
     ExInitStruct(Chaîne, Liste[ChampInit])
+    ExInitStructGen(Chaîne, Liste[TypeExpr], Liste[ChampInit])
+    ExInstGen(Chaîne, Liste[TypeExpr])
     ExListeLit(Liste[Expr])
     ExTableauRep(Boîte[Expr], n64, ~Chaîne)
     ExTailleDe(TypeExpr)

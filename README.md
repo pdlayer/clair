@@ -182,7 +182,7 @@ afficher("\x1b[0m")
 
 ### Syntaxe Clair, `tri` et typage graduel (`libre`)
 
-- Liaisons `fixe` (immuable) / `var` (mutable), types `forme` et `choix`, génériques entre crochets (`Liste[T]`, `Boîte[T]`, `Grand[T]`, `Petit[T]`, `Ptr[T]`, `PtrMut[T]`).
+- Liaisons `fixe` (immuable) / `var` (mutable), types `forme` et `choix`, génériques utilisateur monomorphisés (`forme Paire[A, B]`, `choix Resultat[T, E]`, `fonc identite[T](x: T) : T`) et génériques intégrés (`Liste[T]`, `Boîte[T]`, `Grand[T]`, `Petit[T]`, `Ptr[T]`, `PtrMut[T]`).
 - Construction nommée `Point(x: 3.0, y: 4.0)`, chemins avec `.` (`Liste.nouvelle()`, `Couleur.Rouge`), variantes courtes `.Rouge` / `.Rgb(...)`, branches `selon` avec `->`.
 - Logique ternaire native `tri` (`✅` / `❌` / `❓`) et type optionnel `~T` (`Présent` / `Aucun` / `⏳`).
 - Typage graduel `libre` (32 octets étiquetés, RAII sans GC) pour les paramètres, retours et listes hétérogènes non annotés ; les valeurs annotées restent strictement statiques et natives.
@@ -394,7 +394,7 @@ shasum -a 256 build/s1/clair build/s2/clair build/s3/clair
 Point fixe actuel (`./clair`) :
 
 ```text
-05570ba7a89ff5cefab08cdaea50ae9b8f901d5f6777251f2c2ebff71701fa35
+7b5b75e6e8c3b0cbc262f53fabb8b60dc532c8d3c836ffc0dab26d55cf740e44
 ```
 
 ## Suite de tests

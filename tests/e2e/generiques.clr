@@ -1,0 +1,138 @@
+((( Test complet des génériques utilisateur monomorphisés )))
+
+forme Paire[A, B] {
+    premier: A
+    second: B
+}
+
+copie forme Vect2[T] {
+    x: T
+    y: T
+}
+
+forme BoiteMut[T] {
+    valeur: T
+}
+
+choix Resultat[T, E] {
+    Ok(T)
+    Err(E)
+}
+
+choix Arbre[T] {
+    Feuille(T)
+    Noeud(Boîte[Arbre[T]], Boîte[Arbre[T]])
+}
+
+@sans_allocation @sans_copie @pile(4 Ko)
+fonc identite[T](x: T) : T {
+    x
+}
+
+fonc inverser[A, B](p: Paire[A, B]) : Paire[B, A] {
+    Paire(premier: p.second.cloner(), second: p.premier.cloner())
+}
+
+fonc remplacer[T](mut b: BoiteMut[T], v: T) : T {
+    fixe ancien = b.valeur.cloner()
+    b.valeur = v
+    ancien
+}
+
+fonc compter_feuilles[T](a: Arbre[T]) : e64 {
+    selon a {
+        Arbre.Feuille(_) -> 1
+        Arbre.Noeud(g, d) -> compter_feuilles(g) + compter_feuilles(d)
+    }
+}
+
+fonc somme_arbre(a: Arbre[e64]) : e64 {
+    selon a {
+        .Feuille(v) -> v
+        .Noeud(g, d) -> somme_arbre(g) + somme_arbre(d)
+    }
+}
+
+fonc principale_result(r: Resultat[e64, Chaîne]) : e64 {
+    selon r {
+        Resultat.Ok(v) -> v
+        Resultat[e64, Chaîne].Err(msg) -> {
+            afficher(msg)
+            -1
+        }
+    }
+}
+
+fonc principale_short(r: Resultat[e64, Chaîne]) : e64 {
+    selon r {
+        .Ok(v) -> v + 1
+        .Err(_) -> 0
+    }
+}
+
+fonc lire_e64(x: e64) : e64 { x }
+
+fonc principal() : e64 {
+    ((( 1. Formes génériques explicites et inférées )))
+    fixe p1 = Paire[e64, Chaîne](premier: 10, second: "clair")
+    fixe p2 = Paire(premier: 20, second: "natif")
+    afficher(p1.premier)
+    afficher(p1.second)
+    afficher(p2.premier)
+    afficher(p2.second)
+
+    ((( 2. Forme copie générique instanciée sur e64 et f64 )))
+    fixe vi = Vect2[e64](x: 3, y: 4)
+    fixe vf = Vect2(x: 1.5, y: 2.5)
+    afficher(vi.x + vi.y)
+    afficher(vf.x + vf.y)
+
+    ((( 3. Choix génériques, inférence par type attendu, motifs variés )))
+    fixe r_ok: Resultat[e64, Chaîne] = Resultat[e64, Chaîne].Ok(42)
+    fixe r_err: Resultat[e64, Chaîne] = Resultat.Err("oups")
+    afficher(principale_result(r_ok))
+    afficher(principale_result(r_err))
+    afficher(principale_short(r_ok))
+
+    ((( 4. Choix et fonction récursive génériques )))
+    fixe a1: Arbre[e64] = Arbre[e64].Feuille(10)
+    fixe a2: Arbre[e64] = Arbre[e64].Feuille(20)
+    fixe a3: Arbre[e64] = Arbre[e64].Feuille(12)
+    fixe ab: Arbre[e64] = Arbre.Noeud(Boîte.nouvelle(a1), Boîte.nouvelle(a2))
+    fixe racine: Arbre[e64] = Arbre.Noeud(Boîte.nouvelle(ab), Boîte.nouvelle(a3))
+    afficher(compter_feuilles(racine))
+    afficher(somme_arbre(racine))
+
+    ((( 5. Fonctions génériques, explicite, inférée, UFCS, mut, pipeline )))
+    afficher(identite[e64](7))
+    afficher(42 |> identite)
+    fixe inv = p1.inverser()
+    afficher(inv.premier)
+    afficher(inv.second)
+    fixe inv2 = p1.inverser().inverser()
+    afficher(inv2.premier)
+    afficher(inv2.second)
+
+    var b = BoiteMut(valeur: 11)
+    fixe ancien = b.remplacer(99)
+    afficher(ancien)
+    afficher(b.valeur)
+
+    ((( 6. Génériques imbriqués avec propriété RAII )))
+    var liste: Liste[Paire[e64, Chaîne]] = Liste.nouvelle()
+    liste.pousser(Paire(premier: 1, second: "un"))
+    liste.pousser(Paire(premier: 2, second: "deux"))
+    afficher(liste.longueur())
+    afficher(liste[0].second)
+    afficher(liste[1].second)
+
+    fixe opt: ~Paire[Chaîne, Boîte[e64]] = Présent(Paire(premier: "ok", second: Boîte.nouvelle(55)))
+    selon opt {
+        Présent(p) -> {
+            afficher(p.premier)
+            afficher(p.second.lire_e64())
+        }
+        _ -> afficher("rien")
+    }
+    0
+}

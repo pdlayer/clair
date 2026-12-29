@@ -1,0 +1,9 @@
+forme Paire[A, B] {
+    premier: A
+    second: B
+}
+
+fonc principal() : e64 {
+    fixe p = Paire[e64](premier: 1)
+    p.premier
+}

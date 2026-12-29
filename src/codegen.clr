@@ -3052,6 +3052,18 @@ fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
         Expr.ExAppelMethode(rec, meth, args) -> {
             essayer ceci.emettre_appel_methode(rec, meth, args, attendu)
         }
+        Expr.ExAppelMethodeGen(_, _, _, _) -> {
+            signaler_erreur("E0400", "appel générique non monomorphisé avant la génération de code")
+            ⚠️ ErreurCompil.Generation
+        }
+        Expr.ExInitStructGen(_, _, _) -> {
+            signaler_erreur("E0400", "forme générique non monomorphisée avant la génération de code")
+            ⚠️ ErreurCompil.Generation
+        }
+        Expr.ExInstGen(_, _) -> {
+            signaler_erreur("E0400", "instanciation générique non monomorphisée avant la génération de code")
+            ⚠️ ErreurCompil.Generation
+        }
         Expr.ExChamp(sub, champ) -> {
             selon nom_ident_expr(sub) {
                 Présent(bn) -> {
@@ -4310,6 +4322,10 @@ fonc emettre_selon(
                 sinon { ceci.cmp_discr_jmp(sl_discr, 2, br_lbl) }
             }
             Motif.MotEntier(n) -> { ceci.cmp_discr_jmp(sl_discr, n comme n64, br_lbl) }
+            Motif.MotVarianteGen(_, _, _, _) -> {
+                signaler_erreur("E0400", "motif générique non monomorphisé avant la génération de code")
+                ⚠️ ErreurCompil.Generation
+            }
             Motif.MotVariante(tn, vn, _) -> {
                 selon ceci.reg.trouver_erreur_id(tn, vn) {
                     Présent(id) -> { ceci.cmp_discr_jmp(sl_discr, id, br_lbl) }

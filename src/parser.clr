@@ -391,9 +391,130 @@ fonc parse_globale(mut ceci: Parseur, est_const: bool) : ErreurCompil!GlobaleDef
     )
 }
 
+fonc est_nom_type_primitif(nom: Chaîne) : bool {
+    nom == "e8" ou nom == "e16" ou nom == "e32" ou nom == "e64" ou nom == "n8" ou nom == "n16" ou nom == "n32" ou nom == "n64" ou nom == "f32" ou nom == "f64" ou nom == "bool" ou nom == "tri" ou nom == "belnap" ou nom == "flou" ou nom == "complexe" ou nom == "quaternion" ou nom == "octonion" ou nom == "sédénion" ou nom == "trigintaduonion" ou nom == "sexagintaquatornion" ou nom == "car" ou nom == "rien" ou nom == "Chaîne" ou nom == "libre" ou nom == "Adresse" ou nom == "Liste" ou nom == "Boîte" ou nom == "Ptr" ou nom == "PtrMut" ou nom == "Grand" ou nom == "Petit"
+}
+
+fonc type_expr_est_ident_simple(te: TypeExpr) : bool {
+    selon te {
+        TypeExpr.TyNomme(nom, args) -> args.est_vide() et non est_nom_type_primitif(nom)
+        _ -> ❌
+    }
+}
+
+fonc parse_type_params(mut ceci: Parseur) : ErreurCompil!Liste[Chaîne] {
+    var params: Liste[Chaîne] = Liste.nouvelle()
+    si non ceci.manger(TokKind.CrochetG) {
+        rendre params
+    }
+    ceci.sauter_nl()
+    si ceci.kind() == TokKind.CrochetD {
+        signaler_erreur("E0320", "liste de paramètres de type vide '[]' interdite")
+        ⚠️ ErreurCompil.Syntaxe
+    }
+    tant ceci.kind() != TokKind.CrochetD et ceci.kind() != TokKind.FinFichier {
+        fixe p = essayer ceci.attendre_ident("comme paramètre de type")
+        pour exist dans params {
+            si exist == p {
+                var msg = "paramètre de type dupliqué : '"
+                msg.pousser(p)
+                msg.pousser("'")
+                signaler_erreur("E0320", msg)
+                ⚠️ ErreurCompil.Syntaxe
+            }
+        }
+        params.pousser(p)
+        ceci.sauter_nl()
+        si non ceci.manger(TokKind.Virgule) { rompre }
+        ceci.sauter_nl()
+    }
+    essayer ceci.attendre(TokKind.CrochetD, "']'")
+    params
+}
+
+fonc peut_commencer_args_type(ceci: Parseur) : bool {
+    si ceci.kind() != TokKind.CrochetG { rendre ❌ }
+    fixe n = ceci.tokens.longueur()
+    var i = ceci.pos + 1
+    var prof: n64 = 1
+    var a_virgule = ❌
+    var a_crochet_int = ❌
+    var premier_vu = ❌
+    var premier_est_type = ❌
+    tant i < n et prof > 0 {
+        fixe tk = ceci.tokens[i].kind
+        si tk == TokKind.NouvelleLigne {
+            i += 1
+            continuer
+        }
+        si non premier_vu {
+            premier_vu = ✅
+            si tk == TokKind.Tilde ou tk == TokKind.Exclam ou tk == TokKind.CrochetG ou tk == TokKind.Fonc ou tk == TokKind.Externe {
+                premier_est_type = ✅
+            } sinon si tk == TokKind.Ident et est_nom_type_primitif(ceci.tokens[i].texte) {
+                premier_est_type = ✅
+            }
+        }
+        si tk == TokKind.CrochetG {
+            prof += 1
+            a_crochet_int = ✅
+        } sinon si tk == TokKind.CrochetD {
+            prof -= 1
+            si prof == 0 {
+                i += 1
+                rompre
+            }
+        } sinon si tk == TokKind.Virgule et prof == 1 {
+            a_virgule = ✅
+        }
+        i += 1
+    }
+    si prof != 0 ou non premier_vu { rendre ❌ }
+    si i >= n { rendre ❌ }
+    fixe apres = ceci.tokens[i].kind
+    si apres != TokKind.ParenG et apres != TokKind.Point {
+        rendre ❌
+    }
+    si a_virgule ou premier_est_type ou a_crochet_int {
+        rendre ✅
+    }
+    si apres == TokKind.ParenG {
+        var j = i + 1
+        tant j < n et ceci.tokens[j].kind == TokKind.NouvelleLigne { j += 1 }
+        si j < n et ceci.tokens[j].kind == TokKind.Ident {
+            var k = j + 1
+            tant k < n et ceci.tokens[k].kind == TokKind.NouvelleLigne { k += 1 }
+            si k < n et ceci.tokens[k].kind == TokKind.DeuxPoints {
+                rendre ✅
+            }
+        }
+    }
+    ❌
+}
+
+fonc parse_args_type(mut ceci: Parseur) : ErreurCompil!Liste[TypeExpr] {
+    var targs: Liste[TypeExpr] = Liste.nouvelle()
+    essayer ceci.attendre(TokKind.CrochetG, "'['")
+    ceci.sauter_nl()
+    si ceci.kind() == TokKind.CrochetD {
+        signaler_erreur("E0320", "liste d'arguments de type vide '[]' interdite")
+        ⚠️ ErreurCompil.Syntaxe
+    }
+    boucle {
+        fixe ta = essayer ceci.parse_type()
+        targs.pousser(ta)
+        ceci.sauter_nl()
+        si non ceci.manger(TokKind.Virgule) { rompre }
+        ceci.sauter_nl()
+    }
+    essayer ceci.attendre(TokKind.CrochetD, "']'")
+    targs
+}
+
 fonc parse_struct(mut ceci: Parseur, est_copie: bool) : ErreurCompil!StructDef {
     essayer ceci.attendre(TokKind.Forme, "'forme'")
     fixe nom = essayer ceci.attendre_ident("comme nom de forme")
+    fixe tparams = essayer ceci.parse_type_params()
     ceci.sauter_nl()
     essayer ceci.attendre(TokKind.AccoladeG, "'{'")
     var champs: Liste[ChampDef] = Liste.nouvelle()
@@ -407,12 +528,13 @@ fonc parse_struct(mut ceci: Parseur, est_copie: bool) : ErreurCompil!StructDef {
         ceci.sauter_nl()
     }
     essayer ceci.attendre(TokKind.AccoladeD, "'}'")
-    StructDef( est_copie: est_copie, nom: nom, champs: champs )
+    StructDef( est_copie: est_copie, nom: nom, type_params: tparams, champs: champs )
 }
 
 fonc parse_enum(mut ceci: Parseur, est_copie: bool) : ErreurCompil!EnumDef {
     essayer ceci.attendre(TokKind.Choix, "'choix'")
     fixe nom = essayer ceci.attendre_ident("comme nom de choix")
+    fixe tparams = essayer ceci.parse_type_params()
     ceci.sauter_nl()
     essayer ceci.attendre(TokKind.AccoladeG, "'{'")
     var vars: Liste[VarianteDef] = Liste.nouvelle()
@@ -436,7 +558,7 @@ fonc parse_enum(mut ceci: Parseur, est_copie: bool) : ErreurCompil!EnumDef {
         ceci.sauter_nl()
     }
     essayer ceci.attendre(TokKind.AccoladeD, "'}'")
-    EnumDef( est_copie: est_copie, nom: nom, variantes: vars )
+    EnumDef( est_copie: est_copie, nom: nom, type_params: tparams, variantes: vars )
 }
 
 fonc parse_erreur_def(mut ceci: Parseur) : ErreurCompil!ErreurDef {
@@ -459,6 +581,10 @@ fonc parse_erreur_def(mut ceci: Parseur) : ErreurCompil!ErreurDef {
 fonc parse_fonction_externe(mut ceci: Parseur, sans_evasion: bool, sans_allocation: bool, sans_copie: bool, limite_pile: n64) : ErreurCompil!Fonction {
     essayer ceci.attendre(TokKind.Fonc, "'fonc'")
     fixe nom = essayer ceci.attendre_ident("comme nom de fonction")
+    si ceci.kind() == TokKind.CrochetG {
+        signaler_erreur("E0320", "une fonction externe ABI C ne peut pas être générique")
+        ⚠️ ErreurCompil.Syntaxe
+    }
     essayer ceci.attendre(TokKind.ParenG, "'('")
     ceci.sauter_nl()
     var params: Liste[Param] = Liste.nouvelle()
@@ -498,6 +624,7 @@ fonc parse_fonction_externe(mut ceci: Parseur, sans_evasion: bool, sans_allocati
     fixe corps = essayer ceci.parse_bloc()
     Fonction(
         nom: nom,
+        type_params: Liste.nouvelle(),
         params: params,
         retour: ret,
         corps: corps,
@@ -585,6 +712,11 @@ fonc parse_externe_bloc(mut ceci: Parseur, abi: Chaîne) : ErreurCompil!ExterneB
 fonc parse_fonction(mut ceci: Parseur, sans_evasion: bool, sans_allocation: bool, sans_copie: bool, limite_pile: n64) : ErreurCompil!Fonction {
     essayer ceci.attendre(TokKind.Fonc, "'fonc'")
     fixe nom = essayer ceci.attendre_ident("comme nom de fonction")
+    fixe tparams = essayer ceci.parse_type_params()
+    si nom == "principal" et non tparams.est_vide() {
+        signaler_erreur("E0320", "la fonction 'principal' ne peut pas être générique")
+        ⚠️ ErreurCompil.Syntaxe
+    }
     essayer ceci.attendre(TokKind.ParenG, "'('")
     ceci.sauter_nl()
 
@@ -619,6 +751,7 @@ fonc parse_fonction(mut ceci: Parseur, sans_evasion: bool, sans_allocation: bool
     fixe corps = essayer ceci.parse_bloc()
     Fonction(
         nom: nom,
+        type_params: tparams,
         params: params,
         retour: ret,
         corps: corps,
@@ -984,7 +1117,16 @@ fonc parse_postfixe(mut ceci: Parseur) : ErreurCompil!Expr {
         } sinon si ceci.kind() == TokKind.Point {
             ceci.avancer()
             fixe membre = essayer ceci.attendre_ident("après '.'")
-            si ceci.kind() == TokKind.ParenG {
+            si ceci.kind() == TokKind.CrochetG et ceci.peut_commencer_args_type() {
+                fixe targs = essayer ceci.parse_args_type()
+                si ceci.kind() == TokKind.ParenG {
+                    fixe args = essayer ceci.parse_args()
+                    expr = Expr.ExAppelMethodeGen(Boîte.nouvelle(expr), membre, targs, args)
+                } sinon {
+                    signaler_erreur("E0106", "'(' attendu après les arguments de type d'une méthode générique")
+                    ⚠️ ErreurCompil.Syntaxe
+                }
+            } sinon si ceci.kind() == TokKind.ParenG {
                 fixe args = essayer ceci.parse_args()
                 expr = Expr.ExAppelMethode(Boîte.nouvelle(expr), membre, args)
             } sinon {
@@ -1123,6 +1265,27 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
             essayer ceci.attendre(TokKind.ParenD, "')'")
             si nom == "taille_de" { rendre Expr.ExTailleDe(te) }
             rendre Expr.ExAlignDe(te)
+        }
+        si ceci.kind() == TokKind.CrochetG et ceci.peut_commencer_args_type() {
+            fixe targs = essayer ceci.parse_args_type()
+            si ceci.kind() == TokKind.ParenG et ceci.ressemble_init_struct_paren() {
+                essayer ceci.attendre(TokKind.ParenG, "'('")
+                ceci.sauter_nl()
+                var champs: Liste[ChampInit] = Liste.nouvelle()
+                tant ceci.kind() != TokKind.ParenD et ceci.kind() != TokKind.FinFichier {
+                    fixe cn = essayer ceci.attendre_ident("comme champ")
+                    essayer ceci.attendre(TokKind.DeuxPoints, "':'")
+                    ceci.sauter_nl()
+                    fixe val = essayer ceci.parse_expr()
+                    champs.pousser(ChampInit( nom: cn, valeur: val ))
+                    ceci.sauter_nl()
+                    si non ceci.manger(TokKind.Virgule) { rompre }
+                    ceci.sauter_nl()
+                }
+                essayer ceci.attendre(TokKind.ParenD, "')'")
+                rendre Expr.ExInitStructGen(nom, targs, champs)
+            }
+            rendre Expr.ExInstGen(nom, targs)
         }
         si ceci.kind() == TokKind.ParenG et ceci.ressemble_init_struct_paren() {
             essayer ceci.attendre(TokKind.ParenG, "'('")
@@ -1431,6 +1594,21 @@ fonc parse_motif(mut ceci: Parseur) : ErreurCompil!Motif {
         fixe nom = ceci.texte()
         ceci.avancer()
         si nom == "_" { rendre Motif.MotJoker }
+        si ceci.kind() == TokKind.CrochetG et ceci.peut_commencer_args_type() {
+            fixe targs = essayer ceci.parse_args_type()
+            essayer ceci.attendre(TokKind.Point, "'.' après les arguments de type dans un motif")
+            fixe vnom = essayer ceci.attendre_ident("comme variante")
+            var ls: Liste[LiaisonMotif] = Liste.nouvelle()
+            si ceci.manger(TokKind.ParenG) {
+                tant ceci.kind() != TokKind.ParenD et ceci.kind() != TokKind.FinFichier {
+                    fixe l = essayer ceci.parse_liaison()
+                    ls.pousser(l)
+                    si non ceci.manger(TokKind.Virgule) { rompre }
+                }
+                essayer ceci.attendre(TokKind.ParenD, "')'")
+            }
+            rendre Motif.MotVarianteGen(nom, targs, vnom, ls)
+        }
         si ceci.manger(TokKind.Point) {
             fixe vnom = essayer ceci.attendre_ident("comme variante")
             var ls: Liste[LiaisonMotif] = Liste.nouvelle()

@@ -1,0 +1,5 @@
+forme Vide[] {
+    x: e64
+}
+
+fonc principal() : e64 { 0 }

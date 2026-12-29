@@ -1,0 +1,8 @@
+fonc vide_opt[T]() : ~T {
+    Aucun
+}
+
+fonc principal() : e64 {
+    fixe _ = vide_opt()
+    0
+}
