@@ -96,6 +96,63 @@ fonc executer_compilation(
     binaire.longueur()
 }
 
+fonc est_utf8_valide(s: Chaîne) : bool {
+    fixe n = s.longueur()
+    var i: n64 = 0
+    tant i < n {
+        fixe b0 = s.octet(i)
+        si b0 < 0x80 {
+            i += 1
+        } sinon si b0 >= 0xC2 et b0 <= 0xDF {
+            si i + 1 >= n { rendre ❌ }
+            fixe b1 = s.octet(i + 1)
+            si (b1 & 0xC0) != 0x80 { rendre ❌ }
+            i += 2
+        } sinon si b0 >= 0xE0 et b0 <= 0xEF {
+            si i + 2 >= n { rendre ❌ }
+            fixe b1 = s.octet(i + 1)
+            fixe b2 = s.octet(i + 2)
+            si (b1 & 0xC0) != 0x80 ou (b2 & 0xC0) != 0x80 { rendre ❌ }
+            i += 3
+        } sinon si b0 >= 0xF0 et b0 <= 0xF4 {
+            si i + 3 >= n { rendre ❌ }
+            fixe b1 = s.octet(i + 1)
+            fixe b2 = s.octet(i + 2)
+            fixe b3 = s.octet(i + 3)
+            si (b1 & 0xC0) != 0x80 ou (b2 & 0xC0) != 0x80 ou (b3 & 0xC0) != 0x80 { rendre ❌ }
+            i += 4
+        } sinon {
+            rendre ❌
+        }
+    }
+    ✅
+}
+
+fonc normaliser_arg_cli(s: Chaîne) : Chaîne {
+    si Sys.os() != "windows" ou est_utf8_valide(s) {
+        rendre s.cloner()
+    }
+    var out = Chaîne.nouvelle()
+    pour i dans 0..s.longueur() {
+        fixe b = s.octet(i)
+        si b < 0x80 {
+            out.pousser_octet(b)
+        } sinon si b == 0x9C {
+            out.pousser_octet(0xC5)
+            out.pousser_octet(0x93)
+        } sinon si b == 0x8C {
+            out.pousser_octet(0xC5)
+            out.pousser_octet(0x92)
+        } sinon si b >= 0xA0 {
+            out.pousser_octet((0xC0 | (b >> 6)) comme n8)
+            out.pousser_octet((0x80 | (b & 0x3F)) comme n8)
+        } sinon {
+            out.pousser_octet(b)
+        }
+    }
+    out
+}
+
 fonc principal() : e64 {
     fixe n_args = Sys.nb_args()
     si n_args < 3 {
@@ -104,7 +161,7 @@ fonc principal() : e64 {
     }
 
     fixe cmd = selon Sys.arg(1) {
-        Présent(c) -> c.cloner()
+        Présent(c) -> normaliser_arg_cli(c)
         ⏳ -> rendre 1
         Aucun -> rendre 1
     }
@@ -115,7 +172,7 @@ fonc principal() : e64 {
     sinon si cmd == "vérifier" { mode_compile = ❌ }
 
     var dossier_std: Chaîne = selon Sys.arg(0) {
-        Présent(prog) -> joindre_chemin(dossier_parent(prog), "std")
+        Présent(prog) -> joindre_chemin(dossier_parent(normaliser_arg_cli(prog)), "std")
         _ -> "std"
     }
     var fichier: ~Chaîne = ⏳
@@ -151,11 +208,12 @@ fonc principal() : e64 {
     var i: n64 = 2
     tant i < n_args {
         selon Sys.arg(i) {
-            Présent(a) -> {
+            Présent(a_raw) -> {
+                fixe a = normaliser_arg_cli(a_raw)
                 si a == "-o" ou a == "--sortie" {
                     i += 1
                     selon Sys.arg(i) {
-                        Présent(s) -> { sortie = Présent(s.cloner()) }
+                        Présent(s) -> { sortie = Présent(normaliser_arg_cli(s)) }
                         _ -> {
                             afficher_erreur("Erreur CLI : chemin manquant après '-o'")
                             rendre 1
@@ -164,7 +222,8 @@ fonc principal() : e64 {
                 } sinon si a == "--cible" ou a == "--target" {
                     i += 1
                     selon Sys.arg(i) {
-                        Présent(c) -> {
+                        Présent(c_raw) -> {
+                            fixe c = normaliser_arg_cli(c_raw)
                             selon parser_cible_cli(c) {
                                 Présent(cb) -> { cible = cb }
                                 _ -> {
@@ -184,7 +243,7 @@ fonc principal() : e64 {
                 } sinon si a == "--nom-install" ou a == "--soname" {
                     i += 1
                     selon Sys.arg(i) {
-                        Présent(s) -> { nom_install = Présent(s.cloner()) }
+                        Présent(s) -> { nom_install = Présent(normaliser_arg_cli(s)) }
                         _ -> {
                             afficher_erreur("Erreur CLI : nom manquant après '--nom-install'")
                             rendre 1
@@ -193,7 +252,7 @@ fonc principal() : e64 {
                 } sinon si a == "-l" ou a == "--bib" {
                     i += 1
                     selon Sys.arg(i) {
-                        Présent(s) -> { bibs_cli.pousser(s.cloner()) }
+                        Présent(s) -> { bibs_cli.pousser(normaliser_arg_cli(s)) }
                         _ -> {
                             afficher_erreur("Erreur CLI : bibliothèque manquante après '-l'")
                             rendre 1
@@ -202,7 +261,7 @@ fonc principal() : e64 {
                 } sinon si a == "--std" {
                     i += 1
                     selon Sys.arg(i) {
-                        Présent(s) -> { dossier_std = s.cloner() }
+                        Présent(s) -> { dossier_std = normaliser_arg_cli(s) }
                         _ -> {
                             afficher_erreur("Erreur CLI : dossier manquant après '--std'")
                             rendre 1
@@ -211,7 +270,7 @@ fonc principal() : e64 {
                 } sinon si a == "-L" {
                     i += 1
                     selon Sys.arg(i) {
-                        Présent(s) -> { dirs_bib.pousser(s.cloner()) }
+                        Présent(s) -> { dirs_bib.pousser(normaliser_arg_cli(s)) }
                         _ -> {
                             afficher_erreur("Erreur CLI : dossier manquant après '-L'")
                             rendre 1

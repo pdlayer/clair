@@ -25,7 +25,7 @@ env:
 
 jobs:
   cross:
-    name: Cross-compile bootstrap (~15s)
+    name: Cross-compile bootstrap
     runs-on: macos-15-intel
     timeout-minutes: 5
     steps:
@@ -121,7 +121,7 @@ jobs:
   macos-arm64:
     name: macOS ARM64 (bootstrap, codesign, fuzz)
     needs: cross
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -201,6 +201,9 @@ jobs:
 
       - name: Exécuter les tests portables (--vérifier-mémoire)
         run: |
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $utf8 = [System.Text.UTF8Encoding]::new($false)
           $tests = @(
             @{ src = "tests/e2e/std_maths_pur.clr"; expected = "tests/e2e/std_maths_pur.stdout"; name = "std_maths_pur" },
             @{ src = "tests/e2e/std_crypto_complet.clr"; expected = "tests/e2e/std_crypto_complet.stdout"; name = "std_crypto_complet" },
@@ -214,9 +217,16 @@ jobs:
             Write-Host "=== $($t.name) ==="
             $exe = "build/$($t.name).exe"
             ./build/s3/clair.exe compiler $t.src --std std -o $exe --vérifier-mémoire
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "Compilation failed for $($t.name) with exit code $LASTEXITCODE (0x$("{0:X8}" -f $LASTEXITCODE))"
+              exit $LASTEXITCODE
+            }
             $actual = ((& "./$exe") -join "`n").Replace("`r`n", "`n").TrimEnd("`n")
-            $expected = ([IO.File]::ReadAllText($t.expected)).Replace("`r`n", "`n").TrimEnd("`n")
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "Execution failed for $($t.name) with exit code $LASTEXITCODE (0x$("{0:X8}" -f $LASTEXITCODE))"
+              exit $LASTEXITCODE
+            }
+            $expected = ([IO.File]::ReadAllText($t.expected, $utf8)).Replace("`r`n", "`n").TrimEnd("`n")
             if ($actual -ne $expected) {
               Write-Host "ATTENDU:`n$expected"
               Write-Host "OBTENU:`n$actual"
@@ -226,7 +236,15 @@ jobs:
 
       - name: Exécuter le fuzzer natif sur Windows
         run: |
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
           ./build/s3/clair.exe compiler tests/fuzz.clr --std std -o build/fuzz.exe --vérifier-mémoire
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "Compilation failed for fuzz.exe with exit code $LASTEXITCODE (0x$("{0:X8}" -f $LASTEXITCODE))"
+            exit $LASTEXITCODE
+          }
           ./build/fuzz.exe $env:FUZZ_ITERS_DEFAULT
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "Execution failed for fuzz.exe with exit code $LASTEXITCODE (0x$("{0:X8}" -f $LASTEXITCODE))"
+            exit $LASTEXITCODE
+          }
