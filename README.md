@@ -150,7 +150,7 @@ Trois primitives mathématiques sont intégrées directement dans le compilateur
 
 - **Logique de Belnap (`belnap`, 1 octet)** : 4 valeurs (`vrai`/`✅`, `faux`/`❌`, `inconnu`/`❓`, `conflit`/`⚡`), treillis logique (`et`, `ou`, `non`) et treillis d'information (`.fusion(b)`, `.consensus(b)`, `.conflation()`), prédicats `.est_conflit()`, `.est_connu()`, exhaustivité `E0230` dans `selon` et `si ... sinon ... ❓ ... ⚡ ...`.
 - **Logique floue de Lotfi Zadeh (`flou`, 8 octets, borné dans `[0, 1]`)** : constructeurs `flou(x)`, `flou.vrai()`, `flou.faux()`, `flou.neutre()`, `flou.triangle(x, a, b, c)`, `flou.trapèze(x, a, b, c, d)` ; opérateurs Zadeh (`et` = min, `ou` = max, `non` = `1 - x`) ; t-normes/s-normes et implications (`.lukasiewicz_et`, `.lukasiewicz_ou`, `.produit_et`, `.somme_ou`, `.implique`, `.implique_zadeh`) ; modificateurs `.très()` / `.assez()` et défuzzification `.seuil(s)` / `.valeur()`.
-- **Tour de Cayley–Dickson complète (2D → 64D : $\mathbb{C}$, $\mathbb{H}$, $\mathbb{O}$, $\mathbb{S}$, 32D, 64D)** : types natifs `complexe` (16 octets, 2 × `f64`), `quaternion` (32 octets, 4 × `f64`), `octonion` (64 octets, 8 × `f64`), `sédénion` (128 octets, 16 × `f64`, `sedenion` -> `E0010`), `trigintaduonion` (256 octets, 32 × `f64`) et `sexagintaquatornion` (512 octets, 64 × `f64`). Constructeurs `<type>(e0..eN)`, `.zéro()`, `.réel(r)`, `.base(k)`, `.paire(p, q)` (doublement de Cayley–Dickson à partir de deux demi-algèbres) et `complexe.i()` ; arithmétique native (`+`, `-`, `*`, `/`, unaire `-`, multiplication scalaire, `==`, `!=`) ; plongements explicites `comme` (`complexe` → `quaternion` → `octonion` → `sédénion` → `trigintaduonion` → `sexagintaquatornion`) ; méthodes `.conjugué()`, `.norme()`, `.norme2()`, `.module()`, `.normaliser()`, `.inverse()`, `.réel()`, `.imaginaire()`, `.composante(i)`, `.commutateur(b)` et `.associateur(b, c)` (diviseurs de zéro, non-alternativité et flexibilité jusqu'à 64D).
+- **Tour de Cayley–Dickson complète (2D → 64D : $\mathbb{C}$, $\mathbb{H}$, $\mathbb{O}$, $\mathbb{S}$, 32D, 64D)** : types natifs `complexe` (`ℂ`, 16 octets, 2 × `f64`), `quaternion` (`ℍ`, 32 octets, 4 × `f64`), `octonion` (`𝕆`, 64 octets, 8 × `f64`), `sédénion` (`𝕊`, 128 octets, 16 × `f64`, `sedenion` -> `E0010`), `trigintaduonion` (`𝕋`, 256 octets, 32 × `f64`) et `sexagintaquatornion` (`𝕏`, 512 octets, 64 × `f64`). Alias Unicode natifs dans le lexeur : `ℕ` = `n64`, `ℤ` = `e64`, `ℝ` = `f64`, `ℂ` = `complexe`, `ℍ` = `quaternion`, `𝕆` = `octonion`, `𝕊` = `sédénion`, `𝕋` = `trigintaduonion`, `𝕏` = `sexagintaquatornion` (utilisables partout : annotations, constructeurs, méthodes statiques, `comme`, génériques, `taille_de`). Constructeurs `<type>(e0..eN)`, `.zéro()`, `.réel(r)`, `.base(k)`, `.paire(p, q)` (doublement de Cayley–Dickson à partir de deux demi-algèbres) et `ℂ.i()` / `complexe.i()` ; arithmétique native (`+`, `-`, `*`, `/`, unaire `-`, multiplication scalaire, `==`, `!=`) ; plongements explicites `comme` (`ℂ` → `ℍ` → `𝕆` → `𝕊` → `𝕋` → `𝕏`) ; méthodes `.conjugué()`, `.norme()`, `.norme2()`, `.module()`, `.normaliser()`, `.inverse()`, `.réel()`, `.imaginaire()`, `.composante(i)`, `.commutateur(b)` et `.associateur(b, c)` (diviseurs de zéro, non-alternativité et flexibilité jusqu'à 64D).
 
 ```clair
 fixe b: belnap = vrai.fusion(faux)                 ((( ⚡ conflit )))
@@ -159,13 +159,13 @@ fixe s = si b { "V" } sinon { "F" } ❓ { "N" } ⚡ { "B" }
 fixe chaud: flou = flou.triangle(15.0, 0.0, 10.0, 20.0)
 fixe note = (chaud et flou(0.8)).très()
 
-fixe z = complexe(3.0, 4.0)
-fixe q = z comme quaternion
-fixe e1 = octonion.base(1)
-fixe e2 = octonion.base(2)
-fixe e4 = octonion.base(4)
+fixe z: ℂ = ℂ(3.0, 4.0)
+fixe q = z comme ℍ
+fixe e1 = 𝕆.base(1)
+fixe e2 = 𝕆.base(2)
+fixe e4 = 𝕆.base(4)
 afficher(e1.associateur(e2, e4))                  ((( non nul : non associatif ! )))
-afficher((sédénion.base(3) + sédénion.base(10)) * (sédénion.base(6) - sédénion.base(15)))
+afficher((𝕊.base(3) + 𝕊.base(10)) * (𝕊.base(6) - 𝕊.base(15)))
 ```
 
 ### Chaînes brutes et octets
@@ -394,7 +394,7 @@ shasum -a 256 build/s1/clair build/s2/clair build/s3/clair
 Point fixe actuel (`./clair`) :
 
 ```text
-7b5b75e6e8c3b0cbc262f53fabb8b60dc532c8d3c836ffc0dab26d55cf740e44
+4d005d5473eb0aceac3e4328799cf1c1b3dd09efb85a6df68a7169eaf0d4c9c0
 ```
 
 ## Suite de tests

@@ -156,12 +156,16 @@ fonc est_emoji_cp(cp: n64) : bool {
         (cp >= 0x1F000 et cp <= 0x1FAFF)
 }
 
+fonc est_symbole_math_cp(cp: n64) : bool {
+    cp == 0x2115 ou cp == 0x2124 ou cp == 0x211D ou cp == 0x2102 ou cp == 0x210D ou cp == 0x1D546 ou cp == 0x1D54A ou cp == 0x1D54B ou cp == 0x1D54F
+}
+
 fonc est_debut_ident_cp(cp: n64) : bool {
     si cp < 0x80 {
         rendre est_lettre_ascii(cp comme n8)
     }
-    ((( Lettres Unicode accentuées et emojis )))
-    (cp >= 0x00C0 et cp <= 0x024F) ou est_emoji_cp(cp)
+    ((( Lettres Unicode accentuées, symboles mathématiques et emojis )))
+    (cp >= 0x00C0 et cp <= 0x024F) ou est_symbole_math_cp(cp) ou est_emoji_cp(cp)
 }
 
 fonc est_suite_ident_cp(cp: n64) : bool {
@@ -194,6 +198,19 @@ fonc pousser_utf8(mut dst: Chaîne, cp: n64) {
         dst.pousser_octet((0x80 | ((cp >> 6) & 0x3F)) comme n8)
         dst.pousser_octet((0x80 | (cp & 0x3F)) comme n8)
     }
+}
+
+fonc alias_type_math(s: Chaîne) : ~Chaîne {
+    si s == "\u{2115}" { rendre Présent("n64") }
+    si s == "\u{2124}" { rendre Présent("e64") }
+    si s == "\u{211D}" { rendre Présent("f64") }
+    si s == "\u{2102}" { rendre Présent("complexe") }
+    si s == "\u{210D}" { rendre Présent("quaternion") }
+    si s == "\u{1D546}" { rendre Présent("octonion") }
+    si s == "\u{1D54A}" { rendre Présent("sédénion") }
+    si s == "\u{1D54B}" { rendre Présent("trigintaduonion") }
+    si s == "\u{1D54F}" { rendre Présent("sexagintaquatornion") }
+    Aucun
 }
 
 fonc alias_emoji_kind(s: Chaîne) : ~TokKind {
@@ -691,6 +708,18 @@ fonc lexer_source(src: Chaîne) : ErreurCompil!Liste[Token] {
                 }
             }
             fixe texte = src.tranche(d, pos)
+            selon alias_type_math(texte) {
+                Présent(cible) -> {
+                    🔍.pousser(Token(
+                        kind: TokKind.Ident,
+                        texte: cible,
+                        entier: 0,
+                        span: span_nouveau(d, pos)
+                    ))
+                    continuer
+                }
+                _ -> {}
+            }
             fixe kind = essayer mot_cle_ou_ident(texte)
             🔍.pousser(Token(
                 kind: kind,

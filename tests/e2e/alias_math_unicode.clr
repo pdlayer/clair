@@ -1,0 +1,43 @@
+((( Test des alias Unicode mathématiques (ℕ, ℤ, ℝ, ℂ, ℍ, 𝕆, 𝕊, 𝕋, 𝕏) )))
+
+forme Paire[A, B] {
+    premier: A
+    second: B
+}
+
+fonc principal() : ℤ {
+    fixe n: ℕ = 42
+    fixe k: ℤ = -7
+    fixe r: ℝ = 3.5
+    afficher(n)
+    afficher(k)
+    afficher(r)
+
+    fixe z: ℂ = ℂ(3.0, 4.0)
+    afficher(z.norme())
+    afficher(ℂ.i().imaginaire())
+
+    fixe q: ℍ = z comme ℍ
+    afficher(q.composante(0))
+    afficher(q.composante(1))
+
+    fixe e1: 𝕆 = 𝕆.base(1)
+    fixe e2: 𝕆 = 𝕆.base(2)
+    fixe e4: 𝕆 = 𝕆.base(4)
+    afficher(e1.associateur(e2, e4).norme() > 0.0)
+
+    fixe s: 𝕊 = (𝕊.base(3) + 𝕊.base(10)) * (𝕊.base(6) - 𝕊.base(15))
+    afficher(s.norme() == 0.0)
+
+    fixe t: 𝕋 = 𝕋.paire(s, 𝕊.zéro())
+    afficher(t.norme())
+
+    fixe x: 𝕏 = 𝕏.zéro()
+    afficher(x.norme())
+    afficher(taille_de(𝕏))
+
+    fixe p = Paire[ℤ, ℂ](premier: 9, second: ℂ(1.0, 2.0))
+    afficher(p.premier)
+    afficher(p.second.norme2())
+    0
+}
