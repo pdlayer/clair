@@ -1,0 +1,11 @@
+externe "C" {
+    fonc std_clock_gettime(id: e32, temps: PtrMut[e64]) : e32 comme "clock_gettime"
+}
+
+importer "std/interne/posix_temps.clr"
+
+((( CLOCK_UPTIME sous DragonFly BSD. )))
+fonc depuis_démarrage() : ~n64 { std_horloge(5) }
+
+((( Identifiant CLOCK_MONOTONIC dans l’ABI DragonFly. )))
+fonc std_temps_monotone_ms() : ~n64 { std_horloge_ms(4) }
