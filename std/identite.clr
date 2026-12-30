@@ -1,10 +1,1 @@
-((( Identification du système d'exploitation et de la machine (`systeme()`). )))
-
-((( Informations système exposées par l'OS : nom d'hôte, version du noyau et architecture. )))
-forme Systeme {
-    hote: Chaîne
-    noyau: Chaîne
-    machine: Chaîne
-}
-
-importer "std/os/{os}/identite.clr"
+importer "std/systeme/identite.clr"

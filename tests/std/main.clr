@@ -1,5 +1,9 @@
-importer "std/std.clr"
+((( Chemins plats et canoniques, dans les deux ordres, avec l'import global. )))
 importer "std/texte.clr"
+importer "std/texte/texte.clr"
+importer "std/fichiers/fichier.clr"
+importer "std/fichier.clr"
+importer "std/std.clr"
 
 fonc principal() : e64 {
     fixe octets: Liste[n8] = [0, 255, 65, 10]

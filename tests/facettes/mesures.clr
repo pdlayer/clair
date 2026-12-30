@@ -1,0 +1,13 @@
+importer "modules/mesures.clr".API comme M
+importer "modules/compteur.clr".lecture comme C
+
+fonc principal() : e64 {
+    fixe tableau: [e64; M.TAILLE] = [7; M.TAILLE]
+    afficher(tableau.longueur())
+    afficher(tableau[2])
+    fixe q: f64[M.paire] = 2.5 M.paire
+    afficher(M.mesurer(q).valeur())
+    fixe v = C.identique[M.Valeur](M.Valeur(n: 2))
+    afficher(v.n)
+    0
+}

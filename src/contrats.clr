@@ -16,6 +16,7 @@ fonc contient_contrat(prog: Programme) : bool {
 fonc noter_contrat(mut enc: Encodeur, f: Fonction) {
     fixe id = enc.sym_noms.longueur() - 1
     enc.dans_source = ✅
+    enc.origines_source[id] = f.origine.cloner()
     enc.noms_source[id] = f.nom.cloner()
     si f.sans_copie { enc.contrats_copie.pousser(id) }
     si f.limite_pile != 0 {
@@ -62,7 +63,7 @@ fonc signaler_effet(enc: Encodeur, parents: Liste[n64], fin: n64, est_copie: boo
     }
     msg.pousser(" -> ")
     msg.pousser(si est_copie { enc.causes_copie[fin] } sinon { enc.causes_alloc[fin] })
-    signaler_erreur(si est_copie { "E0308" } sinon { "E0307" }, msg)
+    signaler_erreur_a(enc.origines_source[i], si est_copie { "E0308" } sinon { "E0307" }, msg)
 }
 
 fonc fin_patchs(enc: Encodeur, id: n64) : n64 {
@@ -110,7 +111,7 @@ fonc pile_inconnue(enc: Encodeur, chemin: Liste[n64], cause: Chaîne) {
         msg.pousser(" -> ")
     }
     msg.pousser(cause)
-    signaler_erreur("E0309", msg)
+    signaler_erreur_a(enc.origines_source[chemin[0]], "E0309", msg)
 }
 
 ((( Parcours en profondeur itératif. Un appel ajoute le cadre du fils,
@@ -182,7 +183,7 @@ fonc verifier_pile(enc: Encodeur) : ErreurCompil!rien {
                 id = suivants[id]
                 si id != n { msg.pousser(" -> ") }
             }
-            signaler_erreur("E0309", msg)
+            signaler_erreur_a(enc.origines_source[racine], "E0309", msg)
             ⚠️ ErreurCompil.Typage
         }
     }

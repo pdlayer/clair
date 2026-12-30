@@ -44,6 +44,7 @@ forme FacteurDim {
 }
 
 forme UniteDef {
+    origine: Emplacement
     nom: Chaîne
     a_def: bool
     facteur_num: n64
@@ -52,12 +53,12 @@ forme UniteDef {
 }
 
 choix TypeExpr {
-    TyNomme(Chaîne, Liste[TypeExpr])
-    TyTernaire(Boîte[TypeExpr])
-    TyUnionErreur(~Chaîne, Boîte[TypeExpr])
-    TyFoncPtr(bool, Liste[ModePassage], Liste[TypeExpr], Boîte[TypeExpr])
-    TyUnite(Boîte[TypeExpr], Liste[FacteurDim])
-    TyTableau(Boîte[TypeExpr], n64, ~Chaîne)
+    TyNomme(Chaîne, Liste[TypeExpr], Emplacement)
+    TyTernaire(Boîte[TypeExpr], Emplacement)
+    TyUnionErreur(~Chaîne, Boîte[TypeExpr], Emplacement)
+    TyFoncPtr(bool, Liste[ModePassage], Liste[TypeExpr], Boîte[TypeExpr], Emplacement)
+    TyUnite(Boîte[TypeExpr], Liste[FacteurDim], Emplacement)
+    TyTableau(Boîte[TypeExpr], n64, ~Chaîne, Emplacement)
 }
 
 forme Param {
@@ -72,6 +73,7 @@ forme ChampDef {
 }
 
 forme StructDef {
+    origine: Emplacement
     est_copie: bool
     nom: Chaîne
     type_params: Liste[Chaîne]
@@ -84,6 +86,7 @@ forme VarianteDef {
 }
 
 forme EnumDef {
+    origine: Emplacement
     est_copie: bool
     nom: Chaîne
     type_params: Liste[Chaîne]
@@ -101,6 +104,7 @@ forme Bloc {
 }
 
 forme Fonction {
+    origine: Emplacement
     nom: Chaîne
     type_params: Liste[Chaîne]
     params: Liste[Param]
@@ -115,6 +119,7 @@ forme Fonction {
 }
 
 forme ExterneFonc {
+    origine: Emplacement
     nom: Chaîne
     nom_c: Chaîne
     params: Liste[Param]
@@ -123,12 +128,14 @@ forme ExterneFonc {
 }
 
 forme ExterneBloc {
+    origine: Emplacement
     abi: Chaîne
     bib: ~Chaîne
     fonctions: Liste[ExterneFonc]
 }
 
 forme GlobaleDef {
+    origine: Emplacement
     est_const: bool
     est_mut: bool
     nom: Chaîne
@@ -137,7 +144,7 @@ forme GlobaleDef {
 }
 
 choix Element {
-    ElImporter(Chaîne)
+    ElImporter(Chaîne, Emplacement)
     ElFonction(Fonction)
     ElStruct(StructDef)
     ElEnum(EnumDef)
@@ -152,9 +159,9 @@ forme Programme {
 }
 
 choix Instruction {
-    InstSoit(bool, Chaîne, ~TypeExpr, Expr)
-    InstAssign(Expr, ~OpBinaire, Expr)
-    InstExpr(Expr)
+    InstSoit(bool, Chaîne, ~TypeExpr, Expr, Emplacement)
+    InstAssign(Expr, ~OpBinaire, Expr, Emplacement)
+    InstExpr(Expr, Emplacement)
 }
 
 forme ArgAppel {
@@ -223,50 +230,120 @@ fonc visage_option(v: Visage) : bool {
 }
 
 choix Expr {
-    ExEntier(n64)
-    ExFlottant(Chaîne)
-    ExUniteLit(Boîte[Expr], Chaîne)
-    ExChaine(Chaîne)
-    ExCar(n64)
-    ExVrai
-    ExFaux
-    ExInconnu
-    ExConflit
-    ExAttente
-    ExAucun
-    ExPresent(Boîte[Expr])
-    ExIdent(Chaîne)
-    ExChemin(Chaîne, Chaîne)
-    ExVarianteCourte(Chaîne, Liste[Expr])
-    ExUnaire(OpUnaire, Boîte[Expr])
-    ExBinaire(OpBinaire, Boîte[Expr], Boîte[Expr])
-    ExComme(Boîte[Expr], TypeExpr)
-    ExBloc(Bloc)
-    ExNonSur(Bloc)
-    ExSi(Boîte[Expr], Bloc, ~Boîte[Expr], ~Bloc, ~Bloc)
-    ExSelon(ModePassage, Boîte[Expr], Liste[BrancheSelon])
-    ExTant(Boîte[Expr], Bloc)
-    ExBoucle(Bloc)
-    ExPour(ModePassage, Chaîne, Boîte[Expr], Bloc)
-    ExPlage(Boîte[Expr], Boîte[Expr], bool)
-    ExAppel(Boîte[Expr], Liste[ArgAppel])
-    ExAppelMethode(Boîte[Expr], Chaîne, Liste[ArgAppel])
-    ExAppelMethodeGen(Boîte[Expr], Chaîne, Liste[TypeExpr], Liste[ArgAppel])
-    ExChamp(Boîte[Expr], Chaîne)
-    ExIndex(Boîte[Expr], Boîte[Expr])
-    ExInitStruct(Chaîne, Liste[ChampInit])
-    ExInitStructGen(Chaîne, Liste[TypeExpr], Liste[ChampInit])
-    ExInstGen(Chaîne, Liste[TypeExpr])
-    ExListeLit(Liste[Expr])
-    ExTableauRep(Boîte[Expr], n64, ~Chaîne)
-    ExTailleDe(TypeExpr)
-    ExAlignDe(TypeExpr)
-    ExVisage(Boîte[Expr], Visage)
-    ExEssayer(Boîte[Expr])
-    ExAttraper(Boîte[Expr], Chaîne, Bloc)
-    ExEchouer(Boîte[Expr])
-    ExRendre(~Boîte[Expr])
-    ExRompre(~Boîte[Expr])
-    ExContinuer
-    ExPanique(Boîte[Expr])
+    ExEntier(n64, Emplacement)
+    ExFlottant(Chaîne, Emplacement)
+    ExUniteLit(Boîte[Expr], Chaîne, Emplacement)
+    ExChaine(Chaîne, Emplacement)
+    ExCar(n64, Emplacement)
+    ExVrai(Emplacement)
+    ExFaux(Emplacement)
+    ExInconnu(Emplacement)
+    ExConflit(Emplacement)
+    ExAttente(Emplacement)
+    ExAucun(Emplacement)
+    ExPresent(Boîte[Expr], Emplacement)
+    ExIdent(Chaîne, Emplacement)
+    ExChemin(Chaîne, Chaîne, Emplacement)
+    ExVarianteCourte(Chaîne, Liste[Expr], Emplacement)
+    ExUnaire(OpUnaire, Boîte[Expr], Emplacement)
+    ExBinaire(OpBinaire, Boîte[Expr], Boîte[Expr], Emplacement)
+    ExComme(Boîte[Expr], TypeExpr, Emplacement)
+    ExBloc(Bloc, Emplacement)
+    ExNonSur(Bloc, Emplacement)
+    ExSi(Boîte[Expr], Bloc, ~Boîte[Expr], ~Bloc, ~Bloc, Emplacement)
+    ExSelon(ModePassage, Boîte[Expr], Liste[BrancheSelon], Emplacement)
+    ExTant(Boîte[Expr], Bloc, Emplacement)
+    ExBoucle(Bloc, Emplacement)
+    ExPour(ModePassage, Chaîne, Boîte[Expr], Bloc, Emplacement)
+    ExPlage(Boîte[Expr], Boîte[Expr], bool, Emplacement)
+    ExAppel(Boîte[Expr], Liste[ArgAppel], Emplacement)
+    ExAppelMethode(Boîte[Expr], Chaîne, Liste[ArgAppel], Emplacement)
+    ExAppelMethodeGen(Boîte[Expr], Chaîne, Liste[TypeExpr], Liste[ArgAppel], Emplacement)
+    ExChamp(Boîte[Expr], Chaîne, Emplacement)
+    ExIndex(Boîte[Expr], Boîte[Expr], Emplacement)
+    ExInitStruct(Chaîne, Liste[ChampInit], Emplacement)
+    ExInitStructGen(Chaîne, Liste[TypeExpr], Liste[ChampInit], Emplacement)
+    ExInstGen(Chaîne, Liste[TypeExpr], Emplacement)
+    ExListeLit(Liste[Expr], Emplacement)
+    ExTableauRep(Boîte[Expr], n64, ~Chaîne, Emplacement)
+    ExTailleDe(TypeExpr, Emplacement)
+    ExAlignDe(TypeExpr, Emplacement)
+    ExVisage(Boîte[Expr], Visage, Emplacement)
+    ExEssayer(Boîte[Expr], Emplacement)
+    ExAttraper(Boîte[Expr], Chaîne, Bloc, Emplacement)
+    ExEchouer(Boîte[Expr], Emplacement)
+    ExRendre(~Boîte[Expr], Emplacement)
+    ExRompre(~Boîte[Expr], Emplacement)
+    ExContinuer(Emplacement)
+    ExPanique(Boîte[Expr], Emplacement)
+}
+
+fonc emplacement_expr(v: Expr) : Emplacement {
+    selon v {
+        Expr.ExEntier(_,loc) -> loc.cloner()
+        Expr.ExFlottant(_,loc) -> loc.cloner()
+        Expr.ExUniteLit(_,_,loc) -> loc.cloner()
+        Expr.ExChaine(_,loc) -> loc.cloner()
+        Expr.ExCar(_,loc) -> loc.cloner()
+        Expr.ExVrai(loc) -> loc.cloner()
+        Expr.ExFaux(loc) -> loc.cloner()
+        Expr.ExInconnu(loc) -> loc.cloner()
+        Expr.ExConflit(loc) -> loc.cloner()
+        Expr.ExAttente(loc) -> loc.cloner()
+        Expr.ExAucun(loc) -> loc.cloner()
+        Expr.ExPresent(_,loc) -> loc.cloner()
+        Expr.ExIdent(_,loc) -> loc.cloner()
+        Expr.ExChemin(_,_,loc) -> loc.cloner()
+        Expr.ExVarianteCourte(_,_,loc) -> loc.cloner()
+        Expr.ExUnaire(_,_,loc) -> loc.cloner()
+        Expr.ExBinaire(_,_,_,loc) -> loc.cloner()
+        Expr.ExComme(_,_,loc) -> loc.cloner()
+        Expr.ExBloc(_,loc) -> loc.cloner()
+        Expr.ExNonSur(_,loc) -> loc.cloner()
+        Expr.ExSi(_,_,_,_,_,loc) -> loc.cloner()
+        Expr.ExSelon(_,_,_,loc) -> loc.cloner()
+        Expr.ExTant(_,_,loc) -> loc.cloner()
+        Expr.ExBoucle(_,loc) -> loc.cloner()
+        Expr.ExPour(_,_,_,_,loc) -> loc.cloner()
+        Expr.ExPlage(_,_,_,loc) -> loc.cloner()
+        Expr.ExAppel(_,_,loc) -> loc.cloner()
+        Expr.ExAppelMethode(_,_,_,loc) -> loc.cloner()
+        Expr.ExAppelMethodeGen(_,_,_,_,loc) -> loc.cloner()
+        Expr.ExChamp(_,_,loc) -> loc.cloner()
+        Expr.ExIndex(_,_,loc) -> loc.cloner()
+        Expr.ExInitStruct(_,_,loc) -> loc.cloner()
+        Expr.ExInitStructGen(_,_,_,loc) -> loc.cloner()
+        Expr.ExInstGen(_,_,loc) -> loc.cloner()
+        Expr.ExListeLit(_,loc) -> loc.cloner()
+        Expr.ExTableauRep(_,_,_,loc) -> loc.cloner()
+        Expr.ExTailleDe(_,loc) -> loc.cloner()
+        Expr.ExAlignDe(_,loc) -> loc.cloner()
+        Expr.ExVisage(_,_,loc) -> loc.cloner()
+        Expr.ExEssayer(_,loc) -> loc.cloner()
+        Expr.ExAttraper(_,_,_,loc) -> loc.cloner()
+        Expr.ExEchouer(_,loc) -> loc.cloner()
+        Expr.ExRendre(_,loc) -> loc.cloner()
+        Expr.ExRompre(_,loc) -> loc.cloner()
+        Expr.ExContinuer(loc) -> loc.cloner()
+        Expr.ExPanique(_,loc) -> loc.cloner()
+    }
+}
+
+fonc emplacement_type(v: TypeExpr) : Emplacement {
+    selon v {
+        TypeExpr.TyNomme(_,_,loc) -> loc.cloner()
+        TypeExpr.TyTernaire(_,loc) -> loc.cloner()
+        TypeExpr.TyUnionErreur(_,_,loc) -> loc.cloner()
+        TypeExpr.TyFoncPtr(_,_,_,_,loc) -> loc.cloner()
+        TypeExpr.TyUnite(_,_,loc) -> loc.cloner()
+        TypeExpr.TyTableau(_,_,_,loc) -> loc.cloner()
+    }
+}
+
+fonc emplacement_instruction(v: Instruction) : Emplacement {
+    selon v {
+        Instruction.InstSoit(_,_,_,_,loc) -> loc.cloner()
+        Instruction.InstAssign(_,_,_,loc) -> loc.cloner()
+        Instruction.InstExpr(_,loc) -> loc.cloner()
+    }
 }

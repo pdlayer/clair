@@ -1,0 +1,3 @@
+importer "std/auth/bsd_openbsd.clr"
+((( Vérifie seulement que le binaire importe le symbole, sans jamais l'appeler. )))
+fonc principal() : e64 { 0 }

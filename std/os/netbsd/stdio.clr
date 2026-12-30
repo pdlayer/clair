@@ -1,3 +1,5 @@
+importer "std/interne/stdio_taille_posix.clr"
+
 externe "C" {
     fonc std_access(nom: Ptr[n8], mode: e32) : e32 comme "access"
     fonc std_fseek64(f: PtrMut[n8], off: e64, whence: e32) : e32 comme "fseeko"

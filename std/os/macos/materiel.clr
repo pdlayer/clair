@@ -1,6 +1,6 @@
 importer "std/os/macos/sysctl.clr"
-importer "std/texte.clr"
-importer "std/octets.clr"
+importer "std/texte/texte.clr"
+importer "std/texte/octets.clr"
 
 externe "C" {
     fonc std_statvfs(chemin: Ptr[n8], buf: PtrMut[n8]) : e32 comme "statvfs"

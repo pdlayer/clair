@@ -1,0 +1,3 @@
+module Reexport
+importer "../modules/compteur.clr".lecture comme Lecture
+facette api { Lecture }

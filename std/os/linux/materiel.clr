@@ -1,8 +1,8 @@
 importer "std/os/linux/syscall.clr"
 importer "std/os/linux/proc.clr"
-importer "std/fichier.clr"
-importer "std/texte.clr"
-importer "std/octets.clr"
+importer "std/fichiers/fichier.clr"
+importer "std/texte/texte.clr"
+importer "std/texte/octets.clr"
 
 ((( Retourne le nom du modèle CPU lu dans `/proc/cpuinfo`, ou `Aucun`. )))
 fonc processeur() : ~Chaîne {

@@ -1,0 +1,17 @@
+statique mut TOTAL: e64 = 1
+
+fonc somme(a: e64, b: e64, c: e64, d: e64, e: e64, f: e64, g: e64) : e64 {
+    a + b + c + d + e + f + g
+}
+
+externe "C" fonc ajouter(a: e64, b: e64, c: e64, d: e64, e: e64, f: e64, g: e64) : e64 {
+    si g == 0 { rendre TOTAL }
+    TOTAL += somme(a, b, c, d, e, f, g)
+    TOTAL
+}
+
+fonc principal() : e64 {
+    si ajouter(1, 2, 3, 4, 5, 6, 7) != 29 { rendre 1 }
+    si ajouter(0, 0, 0, 0, 0, 0, 0) != 29 { rendre 2 }
+    0
+}

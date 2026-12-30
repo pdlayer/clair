@@ -1,0 +1,7 @@
+externe "C" {
+    fonc std_explicit_memset(ptr: PtrMut[n8], octet: e32, taille: n64) : PtrMut[n8] comme "explicit_memset"
+}
+
+fonc std_effacer_memoire(ptr: PtrMut[n8], taille: n64) {
+    fixe _ = non_sûr { std_explicit_memset(ptr, 0, taille) }
+}

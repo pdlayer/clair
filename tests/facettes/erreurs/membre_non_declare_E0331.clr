@@ -1,0 +1,3 @@
+module Manquant
+facette api { absent }
+fonc lire() : e64 { 0 }

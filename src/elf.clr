@@ -143,7 +143,7 @@ fonc emettre_elf64(
     fixe sh_idx_shstrtab = cur_idx + 11
     fixe n_shdrs = cur_idx + 12
 
-    fixe n_phdrs_base: n64 = si est_so { 5 } sinon { 7 }
+    fixe n_phdrs_base: n64 = si est_so { 6 } sinon { 8 }
     fixe n_phdrs: n64 = si est_bsd { n_phdrs_base + 1 } sinon { n_phdrs_base }
     fixe phdrs_sz = n_phdrs * 56
 
@@ -309,7 +309,10 @@ fonc emettre_elf64(
     si data_sec.longueur() == 0 {
         data_sec.zeros(8)
     }
-    fixe data_off = aligner_haut(got_off + got_sz, 8)
+    ((( Le chargeur protège .dynamic et .got après les relocalisations.
+        .data doit commencer sur une page distincte pour rester modifiable. )))
+    fixe data_off = aligner_haut(got_off + got_sz, page_sz)
+    fixe relro_sz = data_off - rw_off
     fixe data_vaddr = data_off
     fixe data_sz = data_sec.longueur()
 
@@ -492,6 +495,8 @@ fonc emettre_elf64(
     elf_ecrire_phdr(mut 📦, 1, 6, rw_off, rw_off, rw_sz, rw_sz, page_sz) ((( PT_LOAD RW )))
     elf_ecrire_phdr(mut 📦, 2, 6, dynamic_off, dynamic_off, dynamic_sz, dynamic_sz, 8) ((( PT_DYNAMIC )))
     elf_ecrire_phdr(mut 📦, 0x6474E551, 6, 0, 0, 0, 0, 16) ((( PT_GNU_STACK )))
+
+    elf_ecrire_phdr(mut 📦, 0x6474E552, 4, rw_off, rw_off, relro_sz, relro_sz, 1) ((( PT_GNU_RELRO )))
 
     ((( Segment 1 : RO )))
     si non est_so {

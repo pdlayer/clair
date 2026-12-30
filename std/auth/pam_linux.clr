@@ -1,0 +1,136 @@
+((( Interface explicite de Linux-PAM (ABI LP64). Importer ce module uniquement
+    sur Linux. Les fonctions C conservent les conventions d'erreur de PAM. )))
+
+const PAM_SUCCES: e32 = 0
+const PAM_ERR_MEMOIRE: e32 = 5
+const PAM_ERR_CONVERSATION: e32 = 19
+const PAM_SERVICE: e32 = 1
+const PAM_UTILISATEUR: e32 = 2
+const PAM_TTY: e32 = 3
+const PAM_RHOST: e32 = 4
+const PAM_CONVERSATION: e32 = 5
+const PAM_RUSER: e32 = 8
+const PAM_INTERDIRE_JETON_NUL: e32 = 1
+const PAM_ETABLIR_CRED: e32 = 2
+const PAM_SUPPRIMER_CRED: e32 = 4
+const PAM_SILENCIEUX: e32 = 32768
+
+const PAM_SAISIE_SECRETE: e32 = 1
+const PAM_SAISIE_VISIBLE: e32 = 2
+const PAM_MESSAGE_ERREUR: e32 = 3
+const PAM_MESSAGE_INFO: e32 = 4
+
+copie forme PamMessage {
+    style: e32
+    texte: Ptr[n8]
+}
+copie forme PamReponse {
+    texte: Adresse
+    code: e32
+}
+copie forme PamConversation {
+    dialogue: externe "C" fonc(e32, Ptr[Adresse], PtrMut[Adresse], Adresse) : e32
+    contexte: Adresse
+}
+
+((( La fonction de l'application traite un message. Pour les deux styles
+    de saisie, elle fournit une chaîne C allouée par malloc/strdup, même si
+    la réponse est vide. Pour les deux notifications, la réponse reste nulle.
+    Les pointeurs vers des Liste/Chaîne Clair ne sont PAS transférables.
+    Tout pointeur non nul écrit dans la sortie est transféré, même sur erreur. )))
+copie forme PamDialogue {
+    traiter: externe "C" fonc(e32, Ptr[n8], PtrMut[Adresse], Adresse) : e32
+    contexte: Adresse
+}
+
+externe "C" depuis "libpam.so.0" {
+    fonc pam_commencer(service: Ptr[n8], utilisateur: Ptr[n8], conversation: Ptr[PamConversation], transaction: PtrMut[Adresse]) : e32 comme "pam_start"
+    fonc pam_authentifier(transaction: Adresse, options: e32) : e32 comme "pam_authenticate"
+    fonc pam_verifier_compte(transaction: Adresse, options: e32) : e32 comme "pam_acct_mgmt"
+    fonc pam_credentials(transaction: Adresse, options: e32) : e32 comme "pam_setcred"
+    fonc pam_ouvrir_session(transaction: Adresse, options: e32) : e32 comme "pam_open_session"
+    fonc pam_fermer_session(transaction: Adresse, options: e32) : e32 comme "pam_close_session"
+    fonc pam_definir_item(transaction: Adresse, item: e32, valeur: Adresse) : e32 comme "pam_set_item"
+    fonc pam_lire_item(transaction: Adresse, item: e32, valeur: PtrMut[Adresse]) : e32 comme "pam_get_item"
+    fonc pam_definir_env(transaction: Adresse, affectation: Ptr[n8]) : e32 comme "pam_putenv"
+    fonc pam_lire_env(transaction: Adresse, nom: Ptr[n8]) : Ptr[n8] comme "pam_getenv"
+    fonc pam_liste_env(transaction: Adresse) : Adresse comme "pam_getenvlist"
+    fonc pam_terminer(transaction: Adresse, statut: e32) : e32 comme "pam_end"
+}
+externe "C" {
+    fonc std_pam_calloc(n: n64, taille: n64) : Adresse comme "calloc"
+    fonc pam_dupliquer_reponse(texte: Ptr[n8]) : Adresse comme "strdup"
+    fonc std_pam_free(p: Adresse) comme "free"
+    fonc std_pam_strlen(p: Ptr[n8]) : n64 comme "strlen"
+    fonc std_pam_effacer(p: Adresse, taille: n64) comme "explicit_bzero"
+}
+
+((( Libère la copie possédée que renvoie pam_liste_env, pas pam_lire_env. )))
+fonc pam_liberer_liste_env(liste: Adresse) {
+    si liste.est_nulle() { rendre }
+    non_sûr {
+        fixe cases: Ptr[Adresse] = liste comme Ptr[Adresse]
+        var i: n64 = 0
+        boucle {
+            fixe chaine = cases.lire_à(i)
+            si chaine.est_nulle() { rompre }
+            std_pam_free(chaine)
+            i += 1
+        }
+        std_pam_free(liste)
+    }
+}
+
+fonc std_pam_annuler(reponses: PtrMut[PamReponse], nombre: n64) {
+    pour i dans 0..nombre {
+        non_sûr {
+            fixe texte = reponses.lire_à(i).texte
+            si non texte.est_nulle() {
+                std_pam_effacer(texte, std_pam_strlen(texte comme Ptr[n8]))
+                std_pam_free(texte)
+            }
+        }
+    }
+    non_sûr { std_pam_free(reponses.comme_adresse()) }
+}
+
+((( Adaptateur de conversation pour Linux-PAM. Ne fait ni E/S ni authentification.
+    Le contexte PamDialogue appartient à l'appelant et doit rester vivant jusqu'à
+    pam_end. La bibliothèque PAM libère elle-même le tableau réussi avec free. )))
+externe "C" fonc pam_dialoguer(nombre: e32, messages: Ptr[Adresse], sortie: PtrMut[Adresse], contexte: Adresse) : e32 comme "clair_linux_pam_conv" {
+    si sortie.est_nul() { rendre PAM_ERR_CONVERSATION }
+    non_sûr { sortie.écrire(Adresse.nulle()) }
+    si nombre <= 0 ou nombre > 32 ou messages.est_nul() ou contexte.est_nulle() {
+        rendre PAM_ERR_CONVERSATION
+    }
+    fixe n = nombre comme n64
+    non_sûr {
+        fixe brut = std_pam_calloc(n, taille_de(PamReponse))
+        si brut.est_nulle() { rendre PAM_ERR_MEMOIRE }
+        fixe reponses = brut comme PtrMut[PamReponse]
+        fixe donnees = (contexte comme Ptr[PamDialogue]).lire()
+        fixe traiter = donnees.traiter
+        pour i dans 0..n {
+            fixe msg = messages.lire_à(i)
+            si msg.est_nulle() {
+                std_pam_annuler(reponses, i)
+                rendre PAM_ERR_CONVERSATION
+            }
+            fixe message = (msg comme Ptr[PamMessage]).lire()
+            si message.texte.est_nul() ou message.style < 1 ou message.style > 4 {
+                std_pam_annuler(reponses, i)
+                rendre PAM_ERR_CONVERSATION
+            }
+            var texte = Adresse.nulle()
+            fixe rc = traiter(message.style, message.texte, PtrMut.depuis(mut texte), donnees.contexte)
+            reponses.écrire_à(i, PamReponse(texte: texte, code: 0))
+            fixe saisie = message.style == PAM_SAISIE_SECRETE ou message.style == PAM_SAISIE_VISIBLE
+            si rc != PAM_SUCCES ou saisie == texte.est_nulle() {
+                std_pam_annuler(reponses, i + 1)
+                rendre PAM_ERR_CONVERSATION
+            }
+        }
+        sortie.écrire(brut)
+        PAM_SUCCES
+    }
+}

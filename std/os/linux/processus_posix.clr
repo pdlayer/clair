@@ -1,0 +1,176 @@
+importer "std/octets.clr"
+importer "std/os/linux/syscall.clr"
+
+externe "C" {
+    fonc std_proc_errno() : Ptr[e32] comme "__errno_location"
+    fonc std_proc_fork() : e32 comme "fork"
+    fonc std_proc_exit(code: e32) comme "_exit"
+    fonc std_proc_waitpid(pid: e32, statut: PtrMut[e32], options: e32) : e32 comme "waitpid"
+    fonc std_proc_pipe2(paire: PtrMut[e32], options: e32) : e32 comme "pipe2"
+    fonc std_proc_dup2(fd: e32, cible: e32) : e32 comme "dup2"
+    fonc std_proc_poll(fds: Adresse, nombre: n64, délai: e32) : e32 comme "poll"
+    fonc std_proc_setsid() : e32 comme "setsid"
+    fonc std_proc_setpgid(pid: e32, groupe: e32) : e32 comme "setpgid"
+    fonc std_proc_kill(pid: e32, signal: e32) : e32 comme "kill"
+}
+
+((( Tous les appels renvoient une valeur POSIX >= 0 ou -errno. )))
+fonc std_proc_résultat(rc: e32) : e32 {
+    si rc < 0 { rendre 0 - (non_sûr { std_proc_errno().lire() }) }
+    rc
+}
+
+fonc posix_fourcher() : e32 { std_proc_résultat(non_sûr { std_proc_fork() }) }
+fonc posix_sortir_enfant(code: e32) { non_sûr { std_proc_exit(code) } }
+
+fonc posix_attendre(pid: e32, mut statut: e32, options: e32) : e32 {
+    std_proc_résultat(non_sûr { std_proc_waitpid(pid, PtrMut.depuis(mut statut), options) })
+}
+
+((( Décodage du statut brut uniquement après waitpid > 0. -1 indique que ce
+    n'est pas un code de sortie, respectivement pas un signal de terminaison. )))
+fonc posix_code_sortie(statut: e32) : e32 {
+    si (statut & 127) != 0 { rendre -1 }
+    (statut >> 8) & 255
+}
+fonc posix_signal_fin(statut: e32) : e32 {
+    fixe sig = statut & 127
+    si sig == 0 ou sig == 127 { rendre -1 }
+    sig
+}
+
+fonc posix_créer_session() : e32 { std_proc_résultat(non_sûr { std_proc_setsid() }) }
+fonc posix_groupe(pid: e32, groupe: e32) : e32 {
+    std_proc_résultat(non_sûr { std_proc_setpgid(pid, groupe) })
+}
+fonc posix_signaler(pid: e32, sig: e32) : e32 {
+    std_proc_résultat(non_sûr { std_proc_kill(pid, sig) })
+}
+
+copie forme PaireFdPosix { premier: e32, second: e32 }
+fonc posix_tube(mut sortie: PaireFdPosix) : e32 {
+    var fds: [e32; 2] = [-1; 2]
+    fixe rc = std_proc_résultat(non_sûr { std_proc_pipe2(fds.comme_ptr_mut(), 0x80000) })
+    si rc >= 0 { sortie = PaireFdPosix(premier: fds[0], second: fds[1]) }
+    rc
+}
+
+((( Comme dup2 : si source == cible, FD_CLOEXEC ne change pas. )))
+fonc posix_dupliquer(source: e32, cible: e32) : e32 {
+    std_proc_résultat(non_sûr { std_proc_dup2(source, cible) })
+}
+
+copie forme SondagePosix { fd: e32, événements: e16, reçus: e16 }
+const POSIX_POLLIN: e16 = 1
+const POSIX_POLLOUT: e16 = 4
+const POSIX_POLLERR: e16 = 8
+const POSIX_POLLHUP: e16 = 16
+const POSIX_POLLNVAL: e16 = 32
+
+((( Délai en millisecondes (-1 : sans limite). L'appelant gère EINTR et son échéance. )))
+fonc posix_sonder(mut fds: Liste[SondagePosix], délai: e32) : e32 {
+    si délai < -1 { rendre -22 }
+    fixe nombre = fds.longueur()
+    std_proc_résultat(non_sûr { std_proc_poll(fds.comme_ptr_mut().comme_adresse(), nombre, délai) })
+}
+
+forme ImagePosix {
+    octets: Liste[n8]
+    offsets: Liste[n64]
+    nombre_args: n64
+    table: Liste[Adresse]
+}
+
+erreur ErreurImagePosix { ArgumentsInvalides, EnvironnementInvalide }
+
+fonc std_proc_ajouter_texte(mut octets: Liste[n8], s: Chaîne) {
+    pour i dans 0..s.longueur() { octets.pousser(s.octet(i)) }
+    octets.pousser(0)
+}
+
+fonc posix_préparer_image(args: Liste[Chaîne], env: Liste[Chaîne]) : ErreurImagePosix!ImagePosix {
+    si args.est_vide() { échouer ErreurImagePosix.ArgumentsInvalides }
+    si args[0].est_vide() { échouer ErreurImagePosix.ArgumentsInvalides }
+    var octets: Liste[n8] = Liste.nouvelle()
+    var offsets: Liste[n64] = Liste.nouvelle()
+    pour i dans 0..args.longueur() {
+        fixe s = args[i]
+        si contient_octet(s, 0) { échouer ErreurImagePosix.ArgumentsInvalides }
+        offsets.pousser(octets.longueur())
+        std_proc_ajouter_texte(mut octets, s)
+    }
+    pour i dans 0..env.longueur() {
+        fixe s = env[i]
+        var égal: n64 = 0
+        tant égal < s.longueur() et s.octet(égal) != 61 { égal += 1 }
+        si égal == 0 ou égal == s.longueur() ou contient_octet(s, 0) {
+            échouer ErreurImagePosix.EnvironnementInvalide
+        }
+        pour j dans 0..i {
+            fixe autre = env[j]
+            si autre.longueur() > égal et autre.octet(égal) == 61 {
+                var k: n64 = 0
+                tant k < égal et s.octet(k) == autre.octet(k) { k += 1 }
+                si k == égal { échouer ErreurImagePosix.EnvironnementInvalide }
+            }
+        }
+        offsets.pousser(octets.longueur())
+        std_proc_ajouter_texte(mut octets, s)
+    }
+    var table: Liste[Adresse] = Liste.nouvelle()
+    pour i dans 0..(offsets.longueur() + 2) { table.pousser(Adresse.nulle()) }
+    ImagePosix(octets: octets, offsets: offsets, nombre_args: args.longueur(), table: table)
+}
+
+((( Le chemin C doit être préparé avant fork avec posix_préparer_chemin. )))
+fonc posix_préparer_chemin(chemin: Chaîne) : ErreurImagePosix!Liste[n8] {
+    si chemin.est_vide() ou contient_octet(chemin, 0) { échouer ErreurImagePosix.ArgumentsInvalides }
+    chemin.vers_cstr()
+}
+
+((( Résout les offsets à l'adresse actuelle du tampon juste avant exec. Ainsi
+    un déplacement ou une copie d'ImagePosix ne laisse pas de pointeurs périmés.
+    La table préallouée appartient à cette image ; réserver une image par enfant. )))
+fonc std_proc_table(mut image: ImagePosix) : bool {
+    fixe n = image.offsets.longueur()
+    fixe a = image.nombre_args
+    si a == 0 ou a > n ou image.table.longueur() != n + 2 ou image.octets.est_vide() { rendre ❌ }
+    si image.octets[image.octets.longueur() - 1] != 0 { rendre ❌ }
+    fixe base = image.octets.comme_ptr().comme_adresse()
+    fixe table = image.table.comme_ptr_mut()
+    pour i dans 0..n {
+        fixe off = image.offsets[i]
+        si off >= image.octets.longueur() { rendre ❌ }
+        fixe index = si i < a { i } sinon { i + 1 }
+        non_sûr { table.décaler(index).écrire(base.décaler_octets(off)) }
+    }
+    non_sûr {
+        table.décaler(a).écrire(Adresse.nulle())
+        table.décaler(n + 1).écrire(Adresse.nulle())
+    }
+    ✅
+}
+
+fonc posix_exécuter_image(chemin: Liste[n8], mut image: ImagePosix) : e64 {
+    si chemin.longueur() < 2 ou chemin[chemin.longueur() - 1] != 0 { rendre -22 }
+    pour i dans 0..(chemin.longueur() - 1) {
+        si chemin[i] == 0 { rendre -22 }
+    }
+    si non std_proc_table(mut image) { rendre -22 }
+    fixe nr: e64 = si std_linux_est_arm() { 221 } sinon { 59 }
+    non_sûr {
+        fixe p = image.table.comme_ptr()
+        Sys.appel_système(nr, chemin.comme_ptr().comme_adresse(), p.comme_adresse(), p.décaler(image.nombre_args + 1).comme_adresse())
+    }
+}
+
+((( execveat(fd, "", argv, envp, AT_EMPTY_PATH). Aucun repli par nom. )))
+fonc posix_exécuter_fd(fd: e32, mut image: ImagePosix) : e64 {
+    si non std_proc_table(mut image) { rendre -22 }
+    fixe vide: [n8; 1] = [0; 1]
+    fixe nr: e64 = si std_linux_est_arm() { 281 } sinon { 322 }
+    non_sûr {
+        fixe p = image.table.comme_ptr()
+        Sys.appel_système(nr, fd, vide.comme_ptr().comme_adresse(), p.comme_adresse(), p.décaler(image.nombre_args + 1).comme_adresse(), 0x1000)
+    }
+}

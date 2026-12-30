@@ -1,0 +1,33 @@
+importer "std/posix/descripteurs.clr"
+
+fonc principal() : e64 {
+    fixe dir = posix_ouvrir_at(POSIX_AT_FDCWD, ".", POSIX_LECTURE | posix_drapeau_dossier(), 0)
+    si dir < 0 { rendre 1 }
+    fixe fd = posix_ouvrir_enfant(dir, "fichier", POSIX_LECTURE_ECRITURE | POSIX_CREER | POSIX_EXCLUSIF, 384)
+    si fd < 0 ou posix_drapeaux_fd(fd) != 1 { rendre 2 }
+    si posix_ouvrir_enfant(dir, "../autre", POSIX_LECTURE, 0) != -22 { rendre 3 }
+    si posix_ouvrir_enfant(dir, "fichier\0bad", POSIX_LECTURE, 0) != -22 { rendre 4 }
+    fixe w = posix_ecrire_tout(fd, "a\0z")
+    si w.code != 0 ou w.octets != 3 { rendre 5 }
+    fixe autre = posix_ouvrir_enfant(dir, "fichier", POSIX_LECTURE, 0)
+    si autre < 0 { rendre 6 }
+    si posix_verrouiller(fd, POSIX_VERROU_EXCLUSIF) != 0 { rendre 7 }
+    si posix_verrouiller(autre, POSIX_VERROU_EXCLUSIF | POSIX_VERROU_SANS_ATTENTE) != -11 { rendre 8 }
+    si posix_verrouiller(fd, POSIX_DEVERROUILLER) != 0 { rendre 9 }
+    var met = PosixStat(mode: 0, uid: 0, gid: 0, liens: 0, inode: 0, taille: 0)
+    si posix_stat_fd(fd, mut met) != 0 ou met.taille != 3 ou (met.mode & 0xf1ff) != 0x8180 { rendre 10 }
+    si posix_lstat_at(dir, "lien", mut met) != 0 ou (met.mode & 0xf000) != 0xa000 { rendre 11 }
+    si posix_ouvrir_enfant(dir, "lien", POSIX_LECTURE, 0) != -40 { rendre 12 }
+    var buf: Liste[n8] = [0, 0, 0, 0]
+    si posix_lire(autre, mut buf) != 3 ou buf[0] != 97 ou buf[1] != 0 ou buf[2] != 122 { rendre 13 }
+    si posix_lire(autre, mut buf) != 0 { rendre 14 }
+    fixe copie_fd = posix_dupliquer_fd(fd, 8)
+    si copie_fd < 8 ou posix_drapeaux_fd(copie_fd) != 1 { rendre 15 }
+    si posix_fermer(copie_fd) != 0 ou posix_fermer(copie_fd) != -9 { rendre 16 }
+    fixe e = posix_ecrire_tout(-1, "x")
+    si e.code != -9 ou e.octets != 0 { rendre 17 }
+    si posix_fermer(autre) != 0 ou posix_fermer(fd) != 0 ou posix_fermer(dir) != 0 { rendre 18 }
+    si posix_stat_fd(-100, mut met) != -9 { rendre 19 }
+    si posix_drapeaux_ouverture(-1) != -9 { rendre 20 }
+    0
+}

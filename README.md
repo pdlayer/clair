@@ -93,54 +93,92 @@ fonc principal() : e64 {
 
 ## Utilisation
 
+Le fichier `./clair` suivi par Git est une amorce historique Mach-O x86_64. Recompiler les sources avant d'utiliser les nouvelles fonctionnalités : `make bootstrap` produit le point fixe dans `build/s3/clair` sans remplacer l’amorce. Sur un autre système, fournir une amorce native compatible (`make bootstrap BOOTSTRAP=/chemin/vers/clair`). Les exemples suivants utilisent le compilateur reconstruit depuis la racine du dépôt.
+
 ```sh
 # Exécutable natif (cible par défaut détectée via Sys.os())
-./clair compiler fichier.clr -o sortie
-./clair compiler fichier.clr -o sortie --vérifier-mémoire
+./build/s3/clair compiler fichier.clr -o sortie
+./build/s3/clair compiler fichier.clr -o sortie --vérifier-mémoire
 
 # Compilation croisée
-./clair compiler fichier.clr -o sortie --cible x86_64-linux
-./clair compiler fichier.clr -o sortie-linux-arm64 --cible aarch64-linux
-./clair compiler fichier.clr -o sortie-macos-arm64 --cible aarch64-macos
-./clair compiler fichier.clr -o sortie-android --cible aarch64-android
-./clair compiler fichier.clr -o sortie-arm64.exe --cible aarch64-windows
-./clair compiler fichier.clr -o sortie-aarch64-freebsd --cible aarch64-freebsd
-./clair compiler fichier.clr -o sortie-x86_64-android --cible x86_64-android
-./clair compiler fichier.clr -o sortie-x86_64-netbsd --cible x86_64-netbsd
-./clair compiler fichier.clr -o sortie-x86_64-openbsd --cible x86_64-openbsd
-./clair compiler fichier.clr -o sortie --cible x86_64-freebsd
-./clair compiler fichier.clr -o sortie.exe --cible x86_64-windows
+./build/s3/clair compiler fichier.clr -o sortie --cible x86_64-linux
+./build/s3/clair compiler fichier.clr -o sortie-linux-arm64 --cible aarch64-linux
+./build/s3/clair compiler fichier.clr -o sortie-macos-arm64 --cible aarch64-macos
+./build/s3/clair compiler fichier.clr -o sortie-android --cible aarch64-android
+./build/s3/clair compiler fichier.clr -o sortie-arm64.exe --cible aarch64-windows
+./build/s3/clair compiler fichier.clr -o sortie-aarch64-freebsd --cible aarch64-freebsd
+./build/s3/clair compiler fichier.clr -o sortie-x86_64-android --cible x86_64-android
+./build/s3/clair compiler fichier.clr -o sortie-x86_64-netbsd --cible x86_64-netbsd
+./build/s3/clair compiler fichier.clr -o sortie-x86_64-openbsd --cible x86_64-openbsd
+./build/s3/clair compiler fichier.clr -o sortie --cible x86_64-freebsd
+./build/s3/clair compiler fichier.clr -o sortie.exe --cible x86_64-windows
 
 # Bibliothèques partagées (Mach-O .dylib / ELF64 .so / PE32+ .dll)
-./clair compiler bib.clr -o libbib.dylib --dylib [--nom-install <nom>]
-./clair compiler bib.clr -o libbib.so --cible x86_64-linux --so [--soname <nom>]
-./clair compiler bib.clr -o libbib.so --cible x86_64-freebsd --so [--soname <nom>]
-./clair compiler bib.clr -o bib.dll --cible x86_64-windows --dll
-./clair compiler prog.clr -o prog -L <dossier> -l <bib>
+./build/s3/clair compiler bib.clr -o libbib.dylib --dylib [--nom-install <nom>]
+./build/s3/clair compiler bib.clr -o libbib.so --cible x86_64-linux --so [--soname <nom>]
+./build/s3/clair compiler bib.clr -o libbib.so --cible x86_64-freebsd --so [--soname <nom>]
+./build/s3/clair compiler bib.clr -o bib.dll --cible x86_64-windows --dll
+./build/s3/clair compiler prog.clr -o prog -L <dossier> -l <bib>
 
 # Analyse sans génération de binaire
-./clair vérifier fichier.clr [--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-netbsd|x86_64-openbsd|x86_64-windows>]
+./build/s3/clair vérifier fichier.clr [--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-netbsd|x86_64-openbsd|x86_64-windows>]
 ```
 
 Lancer l'exemple complet :
 
 ```sh
-./clair compiler examples/calculatrice.clr -o /tmp/calculatrice --vérifier-mémoire
+./build/s3/clair compiler examples/calculatrice.clr --std std -o /tmp/calculatrice --vérifier-mémoire
 /tmp/calculatrice
 ```
 
-L'aide CLI s'affiche sans arguments (`./clair`).
+L'aide CLI s'affiche sans arguments (`./build/s3/clair`).
 
 ### Bibliothèque standard
 
-Importer la [bibliothèque standard](std/README.md) avec `importer "std/std.clr"` ou choisir les modules utiles :
+Importer la [bibliothèque standard](std/README.md) avec `importer "std/std.clr"` ou choisir les modules utiles.
 
-- **Texte & nombres** : `std/texte.clr`, `std/octets.clr`, `std/nombres.clr`.
-- **Chemins** : `std/chemin.clr` (POSIX et Windows : `/`, `\`, lettres de lecteur `C:\`, chemins UNC `\\serveur\partage`).
-- **Système & I/O** : `std/fichier.clr`, `std/dossier.clr`, `std/processus.clr`, `std/reseau.clr`, `std/http.clr`, `std/environnement.clr`, `std/identite.clr`, `std/materiel.clr`, `std/terminal.clr`, `std/temps.clr`, `std/aleatoire.clr`.
-- **Utilitaires** : `std/maths.clr` (sans `libm`), `std/table.clr` (SipHash-2-4 à clé aléatoire), `std/motif.clr` (NFA regex, DSL lisible & glob), `std/encodage.clr` (Base64/Hex/URL), `std/date.clr` (UTC & ISO-8601), `std/cli.clr`, `std/csv.clr`, `std/toml.clr`, `std/crypto.clr` (SHA-256/512/1, SipHash-2-4, HMAC, HKDF, PBKDF2, ChaCha20-Poly1305), `std/json.clr` (JSON & JSONC), `std/zlib.clr` *(opt-in)*.
+Les modules sont classés par domaine : [texte](std/texte/), [fichiers](std/fichiers/), [système](std/systeme/), [données](std/donnees/), [réseau](std/reseau/), [calcul](std/calcul/) et [sécurité](std/securite/). Par exemple, `importer "std/fichiers/chemin.clr"` charge les opérations de chemin POSIX et Windows. Les anciens imports plats comme `std/chemin.clr` restent compatibles. La liaison à zlib (`std/donnees/zlib.clr`) reste facultative.
 
-Garder le dossier `std` à côté de `clair` ou passer `--std <dossier>` à `compiler` et `vérifier`. Dans un import, `{os}` est remplacé par `macos`, `linux`, `android`, `freebsd`, `netbsd`, `openbsd` ou `windows` selon la cible. Par exemple, `importer "std/os/{os}/materiel.clr"` charge uniquement l'implémentation correspondant à `--cible`.
+Garder le dossier `std` à côté de l’exécutable Clair ou passer `--std <dossier>` à `compiler` et `vérifier` (avec `build/s3/clair`, utiliser `--std std` depuis la racine). Dans un import, `{os}` est remplacé par `macos`, `linux`, `android`, `freebsd`, `netbsd`, `openbsd` ou `windows` selon la cible. Par exemple, `importer "std/os/{os}/materiel.clr"` charge uniquement l'implémentation correspondant à `--cible`.
+
+### Modules et facettes
+
+Un module déclare son interface publique par **facettes**. Une facette est un ensemble nommé de déclarations autorisées à l'importation, pas une copie du module ni un objet à l'exécution.
+
+```clair
+((( compteur.clr )))
+module compteur
+
+facette lecture { courant }
+facette écriture { incrémenter }
+
+statique mut valeur: e64 = 0
+fonc courant() : e64 { valeur }
+fonc incrémenter(delta: e64) { valeur += delta }
+```
+
+```clair
+((( principal.clr )))
+importer "compteur.clr".lecture comme Lecture
+importer "compteur.clr".écriture comme Ecriture
+
+fonc principal() : e64 {
+    Ecriture.incrémenter(42)
+    afficher(Lecture.courant()) ((( 42 )))
+    0
+}
+```
+
+- `module Nom` est la première déclaration du fichier. Les blocs `facette nom { ... }` déclarent les membres visibles ; un nom peut apparaître dans plusieurs facettes.
+- Les autres déclarations restent privées, même si elles sont nécessaires à l'implémentation des fonctions publiques. Les alias sont locaux au fichier importateur. Une facette ne réexporte pas implicitement les imports du module.
+- Deux alias du même fichier partagent les identités des types, fonctions et statiques. Deux fichiers différents gardent des identités distinctes, même si leurs membres portent les mêmes noms.
+- Les membres s'emploient avec le préfixe de l'alias : `Alias.f(...)`, `Alias.Constante`, `Alias.Type` pour un type, `Alias.Type(...)` pour un constructeur. Les déclarations génériques conservent leurs arguments de type, comme `Alias.Type[T]` et `Alias.f[Autre.Type](...)`. Les constantes de taille de tableau `[n8; Alias.TAILLE]` et les unités qualifiées `f64[Alias.unité]` sont utilisables dans le code qui les importe.
+- Une facette inexistante, un membre privé, un conflit d'alias et un import direct sans facette d'un module sont des erreurs de compilation, signalées également par `vérifier`. Les alias ne peuvent pas être masqués par des variables, paramètres ou paramètres génériques locaux.
+- Les déclarations internes d'un même module doivent avoir des noms distincts : les surcharges de nom dans un module ne sont pas admises. Un appel sous forme de méthode (UFCS) qui entre en collision avec une méthode intégrée, par exemple `s.longueur()` lorsqu'une fonction `longueur` est déclarée dans le même module, est refusé. Utiliser l'appel explicite `longueur(s)` pour désigner la fonction du module.
+- Les facettes contrôlent les noms accessibles dans le code Clair, et non les symboles de liaison de l'ABI C. Les noms des fonctions exportées en C doivent donc rester uniques entre tous les fichiers du programme.
+- Les fichiers sans `module` conservent les imports historiques `importer "fichier.clr"` : leurs déclarations partagent la portée globale, comme la bibliothèque standard actuelle. Les chemins relatifs et le préfixe `std/` restent inchangés.
+
+Exemple complet : [`examples/facettes/`](examples/facettes/). On peut le compiler avec `./build/s3/clair compiler examples/facettes/principal.clr -o demo`.
 
 ## Tour des fonctionnalités
 
@@ -304,8 +342,8 @@ La borne inclut le cadre aligné, les registres sauvegardés, les temporaires, l
 Pour comparer deux cibles, utiliser le même fichier avec `--cible`.
 
 ```sh
-./clair vérifier tests/e2e/contrats_cout.clr --cible x86_64-linux
-./clair vérifier tests/e2e/contrats_cout.clr --cible aarch64-macos
+./build/s3/clair vérifier tests/e2e/contrats_cout.clr --cible x86_64-linux
+./build/s3/clair vérifier tests/e2e/contrats_cout.clr --cible aarch64-macos
 ```
 
 ### UFCS pur & pipelines (`|>`)
@@ -368,7 +406,7 @@ source.clr
 
 Dossiers du dépôt :
 
-- `clair` — binaire bootstrap auto-hébergé (point fixe de `src/principal.clr`).
+- `clair` — amorce bootstrap Mach-O x86_64 suivie par Git ; `build/s3/clair` est le compilateur reconstruit à partir des sources actuelles.
 - `Makefile` — raccourcis `make test`, `make bootstrap`, `make cross`, `make clean`.
 - `.gitignore` — ignore les artefacts temporaires (`build/`, `.DS_Store`, binaires de sortie).
 - `.gitattributes` — fins de ligne LF, classification `linguist-language=Clair` et binaires.
@@ -378,7 +416,7 @@ Dossiers du dépôt :
 - `examples/` — `calculatrice.clr`.
 - `tests/` — suite autonome sans dépendance externe.
 
-Reproduire le point fixe (3 étapes) via `make bootstrap`, ou manuellement :
+Reproduire le point fixe courant (3 étapes) via `make bootstrap` — sans modifier l’amorce suivie —, ou manuellement (sur macOS x86_64 avec l’amorce du dépôt) :
 
 ```sh
 mkdir -p build/s1 build/s2 build/s3
@@ -391,7 +429,7 @@ shasum -a 256 build/s1/clair build/s2/clair build/s3/clair
 
 > Le nom de sortie `clair` doit rester identique dans chaque répertoire : l'identifiant Mach-O intégré dépend du nom de base du fichier.
 
-Point fixe actuel (`./clair`) :
+SHA-256 de l’amorce suivie par Git (`./clair`), vérifié en CI :
 
 ```text
 4d005d5473eb0aceac3e4328799cf1c1b3dd09efb85a6df68a7169eaf0d4c9c0
@@ -400,37 +438,46 @@ Point fixe actuel (`./clair`) :
 ## Suite de tests
 
 ```sh
+# Construit ou actualise build/s3/clair, puis teste les sources actuelles :
+make test
+# Sur Linux ou une autre architecture, à partir d’une amorce native compatible :
+make test BOOTSTRAP=/chemin/vers/clair
+# Pour tester explicitement un compilateur déjà reconstruit :
+make test CLAIR=/chemin/vers/clair
+# Script autonome après make bootstrap :
 ./tests/run.sh
-# ou avec un autre binaire :
-CLAIR=/chemin/vers/clair ./tests/run.sh
 ```
+
+La suite complète s’exécute nativement sur macOS et Linux (avec Python 3 et zlib). Les tests FFI utilisent des bibliothèques natives. Les empreintes SHA-256 des signatures Mach-O AArch64 croisées sont contrôlées sur les deux systèmes ; les validations supplémentaires par `codesign` ne sont effectuées que sur macOS.
 
 | Suite | Cas | Couverture |
 | --- | ---: | --- |
-| `compile-fail` | 172 | Diagnostics `E0001`–`E0312` (`E0010` incl. `sédénion`/`appel_système`, `E0110`, `E0220`, `E0230` incl. `belnap`, `E0260`–`E0266`, `E0270`–`E0277`, `E0280`–`E0281`, `E0285`–`E0286`, `E0290`–`E0292`, `E0306`–`E0312`) |
+| `compile-fail` | 175 | Diagnostics `E0001`–`E0312` (`E0010` incl. `sédénion`/`appel_système`, `E0110`, `E0220`, `E0230` incl. `belnap`, `E0260`–`E0266`, `E0270`–`E0277`, `E0280`–`E0281`, `E0285`–`E0286`, `E0290`–`E0292`, `E0306`–`E0312`) |
+| `diagnostics` | 1 | Emplacements Unicode, imports imbriqués et génériques |
+| `facettes` | 1 | 41 cas de visibilité, identités, génériques, diagnostics et compilation croisée sur 12 cibles |
 | `contrats` | 1 | Vérification et compilation sur 12 cibles (incl. `visages`), exports C, allocations, copies et budgets de pile à l’octet près |
-| `e2e` | 47 | Exécution avec `--vérifier-mémoire` (`libre`, UFCS/`|>`, motifs d'octets, `unité`, `belnap`, `flou`, tour Cayley–Dickson 2D→64D incl. `trigintaduonion`/`sexagintaquatornion`/`.paire`, ombres & cristaux sous `@sans_évasion`, `visages`, `const`/`statique`/`[T; N]`/`uname`, `Sys.os()`/`Sys.arch()`, `std` incl. chemins POSIX & Windows, `motif`/DSL/`glob`, `encodage`/`date`/`cli`/`csv`/`toml`, `aleatoire`/`fichier`/`dossier` v2/`processus`/`reseau`/`http` durci, `maths` pur sans `libm`, `crypto` RFC + `table` SipHash-2-4, fuzzing des parseurs, JSON/zlib, FFI) |
+| `e2e` | 51 | Exécution avec `--vérifier-mémoire` (`libre`, UFCS/`|>`, motifs d'octets, `unité`, `belnap`, `flou`, tour Cayley–Dickson 2D→64D incl. `trigintaduonion`/`sexagintaquatornion`/`.paire`, ombres & cristaux sous `@sans_évasion`, `visages`, `const`/`statique`/`[T; N]`/`uname`, `Sys.os()`/`Sys.arch()`, `std` incl. chemins POSIX & Windows, `motif`/DSL/`glob`, `encodage`/`date`/`cli`/`csv`/`toml`, `aleatoire`/`fichier`/`dossier` v2/`processus`/`reseau`/`http` durci, `maths` pur sans `libm`, `crypto` RFC + `table` SipHash-2-4, fuzzing des parseurs, JSON/zlib, FFI) |
 | `paniques` | 14 | Débordement, division par zéro, hors limites (listes et `[T; N]`), conversions invalides sur `libre`, paniques de `visages` |
 | `v02` | 1 | Multi-fichiers (`importer`, `Fichier`, `Sys`, arguments CLI) |
 | `calculatrice` | 1 | `examples/calculatrice.clr` |
-| `signature Mach-O` | 1 | Validation `codesign --verify` |
-| `ffi bidirectionnel` | 1 | `MH_DYLIB` signée, liaison `-L`/`-l`, `dlopen`/`dlsym` |
+| `exécutable natif` | 1 | Exécution, validation `codesign --verify` sur macOS |
+| `ffi bidirectionnel` | 1 | `MH_DYLIB` signée sur macOS ou `.so` Linux, liaison `-L`/`-l`, `dlopen`/`dlsym` |
 | `cible Linux x86_64` | 1 | ELF64 PIE, `.so`, `DT_HASH`, `DT_RELA`, `DT_SONAME`, `DT_RUNPATH`, `.data`, auto-hébergement croisé |
 | `AArch64 Linux, macOS, Android, FreeBSD et Windows + x86_64 Android, NetBSD et OpenBSD` | 8 | Exécutables, bibliothèques, imports, relocalisations ELF, signatures Mach-O et imports UCRT |
 | `cible FreeBSD x86_64` | 1 | ELF64 FreeBSD (`EI_OSABI=9`, `PT_NOTE`, `/libexec/ld-elf.so.1`, `libc.so.7`, `environ`), `.so`, auto-hébergement croisé |
 | `cible Windows x86_64` | 1 | PE32+ `.exe`/`.dll`, IDT/ILT/IAT, Export Directory triée, Win64 ABI, auto-hébergement croisé |
 | `std` | 1 | Imports, fichiers binaires, flux, variables absentes et vides (4 cibles) |
-| `std complet` | 1 | `std/std.clr` complet + `std/zlib.clr` (macOS + Linux + FreeBSD + Windows) |
+| `std complet` | 1 | `std/std.clr` complet + `std/donnees/zlib.clr` (macOS + Linux + FreeBSD + Windows) |
 | `auto-hébergement` | 1 | Bootstrap `clair -> clair2 -> clair3` avec `clair2 == clair3` |
-| **Total** | **252** | **252/252** |
+| **Total** | **261** | 261 cas de la suite (dont les groupes diagnostics et facettes) |
 
 ### Fuzzing et CI
 
 - **Fuzzer des parseurs (`make fuzz`)** : exécute `tests/fuzz.clr` compilé avec `--vérifier-mémoire` (`FUZZ_ITERS=5000` par défaut, graine CSPRNG ou explicite en second argument) sur les 7 parseurs (`json`, `toml`, `csv`, `encodage`/`url`, `date`, `motif`/`motif_lisible`/`glob`, `http`). Une version déterministe (`tests/e2e/std_fuzz_parseurs.clr`) est intégrée directement à `make test`, et les parseurs récursifs bornent leur profondeur (`JSON: 128`, `TOML: 64`, `Motif: 64`).
 - **CI multi-OS (`.github/workflows/ci.yml`)** :
-  - `macos-15-intel` : hygiène (`std/` sans bannières, SHA-256 bootstrap), `make test`, `make fuzz` et compilation croisée des binaires Linux/ARM64/Windows.
-  - `ubuntu-latest` (`x86_64-linux`) : bootstrap natif `s2 == s3`, contrôle d'absence de `libm`, tests e2e (incl. syscalls Linux et boucle TCP réelle) et fuzzing natif.
-  - `macos-15` (`aarch64-macos`) : bootstrap natif `s2 == s3`, `codesign --verify --strict`, tests e2e et fuzzing natif.
+  - `macos-15-intel` : hygiène (`std/` sans bannières, SHA-256 amorce), bootstrap natif `s2 == s3`, `make test` et `make fuzz` avec le compilateur reconstruit et compilation croisée des binaires Linux/ARM64/Windows.
+  - `ubuntu-latest` (`x86_64-linux`) : bootstrap natif `s2 == s3`, contrôle d'absence de `libm`, tests e2e (incl. syscalls Linux et boucle TCP réelle), diagnostics, facettes et fuzzing natif.
+  - `macos-15` (`aarch64-macos`) : bootstrap natif `s2 == s3`, `codesign --verify --strict`, tests e2e, diagnostics, facettes et fuzzing natif.
   - `windows-latest` (`x86_64-windows`) : bootstrap natif PE32+ `s2 == s3`, tests e2e portables et fuzzing natif.
   - Campagne de fuzzing prolongée (`FUZZ_ITERS=25000`) chaque lundi (`schedule`).
 

@@ -1,0 +1,15 @@
+module relai
+
+importer "../compteur.clr".lecture comme Source
+importer "../autre.clr".lecture comme Autre
+
+facette API {
+    depuis
+    depuis_autre
+}
+
+fonc depuis() : Source.Valeur {
+    Source.Valeur(n: Source.lire())
+}
+
+fonc depuis_autre() : e64 { Autre.lire() }

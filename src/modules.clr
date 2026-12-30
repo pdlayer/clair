@@ -1,0 +1,231 @@
+((( Chargement des fichiers, résolution des importations et des facettes.
+    Seules les déclarations réécrites rejoignent le Programme global. )))
+importer "parser.clr"
+importer "namespaces.clr"
+importer "canonique/{os}.clr"
+
+forme ModuleCharge {
+    chemin: Chaîne
+    est_module: bool
+    facettes: Liste[FacetteDef]
+    propres: Liste[Chaîne]
+    internes: Liste[Chaîne]
+}
+
+fonc module_nom_interne(id: n64, nom: Chaîne) : Chaîne {
+    ((( # n'est jamais un caractère d'identifiant dans la source. )))
+    var res = "#m"
+    res.pousser(n64_vers_chaine(id))
+    res.pousser("#")
+    pour i dans 0..nom.longueur() { res.pousser(hex_octet(nom.octet(i))) }
+    res
+}
+
+fonc module_declarer(mut noms: Liste[Chaîne], nom: Chaîne, loc: Emplacement) : ErreurCompil!rien {
+    si contient_chaine(noms, nom) ou est_nom_type_primitif(nom) {
+        var msg = "nom de déclaration en conflit dans le module : "
+        msg.pousser(nom)
+        signaler_erreur_a(loc, "E0331", msg)
+        ⚠️ ErreurCompil.Typage
+    }
+    noms.pousser(nom.cloner())
+}
+
+fonc module_collecter(f: FichierAnalyse) : ErreurCompil!Liste[Chaîne] {
+    var noms: Liste[Chaîne] = []
+    pour el dans f.elements {
+        selon el {
+            Element.ElFonction(v) -> essayer module_declarer(mut noms,v.nom,v.origine)
+            Element.ElStruct(v) -> essayer module_declarer(mut noms,v.nom,v.origine)
+            Element.ElEnum(v) -> essayer module_declarer(mut noms,v.nom,v.origine)
+            Element.ElGlobale(v) -> essayer module_declarer(mut noms,v.nom,v.origine)
+            Element.ElUnite(v) -> essayer module_declarer(mut noms,v.nom,v.origine)
+            Element.ElErreur(v) -> essayer module_declarer(mut noms,v.nom,f.origine_module)
+            Element.ElExterneBloc(v) -> {
+                pour ef dans v.fonctions { essayer module_declarer(mut noms,ef.nom,ef.origine) }
+            }
+            _ -> {}
+        }
+    }
+    pour fct dans f.facettes {
+        pour membre dans fct.membres {
+            si non contient_chaine(noms,membre) {
+                var msg = "membre de facette non déclaré dans ce module : "
+                msg.pousser(membre)
+                signaler_erreur_a(fct.origine,"E0331",msg)
+                ⚠️ ErreurCompil.Typage
+            }
+        }
+    }
+    noms
+}
+
+fonc module_noms_locaux(f: FichierAnalyse) : Liste[Chaîne] {
+    var noms: Liste[Chaîne] = []
+    pour el dans f.elements {
+        selon el {
+            Element.ElFonction(v) -> noms.pousser(v.nom.cloner())
+            Element.ElStruct(v) -> noms.pousser(v.nom.cloner())
+            Element.ElEnum(v) -> noms.pousser(v.nom.cloner())
+            Element.ElGlobale(v) -> noms.pousser(v.nom.cloner())
+            Element.ElUnite(v) -> noms.pousser(v.nom.cloner())
+            Element.ElErreur(v) -> noms.pousser(v.nom.cloner())
+            Element.ElExterneBloc(v) -> { pour ef dans v.fonctions { noms.pousser(ef.nom.cloner()) } }
+            _ -> {}
+        }
+    }
+    noms
+}
+
+fonc module_ajouter_alias(mut espace: EspaceNoms, cible: ModuleCharge, imp: ImportModule, noms_locaux: Liste[Chaîne]) : ErreurCompil!rien {
+    selon imp.facette {
+        Présent(nom) -> {
+            si non cible.est_module {
+                signaler_erreur_a(imp.origine,"E0332","une importation de facette exige un fichier module")
+                ⚠️ ErreurCompil.Typage
+            }
+            fixe alias = selon imp.pseudonyme {
+                Présent(a) -> a.cloner()
+                _ -> {
+                    signaler_erreur_a(imp.origine,"E0331","alias de facette manquant")
+                    ⚠️ ErreurCompil.Typage
+                }
+            }
+            si contient_chaine(espace.alias,alias) ou contient_chaine(noms_locaux,alias) ou est_nom_type_primitif(alias) ou alias == "Sys" {
+                var msg = "alias de facette en conflit : "
+                msg.pousser(alias)
+                signaler_erreur_a(imp.origine,"E0331",msg)
+                ⚠️ ErreurCompil.Typage
+            }
+            pour facette dans cible.facettes {
+                si facette.nom == nom {
+                    espace.alias.pousser(alias.cloner())
+                    pour membre dans facette.membres {
+                        pour i dans 0..cible.propres.longueur() {
+                            si cible.propres[i] == membre {
+                                var qualifie = alias.cloner()
+                                qualifie.pousser(".")
+                                qualifie.pousser(membre)
+                                espace.qualifiés.pousser(qualifie)
+                                espace.cibles.pousser(cible.internes[i].cloner())
+                            }
+                        }
+                    }
+                    rendre
+                }
+            }
+            var msg = "facette inconnue : "
+            msg.pousser(nom)
+            signaler_erreur_a(imp.origine,"E0332",msg)
+            ⚠️ ErreurCompil.Typage
+        }
+        _ -> {
+            si cible.est_module {
+                signaler_erreur_a(imp.origine,"E0332","un module doit être importé par une facette et un alias")
+                ⚠️ ErreurCompil.Typage
+            }
+        }
+    }
+}
+
+fonc module_charge(
+    chemin: Chaîne, dossier_std: Chaîne, plateforme: Cible,
+    mut modules: Liste[ModuleCharge], mut out: Liste[Element], origine_import: Emplacement
+) : ErreurCompil!n64 {
+    fixe cle = selon chemin_canonique(chemin) {
+        Présent(c) -> c.cloner()
+        _ -> {
+            var msg = "impossible de lire le fichier '"
+            msg.pousser(chemin)
+            msg.pousser("'")
+            signaler_erreur_a(origine_import,"E0021",msg)
+            ⚠️ ErreurCompil.EntreeSortie
+        }
+    }
+    pour i dans 0..modules.longueur() {
+        si modules[i].chemin == cle { rendre i }
+    }
+    fixe src = Fichier.lire(chemin) attraper _ {
+        var msg = "impossible de lire le fichier '"
+        msg.pousser(chemin)
+        msg.pousser("'")
+        signaler_erreur_a(origine_import,"E0021",msg)
+        ⚠️ ErreurCompil.EntreeSortie
+    }
+    fixe toks = essayer lexer_source(src,chemin)
+    var p = parseur_nouveau(toks,chemin)
+    fixe f = essayer p.parse_programme()
+    fixe id = modules.longueur()
+    fixe est_module = f.nom_module.état() == ✅
+    fixe locaux = module_noms_locaux(f)
+    var propres: Liste[Chaîne] = []
+    si est_module { propres = essayer module_collecter(f) }
+    var internes: Liste[Chaîne] = []
+    pour n dans propres { internes.pousser(module_nom_interne(id,n)) }
+    modules.pousser(ModuleCharge(chemin: cle.cloner(),est_module: est_module,facettes: f.facettes.cloner(), propres: propres.cloner(), internes: internes.cloner()))
+    var espace = EspaceNoms(propres: propres,internes: internes,qualifiés: Liste.nouvelle(),cibles: Liste.nouvelle(),alias: Liste.nouvelle())
+    ((( Le préfixe Win32 étendu renvoyé par GetFinalPathNameByHandle
+        interdit les composants "." / ".." et les séparateurs mixtes.
+        Sur Windows, garder le chemin demandé pour les imports relatifs ;
+        la clé de déduplication reste le chemin final de la poignée. )))
+    fixe dos = dossier_parent(si Sys.os() == "windows" { chemin } sinon { cle })
+    pour imp dans f.imports {
+        fixe rel = chemin_import(imp.chemin,plateforme)
+        fixe chemin_dep = si rel.longueur() >= 4 et rel.tranche(0,4) == "std/" {
+            joindre_chemin(dossier_std,rel.tranche(4,rel.longueur()))
+        } sinon { joindre_chemin(dos,rel) }
+        fixe dep = essayer module_charge(chemin_dep,dossier_std,plateforme,mut modules,mut out,imp.origine)
+        essayer module_ajouter_alias(mut espace,modules[dep],imp,locaux)
+    }
+    si est_module ou non espace.alias.est_vide() {
+        fixe qualifiés = essayer qualifier_elements(espace,f.elements)
+        pour el dans qualifiés { out.pousser(el.cloner()) }
+    } sinon {
+        pour el dans f.elements { out.pousser(el.cloner()) }
+    }
+    id
+}
+
+fonc charger_programme_complet(chemin: Chaîne,dossier_std: Chaîne,plateforme: Cible) : ErreurCompil!Programme {
+    var modules: Liste[ModuleCharge] = []
+    var els: Liste[Element] = []
+    fixe _ = essayer module_charge(chemin,dossier_std,plateforme,mut modules,mut els,emplacement_vide())
+    var exports: Liste[Chaîne] = []
+    pour el dans els {
+        selon el {
+            Element.ElFonction(f) -> {
+                si f.est_externe_c {
+                    fixe n = selon f.nom_export_c {
+                        Présent(nom) -> nom.cloner()
+                        _ -> f.nom.cloner()
+                    }
+                    si contient_chaine(exports,n) {
+                        var msg = "symbole exporté C déclaré plusieurs fois : "
+                        msg.pousser(n)
+                        signaler_erreur_a(f.origine,"E0331",msg)
+                        ⚠️ ErreurCompil.Typage
+                    }
+                    exports.pousser(n)
+                }
+            }
+            _ -> {}
+        }
+    }
+    Programme(elements: els)
+}
+
+fonc programme_contient_modules(prog: Programme) : bool {
+    pour el dans prog.elements {
+        selon el {
+            Element.ElFonction(v) -> { si est_nom_module_interne(v.nom) { rendre ✅ } }
+            Element.ElStruct(v) -> { si est_nom_module_interne(v.nom) { rendre ✅ } }
+            Element.ElEnum(v) -> { si est_nom_module_interne(v.nom) { rendre ✅ } }
+            Element.ElGlobale(v) -> { si est_nom_module_interne(v.nom) { rendre ✅ } }
+            Element.ElUnite(v) -> { si est_nom_module_interne(v.nom) { rendre ✅ } }
+            Element.ElErreur(v) -> { si est_nom_module_interne(v.nom) { rendre ✅ } }
+            Element.ElExterneBloc(v) -> { pour f dans v.fonctions { si est_nom_module_interne(f.nom) { rendre ✅ } } }
+            _ -> {}
+        }
+    }
+    ❌
+}

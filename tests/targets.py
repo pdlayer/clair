@@ -1,5 +1,7 @@
 """Vérifie les exécutables et bibliothèques croisés sans dépendance externe."""
 from pathlib import Path
+import hashlib
+import platform
 import struct
 import subprocess
 import sys
@@ -79,10 +81,36 @@ def macho(data, library):
             assert (vm | length | fileoff) % 16384 == 0
         offset += size
     assert 0x1D in commands and 0x80000034 in commands
+    verify_macho_hashes(data, commands[0x1D])
     if not library:
         entry = struct.unpack_from("<Q", data, commands[0x80000028]+8)[0]
         assert struct.unpack_from("<I", data, entry)[0] == 0xA9BF7BFD
     assert b"$INODE64" not in data
+
+
+def verify_macho_hashes(data, signature_command):
+    """Vérifie la signature ad-hoc du Mach-O même hors de macOS."""
+    offset, size = struct.unpack_from("<II", data, signature_command+8)
+    assert offset + size == len(data)
+    magic, length, count, slot, directory = struct.unpack_from(">5I", data, offset)
+    assert (magic, length, count, slot) == (0xFADE0CC0, size, 1, 0)
+    assert directory >= 20 and directory < size
+    start = offset + directory
+    magic, length, version, flags, hashes, ident, special_slots, slots, limit = (
+        struct.unpack_from(">9I", data, start))
+    assert magic == 0xFADE0C02 and version >= 0x20400
+    assert flags & 0x2 and special_slots == 0 and limit == offset
+    assert start + length == offset + size
+    hash_size, hash_type, _, log_page = struct.unpack_from("4B", data, start+36)
+    assert (hash_size, hash_type, log_page) == (32, 2, 14)
+    page = 1 << log_page
+    assert ident < hashes <= length and b"\0" in data[start+ident:start+hashes]
+    assert slots == (limit + page - 1) // page
+    assert hashes + slots * hash_size == length
+    for i in range(slots):
+        expected = hashlib.sha256(data[i*page:min((i+1)*page, limit)]).digest()
+        pos = start + hashes + i*hash_size
+        assert data[pos:pos+hash_size] == expected
 
 
 def pe(data, library):
@@ -132,6 +160,6 @@ if os in ("android", "windows"):
     else:
         assert b"libm.so\0" in ffi
 check(compile_target("tests/ffi/lib.clr", "lib-"+os, flag), True)
-if os == "macos":
+if os == "macos" and platform.system() == "Darwin":
     for prefix in ("lib-", "sys-", "std-"):
         subprocess.run(["codesign", "--verify", root / (prefix+os)], check=True)

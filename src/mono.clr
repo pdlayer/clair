@@ -59,6 +59,12 @@ fonc mono_nouveau() : Mono {
 }
 
 fonc mono_sanitiser(nom: Chaîne) : Chaîne {
+    si est_nom_module_interne(nom) {
+        var s = "#T"
+        pour i dans 0..nom.longueur() { s.pousser(hex_octet(nom.octet(i))) }
+        s.pousser("#")
+        rendre s
+    }
     var s = Chaîne.nouvelle()
     pour i dans 0..nom.longueur() {
         fixe b = nom.octet(i)
@@ -73,13 +79,13 @@ fonc mono_sanitiser(nom: Chaîne) : Chaîne {
 }
 
 fonc mono_te_prim(nom: Chaîne) : TypeExpr {
-    TypeExpr.TyNomme(nom.cloner(), Liste.nouvelle())
+    TypeExpr.TyNomme(nom.cloner(), Liste.nouvelle(), emplacement_vide())
 }
 
 fonc mono_te_enveloppe(nom: Chaîne, inner: TypeExpr) : TypeExpr {
     var args: Liste[TypeExpr] = Liste.nouvelle()
     args.pousser(inner.cloner())
-    TypeExpr.TyNomme(nom.cloner(), args)
+    TypeExpr.TyNomme(nom.cloner(), args, emplacement_vide())
 }
 
 fonc mono_te_cloner_boite(b: TypeExpr) : TypeExpr {
@@ -88,7 +94,7 @@ fonc mono_te_cloner_boite(b: TypeExpr) : TypeExpr {
 
 fonc mono_mangler_type(te: TypeExpr) : Chaîne {
     selon te {
-        TypeExpr.TyNomme(nom, args) -> {
+        TypeExpr.TyNomme(nom, args, _) -> {
             var s = mono_sanitiser(nom)
             si non args.est_vide() {
                 s.pousser("_L_")
@@ -100,12 +106,12 @@ fonc mono_mangler_type(te: TypeExpr) : Chaîne {
             }
             s
         }
-        TypeExpr.TyTernaire(inner) -> {
+        TypeExpr.TyTernaire(inner, _) -> {
             var s = "Tern_"
             s.pousser(mono_mangler_type(mono_te_cloner_boite(inner)))
             s
         }
-        TypeExpr.TyUnionErreur(err, ok) -> {
+        TypeExpr.TyUnionErreur(err, ok, _) -> {
             var s = "Err_"
             selon err {
                 Présent(en) -> { s.pousser(mono_sanitiser(en)); s.pousser("_") }
@@ -114,7 +120,7 @@ fonc mono_mangler_type(te: TypeExpr) : Chaîne {
             s.pousser(mono_mangler_type(mono_te_cloner_boite(ok)))
             s
         }
-        TypeExpr.TyTableau(elem, n_lit, n_nom) -> {
+        TypeExpr.TyTableau(elem, n_lit, n_nom, _) -> {
             var s = "Tab_"
             s.pousser(mono_mangler_type(mono_te_cloner_boite(elem)))
             s.pousser("_")
@@ -124,7 +130,7 @@ fonc mono_mangler_type(te: TypeExpr) : Chaîne {
             }
             s
         }
-        TypeExpr.TyFoncPtr(est_c, modes, ptys, ret) -> {
+        TypeExpr.TyFoncPtr(est_c, modes, ptys, ret, _) -> {
             var s = si est_c { "FnC_" } sinon { "Fn_" }
             pour i dans 0..ptys.longueur() {
                 si i > 0 { s.pousser("_") }
@@ -139,7 +145,7 @@ fonc mono_mangler_type(te: TypeExpr) : Chaîne {
             s.pousser(mono_mangler_type(mono_te_cloner_boite(ret)))
             s
         }
-        TypeExpr.TyUnite(bt, dims) -> {
+        TypeExpr.TyUnite(bt, dims, _) -> {
             var s = "U_"
             s.pousser(mono_mangler_type(mono_te_cloner_boite(bt)))
             pour f dans dims {
@@ -175,7 +181,7 @@ fonc mono_type_egaux(a: TypeExpr, b: TypeExpr) : bool {
 
 fonc mono_te_vers_chaine(te: TypeExpr) : Chaîne {
     selon te {
-        TypeExpr.TyNomme(nom, args) -> {
+        TypeExpr.TyNomme(nom, args, _) -> {
             var s = nom.cloner()
             si non args.est_vide() {
                 s.pousser("[")
@@ -187,12 +193,12 @@ fonc mono_te_vers_chaine(te: TypeExpr) : Chaîne {
             }
             s
         }
-        TypeExpr.TyTernaire(inner) -> {
+        TypeExpr.TyTernaire(inner, _) -> {
             var s = "~"
             s.pousser(mono_te_vers_chaine(mono_te_cloner_boite(inner)))
             s
         }
-        TypeExpr.TyUnionErreur(err, ok) -> {
+        TypeExpr.TyUnionErreur(err, ok, _) -> {
             var s = Chaîne.nouvelle()
             selon err {
                 Présent(en) -> s.pousser(en)
@@ -216,7 +222,7 @@ fonc mono_chercher_tparam(tparams: Liste[Chaîne], nom: Chaîne) : ~n64 {
 fonc mono_subst_type(te: TypeExpr, tparams: Liste[Chaîne], targs: Liste[TypeExpr]) : TypeExpr {
     si tparams.est_vide() { rendre te.cloner() }
     selon te {
-        TypeExpr.TyNomme(nom, args) -> {
+        TypeExpr.TyNomme(nom, args, _) -> {
             si args.est_vide() {
                 selon mono_chercher_tparam(tparams, nom) {
                     Présent(k) -> rendre targs[k].cloner()
@@ -227,26 +233,26 @@ fonc mono_subst_type(te: TypeExpr, tparams: Liste[Chaîne], targs: Liste[TypeExp
             pour a dans args {
                 out.pousser(mono_subst_type(a, tparams, targs))
             }
-            TypeExpr.TyNomme(nom.cloner(), out)
+            TypeExpr.TyNomme(nom.cloner(), out, emplacement_type(te))
         }
-        TypeExpr.TyTernaire(inner) -> {
-            TypeExpr.TyTernaire(Boîte.nouvelle(mono_subst_type(mono_te_cloner_boite(inner), tparams, targs)))
+        TypeExpr.TyTernaire(inner, _) -> {
+            TypeExpr.TyTernaire(Boîte.nouvelle(mono_subst_type(mono_te_cloner_boite(inner), tparams, targs)), emplacement_type(te))
         }
-        TypeExpr.TyUnionErreur(err, ok) -> {
-            TypeExpr.TyUnionErreur(err.cloner(), Boîte.nouvelle(mono_subst_type(mono_te_cloner_boite(ok), tparams, targs)))
+        TypeExpr.TyUnionErreur(err, ok, _) -> {
+            TypeExpr.TyUnionErreur(err.cloner(), Boîte.nouvelle(mono_subst_type(mono_te_cloner_boite(ok), tparams, targs)), emplacement_type(te))
         }
-        TypeExpr.TyTableau(elem, n_lit, n_nom) -> {
-            TypeExpr.TyTableau(Boîte.nouvelle(mono_subst_type(mono_te_cloner_boite(elem), tparams, targs)), n_lit, n_nom.cloner())
+        TypeExpr.TyTableau(elem, n_lit, n_nom, _) -> {
+            TypeExpr.TyTableau(Boîte.nouvelle(mono_subst_type(mono_te_cloner_boite(elem), tparams, targs)), n_lit, n_nom.cloner(), emplacement_type(te))
         }
-        TypeExpr.TyFoncPtr(est_c, modes, ptys, ret) -> {
+        TypeExpr.TyFoncPtr(est_c, modes, ptys, ret, _) -> {
             var out: Liste[TypeExpr] = Liste.nouvelle()
             pour p dans ptys {
                 out.pousser(mono_subst_type(p, tparams, targs))
             }
-            TypeExpr.TyFoncPtr(est_c, modes.cloner(), out, Boîte.nouvelle(mono_subst_type(mono_te_cloner_boite(ret), tparams, targs)))
+            TypeExpr.TyFoncPtr(est_c, modes.cloner(), out, Boîte.nouvelle(mono_subst_type(mono_te_cloner_boite(ret), tparams, targs)), emplacement_type(te))
         }
-        TypeExpr.TyUnite(bt, dims) -> {
-            TypeExpr.TyUnite(Boîte.nouvelle(mono_subst_type(mono_te_cloner_boite(bt), tparams, targs)), dims.cloner())
+        TypeExpr.TyUnite(bt, dims, _) -> {
+            TypeExpr.TyUnite(Boîte.nouvelle(mono_subst_type(mono_te_cloner_boite(bt), tparams, targs)), dims.cloner(), emplacement_type(te))
         }
     }
 }
@@ -403,6 +409,7 @@ fonc mono_instancier_struct(mut ceci: Mono, sidx: n64, raw_args: Liste[TypeExpr]
         champs.pousser(ChampDef( nom: c.nom.cloner(), ty: ct_inst ))
     }
     fixe sdef = StructDef(
+        origine: tmpl.origine.cloner(),
         est_copie: tmpl.est_copie,
         nom: mangled.cloner(),
         type_params: Liste.nouvelle(),
@@ -450,6 +457,7 @@ fonc mono_instancier_enum(mut ceci: Mono, eidx: n64, raw_args: Liste[TypeExpr]) 
         vars.pousser(VarianteDef( nom: v.nom.cloner(), champs: vchamps ))
     }
     fixe edef = EnumDef(
+        origine: tmpl.origine.cloner(),
         est_copie: tmpl.est_copie,
         nom: mangled.cloner(),
         type_params: Liste.nouvelle(),
@@ -461,43 +469,50 @@ fonc mono_instancier_enum(mut ceci: Mono, eidx: n64, raw_args: Liste[TypeExpr]) 
 }
 
 fonc mono_instancier_type(mut ceci: Mono, te: TypeExpr) : ErreurCompil!TypeExpr {
+    ceci.mono_instancier_type_interne(te) attraper erreur_loc {
+        joindre_diagnostic(emplacement_type(te))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc mono_instancier_type_interne(mut ceci: Mono, te: TypeExpr) : ErreurCompil!TypeExpr {
     selon te {
-        TypeExpr.TyTernaire(inner) -> {
+        TypeExpr.TyTernaire(inner, _) -> {
             fixe r = essayer ceci.mono_instancier_type(mono_te_cloner_boite(inner))
-            TypeExpr.TyTernaire(Boîte.nouvelle(r))
+            TypeExpr.TyTernaire(Boîte.nouvelle(r), emplacement_type(te))
         }
-        TypeExpr.TyUnionErreur(err, ok) -> {
+        TypeExpr.TyUnionErreur(err, ok, _) -> {
             fixe r = essayer ceci.mono_instancier_type(mono_te_cloner_boite(ok))
-            TypeExpr.TyUnionErreur(err.cloner(), Boîte.nouvelle(r))
+            TypeExpr.TyUnionErreur(err.cloner(), Boîte.nouvelle(r), emplacement_type(te))
         }
-        TypeExpr.TyTableau(elem, n_lit, n_nom) -> {
+        TypeExpr.TyTableau(elem, n_lit, n_nom, _) -> {
             fixe r = essayer ceci.mono_instancier_type(mono_te_cloner_boite(elem))
-            TypeExpr.TyTableau(Boîte.nouvelle(r), n_lit, n_nom.cloner())
+            TypeExpr.TyTableau(Boîte.nouvelle(r), n_lit, n_nom.cloner(), emplacement_type(te))
         }
-        TypeExpr.TyFoncPtr(est_c, modes, ptys, ret) -> {
+        TypeExpr.TyFoncPtr(est_c, modes, ptys, ret, _) -> {
             var out: Liste[TypeExpr] = Liste.nouvelle()
             pour p dans ptys {
                 out.pousser(essayer ceci.mono_instancier_type(p))
             }
             fixe r = essayer ceci.mono_instancier_type(mono_te_cloner_boite(ret))
-            TypeExpr.TyFoncPtr(est_c, modes.cloner(), out, Boîte.nouvelle(r))
+            TypeExpr.TyFoncPtr(est_c, modes.cloner(), out, Boîte.nouvelle(r), emplacement_type(te))
         }
-        TypeExpr.TyUnite(bt, dims) -> {
+        TypeExpr.TyUnite(bt, dims, _) -> {
             fixe r = essayer ceci.mono_instancier_type(mono_te_cloner_boite(bt))
-            TypeExpr.TyUnite(Boîte.nouvelle(r), dims.cloner())
+            TypeExpr.TyUnite(Boîte.nouvelle(r), dims.cloner(), emplacement_type(te))
         }
-        TypeExpr.TyNomme(nom, args) -> {
+        TypeExpr.TyNomme(nom, args, _) -> {
             selon ceci.mono_trouver_gen_struct(nom) {
                 Présent(si_idx) -> {
                     fixe mangled = essayer ceci.mono_instancier_struct(si_idx, args)
-                    rendre mono_te_prim(mangled)
+                    rendre TypeExpr.TyNomme(mangled, Liste.nouvelle(), emplacement_type(te))
                 }
                 _ -> {}
             }
             selon ceci.mono_trouver_gen_enum(nom) {
                 Présent(ei_idx) -> {
                     fixe mangled = essayer ceci.mono_instancier_enum(ei_idx, args)
-                    rendre mono_te_prim(mangled)
+                    rendre TypeExpr.TyNomme(mangled, Liste.nouvelle(), emplacement_type(te))
                 }
                 _ -> {}
             }
@@ -507,7 +522,7 @@ fonc mono_instancier_type(mut ceci: Mono, te: TypeExpr) : ErreurCompil!TypeExpr 
                     pour a dans args {
                         out.pousser(essayer ceci.mono_instancier_type(a))
                     }
-                    rendre TypeExpr.TyNomme(nom.cloner(), out)
+                    rendre TypeExpr.TyNomme(nom.cloner(), out, emplacement_type(te))
                 }
                 var msg = "le type '"
                 msg.pousser(nom)
@@ -515,7 +530,7 @@ fonc mono_instancier_type(mut ceci: Mono, te: TypeExpr) : ErreurCompil!TypeExpr 
                 signaler_erreur("E0321", msg)
                 ⚠️ ErreurCompil.Typage
             }
-            TypeExpr.TyNomme(nom.cloner(), Liste.nouvelle())
+            TypeExpr.TyNomme(nom.cloner(), Liste.nouvelle(), emplacement_type(te))
         }
     }
 }
@@ -527,14 +542,14 @@ fonc mono_subst_et_inst_type(mut ceci: Mono, te: TypeExpr) : ErreurCompil!TypeEx
 
 fonc mono_expand_mangled_type(ceci: Mono, te: TypeExpr) : ~TypeExpr {
     selon te {
-        TypeExpr.TyNomme(nom, args) -> {
+        TypeExpr.TyNomme(nom, args, _) -> {
             si args.est_vide() {
                 selon ceci.mono_trouver_inst_struct(nom) {
-                    Présent(idx) -> rendre Présent(TypeExpr.TyNomme(ceci.inst_struct_orig[idx].cloner(), ceci.inst_struct_args[idx].cloner()))
+                    Présent(idx) -> rendre Présent(TypeExpr.TyNomme(ceci.inst_struct_orig[idx].cloner(), ceci.inst_struct_args[idx].cloner(), emplacement_vide()))
                     _ -> {}
                 }
                 selon ceci.mono_trouver_inst_enum(nom) {
-                    Présent(idx) -> rendre Présent(TypeExpr.TyNomme(ceci.inst_enum_orig[idx].cloner(), ceci.inst_enum_args[idx].cloner()))
+                    Présent(idx) -> rendre Présent(TypeExpr.TyNomme(ceci.inst_enum_orig[idx].cloner(), ceci.inst_enum_args[idx].cloner(), emplacement_vide()))
                     _ -> {}
                 }
             }
@@ -552,7 +567,7 @@ fonc mono_unifier(
     mut bindings: Liste[~TypeExpr]
 ) : bool {
     selon pat {
-        TypeExpr.TyNomme(pnom, pargs) -> {
+        TypeExpr.TyNomme(pnom, pargs, _) -> {
             si pargs.est_vide() {
                 selon mono_chercher_tparam(tparams, pnom) {
                     Présent(k) -> {
@@ -574,7 +589,7 @@ fonc mono_unifier(
                 _ -> {}
             }
             selon act_exp {
-                TypeExpr.TyNomme(anom, aargs) -> {
+                TypeExpr.TyNomme(anom, aargs, _) -> {
                     si anom == "Boîte" et aargs.longueur() == 1 et pnom != "Boîte" {
                         rendre ceci.mono_unifier(pat, aargs[0], tparams, mut bindings)
                     }
@@ -591,15 +606,15 @@ fonc mono_unifier(
                 _ -> rendre ❌
             }
         }
-        TypeExpr.TyTernaire(p_in) -> {
+        TypeExpr.TyTernaire(p_in, _) -> {
             selon actual {
-                TypeExpr.TyTernaire(a_in) -> ceci.mono_unifier(mono_te_cloner_boite(p_in), mono_te_cloner_boite(a_in), tparams, mut bindings)
+                TypeExpr.TyTernaire(a_in, _) -> ceci.mono_unifier(mono_te_cloner_boite(p_in), mono_te_cloner_boite(a_in), tparams, mut bindings)
                 _ -> ❌
             }
         }
-        TypeExpr.TyUnionErreur(p_err, p_ok) -> {
+        TypeExpr.TyUnionErreur(p_err, p_ok, _) -> {
             selon actual {
-                TypeExpr.TyUnionErreur(a_err, a_ok) -> {
+                TypeExpr.TyUnionErreur(a_err, a_ok, _) -> {
                     var ok_err = ✅
                     selon p_err {
                         Présent(pe) -> {
@@ -616,18 +631,18 @@ fonc mono_unifier(
                 _ -> ❌
             }
         }
-        TypeExpr.TyTableau(p_el, p_n, p_nn) -> {
+        TypeExpr.TyTableau(p_el, p_n, p_nn, _) -> {
             selon actual {
-                TypeExpr.TyTableau(a_el, a_n, a_nn) -> {
+                TypeExpr.TyTableau(a_el, a_n, a_nn, _) -> {
                     si p_n != a_n { rendre ❌ }
                     ceci.mono_unifier(mono_te_cloner_boite(p_el), mono_te_cloner_boite(a_el), tparams, mut bindings)
                 }
                 _ -> ❌
             }
         }
-        TypeExpr.TyFoncPtr(p_c, p_m, p_ps, p_r) -> {
+        TypeExpr.TyFoncPtr(p_c, p_m, p_ps, p_r, _) -> {
             selon actual {
-                TypeExpr.TyFoncPtr(a_c, a_m, a_ps, a_r) -> {
+                TypeExpr.TyFoncPtr(a_c, a_m, a_ps, a_r, _) -> {
                     si p_c != a_c ou p_ps.longueur() != a_ps.longueur() { rendre ❌ }
                     pour i dans 0..p_ps.longueur() {
                         si non ceci.mono_unifier(p_ps[i], a_ps[i], tparams, mut bindings) { rendre ❌ }
@@ -637,9 +652,9 @@ fonc mono_unifier(
                 _ -> ❌
             }
         }
-        TypeExpr.TyUnite(p_bt, p_d) -> {
+        TypeExpr.TyUnite(p_bt, p_d, _) -> {
             selon actual {
-                TypeExpr.TyUnite(a_bt, a_d) -> ceci.mono_unifier(mono_te_cloner_boite(p_bt), mono_te_cloner_boite(a_bt), tparams, mut bindings)
+                TypeExpr.TyUnite(a_bt, a_d, _) -> ceci.mono_unifier(mono_te_cloner_boite(p_bt), mono_te_cloner_boite(a_bt), tparams, mut bindings)
                 _ -> ❌
             }
         }
@@ -681,38 +696,38 @@ fonc mono_deduire_bin(ceci: Mono, op: OpBinaire, g: Expr, d: Expr) : ~TypeExpr {
 
 fonc mono_extraire_liste_elem(te: TypeExpr) : ~TypeExpr {
     selon te {
-        TypeExpr.TyNomme(nom, args) -> {
+        TypeExpr.TyNomme(nom, args, _) -> {
             si nom == "Liste" et args.longueur() == 1 {
                 rendre Présent(args[0].cloner())
             }
             Aucun
         }
-        TypeExpr.TyTableau(elem, _, _) -> Présent(mono_te_cloner_boite(elem))
+        TypeExpr.TyTableau(elem, _, _, _) -> Présent(mono_te_cloner_boite(elem))
         _ -> Aucun
     }
 }
 
 fonc mono_extraire_ternaire_elem(te: TypeExpr) : ~TypeExpr {
     selon te {
-        TypeExpr.TyTernaire(inner) -> Présent(mono_te_cloner_boite(inner))
+        TypeExpr.TyTernaire(inner, _) -> Présent(mono_te_cloner_boite(inner))
         _ -> Aucun
     }
 }
 
 fonc mono_extraire_erreur_ok(te: TypeExpr) : ~TypeExpr {
     selon te {
-        TypeExpr.TyUnionErreur(_, ok) -> Présent(mono_te_cloner_boite(ok))
+        TypeExpr.TyUnionErreur(_, ok, _) -> Présent(mono_te_cloner_boite(ok))
         _ -> Aucun
     }
 }
 
 fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
     selon e {
-        Expr.ExEntier(_) -> {
+        Expr.ExEntier(_, _) -> {
             selon att {
                 Présent(at) -> {
                     selon at {
-                        TypeExpr.TyNomme(nom, args) -> {
+                        TypeExpr.TyNomme(nom, args, _) -> {
                             si args.est_vide() et (nom == "e8" ou nom == "e16" ou nom == "e32" ou nom == "e64" ou nom == "n8" ou nom == "n16" ou nom == "n32" ou nom == "n64" ou nom == "f32" ou nom == "f64") {
                                 rendre Présent(at.cloner())
                             }
@@ -724,11 +739,11 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
             }
             Présent(mono_te_prim("e64"))
         }
-        Expr.ExFlottant(_) -> {
+        Expr.ExFlottant(_, _) -> {
             selon att {
                 Présent(at) -> {
                     selon at {
-                        TypeExpr.TyNomme(nom, _) -> {
+                        TypeExpr.TyNomme(nom, _, _) -> {
                             si nom == "f32" ou nom == "f64" { rendre Présent(at.cloner()) }
                         }
                         _ -> {}
@@ -738,9 +753,9 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
             }
             Présent(mono_te_prim("f64"))
         }
-        Expr.ExChaine(_) -> Présent(mono_te_prim("Chaîne"))
-        Expr.ExCar(_) -> Présent(mono_te_prim("car"))
-        Expr.ExVrai -> {
+        Expr.ExChaine(_, _) -> Présent(mono_te_prim("Chaîne"))
+        Expr.ExCar(_, _) -> Présent(mono_te_prim("car"))
+        Expr.ExVrai(_) -> {
             selon att {
                 Présent(at) -> {
                     si mono_mangler_type(at) == "tri" ou mono_mangler_type(at) == "belnap" {
@@ -751,7 +766,7 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
             }
             Présent(mono_te_prim("bool"))
         }
-        Expr.ExFaux -> {
+        Expr.ExFaux(_) -> {
             selon att {
                 Présent(at) -> {
                     si mono_mangler_type(at) == "tri" ou mono_mangler_type(at) == "belnap" {
@@ -762,7 +777,7 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
             }
             Présent(mono_te_prim("bool"))
         }
-        Expr.ExInconnu -> {
+        Expr.ExInconnu(_) -> {
             selon att {
                 Présent(at) -> {
                     si mono_mangler_type(at) == "belnap" { rendre Présent(at.cloner()) }
@@ -771,21 +786,21 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
             }
             Présent(mono_te_prim("tri"))
         }
-        Expr.ExConflit -> Présent(mono_te_prim("belnap"))
-        Expr.ExAttente -> att.cloner()
-        Expr.ExAucun -> att.cloner()
-        Expr.ExPresent(sub) -> {
+        Expr.ExConflit(_) -> Présent(mono_te_prim("belnap"))
+        Expr.ExAttente(_) -> att.cloner()
+        Expr.ExAucun(_) -> att.cloner()
+        Expr.ExPresent(sub, _) -> {
             var sub_att: ~TypeExpr = Aucun
             selon att {
                 Présent(at) -> { sub_att = mono_extraire_ternaire_elem(at) }
                 _ -> {}
             }
             selon ceci.mono_deduire(sub, sub_att) {
-                Présent(t) -> Présent(TypeExpr.TyTernaire(Boîte.nouvelle(t)))
+                Présent(t) -> Présent(TypeExpr.TyTernaire(Boîte.nouvelle(t), emplacement_vide()))
                 _ -> att.cloner()
             }
         }
-        Expr.ExIdent(nom) -> {
+        Expr.ExIdent(nom, _) -> {
             selon ceci.mono_chercher_var(nom) {
                 Présent(t) -> rendre Présent(t)
                 _ -> {}
@@ -801,44 +816,44 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
             }
             Aucun
         }
-        Expr.ExInitStruct(nom, _) -> {
+        Expr.ExInitStruct(nom, _, _) -> {
             si ceci.mono_trouver_conc_struct(nom).état() == ✅ {
                 rendre Présent(mono_te_prim(nom))
             }
             Aucun
         }
-        Expr.ExInitStructGen(nom, args, _) -> {
+        Expr.ExInitStructGen(nom, args, _, _) -> {
             var conc_args: Liste[TypeExpr] = Liste.nouvelle()
             pour a dans args {
                 conc_args.pousser(mono_subst_type(a, ceci.tparams_actifs, ceci.targs_actifs))
             }
             Présent(mono_te_prim(mono_mangler_nom(nom, conc_args)))
         }
-        Expr.ExComme(_, te) -> {
+        Expr.ExComme(_, te, _) -> {
             Présent(mono_subst_type(te, ceci.tparams_actifs, ceci.targs_actifs))
         }
-        Expr.ExTailleDe(_) -> Présent(mono_te_prim("n64"))
-        Expr.ExAlignDe(_) -> Présent(mono_te_prim("n64"))
-        Expr.ExUniteLit(sub, unom) -> {
+        Expr.ExTailleDe(_, _) -> Présent(mono_te_prim("n64"))
+        Expr.ExAlignDe(_, _) -> Présent(mono_te_prim("n64"))
+        Expr.ExUniteLit(sub, unom, _) -> {
             selon ceci.mono_deduire(sub, Aucun) {
                 Présent(bt) -> {
                     var dims: Liste[FacteurDim] = Liste.nouvelle()
                     dims.pousser(FacteurDim( nom: unom.cloner(), exp: 1 ))
-                    Présent(TypeExpr.TyUnite(Boîte.nouvelle(bt), dims))
+                    Présent(TypeExpr.TyUnite(Boîte.nouvelle(bt), dims, emplacement_vide()))
                 }
                 _ -> Aucun
             }
         }
-        Expr.ExUnaire(op, sub) -> {
+        Expr.ExUnaire(op, sub, _) -> {
             selon op {
                 OpUnaire.OpNon -> Présent(mono_te_prim("bool"))
                 _ -> ceci.mono_deduire(sub, att)
             }
         }
-        Expr.ExBinaire(op, g, d) -> ceci.mono_deduire_bin(op, g, d)
-        Expr.ExChamp(rec, champ) -> {
+        Expr.ExBinaire(op, g, d, _) -> ceci.mono_deduire_bin(op, g, d)
+        Expr.ExChamp(rec, champ, _) -> {
             selon cloner_interne(rec) {
-                Expr.ExIdent(enom) -> {
+                Expr.ExIdent(enom, _) -> {
                     selon ceci.mono_trouver_conc_enum(enom) {
                         Présent(_) -> rendre Présent(mono_te_prim(enom))
                         _ -> {}
@@ -854,11 +869,11 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                 Présent(rty) -> {
                     var rnom = Chaîne.nouvelle()
                     selon rty {
-                        TypeExpr.TyNomme(n, args) -> {
+                        TypeExpr.TyNomme(n, args, _) -> {
                             si args.est_vide() { rnom = n.cloner() }
                             sinon si n == "Boîte" et args.longueur() == 1 {
                                 selon args[0] {
-                                    TypeExpr.TyNomme(in_n, in_a) -> { si in_a.est_vide() { rnom = in_n.cloner() } }
+                                    TypeExpr.TyNomme(in_n, in_a, _) -> { si in_a.est_vide() { rnom = in_n.cloner() } }
                                     _ -> {}
                                 }
                             }
@@ -876,13 +891,13 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                 _ -> Aucun
             }
         }
-        Expr.ExIndex(rec, _) -> {
+        Expr.ExIndex(rec, _, _) -> {
             selon ceci.mono_deduire(rec, Aucun) {
                 Présent(rty) -> mono_extraire_liste_elem(rty)
                 _ -> Aucun
             }
         }
-        Expr.ExListeLit(elems) -> {
+        Expr.ExListeLit(elems, _) -> {
             var elem_att: ~TypeExpr = Aucun
             selon att {
                 Présent(at) -> { elem_att = mono_extraire_liste_elem(at) }
@@ -896,13 +911,13 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                 _ -> att.cloner()
             }
         }
-        Expr.ExTableauRep(val_e, n_lit, n_nom) -> {
+        Expr.ExTableauRep(val_e, n_lit, n_nom, _) -> {
             selon ceci.mono_deduire(val_e, Aucun) {
-                Présent(elem_t) -> Présent(TypeExpr.TyTableau(Boîte.nouvelle(elem_t), n_lit, n_nom.cloner()))
+                Présent(elem_t) -> Présent(TypeExpr.TyTableau(Boîte.nouvelle(elem_t), n_lit, n_nom.cloner(), emplacement_vide()))
                 _ -> Aucun
             }
         }
-        Expr.ExEssayer(sub) -> {
+        Expr.ExEssayer(sub, _) -> {
             selon ceci.mono_deduire(sub, Aucun) {
                 Présent(st) -> {
                     selon mono_extraire_erreur_ok(st) {
@@ -918,7 +933,7 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                 _ -> Aucun
             }
         }
-        Expr.ExVisage(sub, v) -> {
+        Expr.ExVisage(sub, v, _) -> {
             si v.absence == Reaction.Observer { rendre Présent(mono_te_prim("tri")) }
             selon ceci.mono_deduire(sub, Aucun) {
                 Présent(st) -> {
@@ -927,7 +942,7 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                     selon ok_ty {
                         Présent(t) -> {
                             si visage_option(v) {
-                                rendre Présent(TypeExpr.TyTernaire(Boîte.nouvelle(t)))
+                                rendre Présent(TypeExpr.TyTernaire(Boîte.nouvelle(t), emplacement_vide()))
                             }
                             rendre Présent(t)
                         }
@@ -937,9 +952,9 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                 _ -> Aucun
             }
         }
-        Expr.ExAppel(fe, args) -> {
+        Expr.ExAppel(fe, args, _) -> {
             selon cloner_interne(fe) {
-                Expr.ExIdent(fnom) -> {
+                Expr.ExIdent(fnom, _) -> {
                     selon ceci.mono_trouver_conc_fonc(fnom) {
                         Présent(fi) -> {
                             selon ceci.conc_foncs[fi].retour {
@@ -959,12 +974,12 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                         _ -> {}
                     }
                 }
-                Expr.ExAppelMethode(_, _, _) -> {}
+                Expr.ExAppelMethode(_, _, _, _) -> {}
                 _ -> {}
             }
             Aucun
         }
-        Expr.ExAppelMethode(rec, meth, args) -> {
+        Expr.ExAppelMethode(rec, meth, args, _) -> {
             si meth == "cloner" { rendre ceci.mono_deduire(rec, att) }
             si meth == "longueur" { rendre Présent(mono_te_prim("n64")) }
             si meth == "est_vide" { rendre Présent(mono_te_prim("bool")) }
@@ -972,7 +987,7 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                 selon ceci.mono_deduire(rec, Aucun) {
                     Présent(rty) -> {
                         selon mono_extraire_liste_elem(rty) {
-                            Présent(elem_t) -> rendre Présent(TypeExpr.TyTernaire(Boîte.nouvelle(elem_t)))
+                            Présent(elem_t) -> rendre Présent(TypeExpr.TyTernaire(Boîte.nouvelle(elem_t), emplacement_vide()))
                             _ -> {}
                         }
                     }
@@ -980,13 +995,13 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                 }
             }
             selon cloner_interne(rec) {
-                Expr.ExIdent(bnom) -> {
+                Expr.ExIdent(bnom, _) -> {
                     si bnom == "Boîte" et meth == "nouvelle" et args.longueur() == 1 {
                         var sub_att: ~TypeExpr = Aucun
                         selon att {
                             Présent(at) -> {
                                 selon at {
-                                    TypeExpr.TyNomme(an, aa) -> {
+                                    TypeExpr.TyNomme(an, aa, _) -> {
                                         si an == "Boîte" et aa.longueur() == 1 { sub_att = Présent(aa[0].cloner()) }
                                     }
                                     _ -> {}
@@ -1027,19 +1042,19 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
             }
             Aucun
         }
-        Expr.ExBloc(b) -> {
+        Expr.ExBloc(b, _) -> {
             selon b.finale {
                 Présent(fe) -> ceci.mono_deduire(fe, att)
                 _ -> Présent(mono_te_prim("rien"))
             }
         }
-        Expr.ExSi(_, alors, _, _, _) -> {
+        Expr.ExSi(_, alors, _, _, _, _) -> {
             selon alors.finale {
                 Présent(fe) -> ceci.mono_deduire(fe, att)
                 _ -> Aucun
             }
         }
-        Expr.ExSelon(_, _, brs) -> {
+        Expr.ExSelon(_, _, brs, _) -> {
             pour br dans brs {
                 selon ceci.mono_deduire(br.corps, att) {
                     Présent(t) -> rendre Présent(t)
@@ -1054,14 +1069,14 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
 
 fonc mono_extraire_ident_index(e: Expr) : ~TypeExpr {
     selon e {
-        Expr.ExIdent(n) -> Présent(mono_te_prim(n))
+        Expr.ExIdent(n, _) -> Présent(mono_te_prim(n))
         _ -> Aucun
     }
 }
 
 fonc mono_extraire_enum_mangled_nom(ceci: Mono, te: TypeExpr) : ~Chaîne {
     selon te {
-        TypeExpr.TyNomme(nom, args) -> {
+        TypeExpr.TyNomme(nom, args, _) -> {
             si args.est_vide() {
                 si ceci.mono_trouver_inst_enum(nom).état() == ✅ { rendre Présent(nom.cloner()) }
             }
@@ -1117,6 +1132,7 @@ fonc mono_instancier_fonction(mut ceci: Mono, fidx: n64, raw_args: Liste[TypeExp
 
     ((( Enregistrer la signature avant le corps pour les fonctions génériques récursives )))
     fixe stub = Fonction(
+        origine: tmpl.origine.cloner(),
         nom: mangled.cloner(),
         type_params: Liste.nouvelle(),
         params: conc_params.cloner(),
@@ -1148,6 +1164,7 @@ fonc mono_instancier_fonction(mut ceci: Mono, fidx: n64, raw_args: Liste[TypeExp
     ceci.targs_actifs = anc_ta
 
     fixe fin = Fonction(
+        origine: tmpl.origine.cloner(),
         nom: mangled.cloner(),
         type_params: Liste.nouvelle(),
         params: conc_params,
@@ -1301,7 +1318,7 @@ fonc mono_lier_motif(mut ceci: Mono, m: Motif, cible_ty: ~TypeExpr) {
             selon cible_ty {
                 Présent(ct) -> {
                     selon ct {
-                        TypeExpr.TyNomme(enom, eargs) -> {
+                        TypeExpr.TyNomme(enom, eargs, _) -> {
                             si eargs.est_vide() {
                                 selon ceci.mono_trouver_conc_enum(enom) {
                                     Présent(ei) -> {
@@ -1338,10 +1355,10 @@ fonc mono_param_tys_fonc(ceci: Mono, f: Fonction) : Liste[~TypeExpr] {
 
 fonc mono_expr_est_inst_gen(ceci: Mono, e: Expr) : bool {
     selon e {
-        Expr.ExInstGen(_, _) -> ✅
-        Expr.ExIndex(rec, idx) -> {
+        Expr.ExInstGen(_, _, _) -> ✅
+        Expr.ExIndex(rec, idx, _) -> {
             selon cloner_interne(rec) {
-                Expr.ExIdent(n) -> {
+                Expr.ExIdent(n, _) -> {
                     si ceci.mono_trouver_gen_fonc(n).état() == ✅ ou ceci.mono_trouver_gen_enum(n).état() == ✅ ou ceci.mono_trouver_gen_struct(n).état() == ✅ {
                         rendre mono_extraire_ident_index(idx).état() == ✅
                     }
@@ -1424,42 +1441,49 @@ fonc mono_appliquer_ufcs_gen(
     fixe p0_mode = si tmpl.params.longueur() >= 1 { tmpl.params[0].mode } sinon { ModePassage.ModePret }
     all_args.pousser(ArgAppel( a_mode: p0_mode != ModePassage.ModePret, mode: p0_mode, expr: new_rec ))
     pour a dans new_tail { all_args.pousser(a) }
-    Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(mangled)), all_args)
+    Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(mangled, emplacement_expr(rec))), all_args, emplacement_expr(rec))
 }
 
 fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
+    ceci.mono_expr_interne(e, att) attraper erreur_loc {
+        joindre_diagnostic(emplacement_expr(e))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc mono_expr_interne(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
     selon e {
-        Expr.ExEntier(_) -> e.cloner()
-        Expr.ExFlottant(_) -> e.cloner()
-        Expr.ExChaine(_) -> e.cloner()
-        Expr.ExCar(_) -> e.cloner()
-        Expr.ExVrai -> e.cloner()
-        Expr.ExFaux -> e.cloner()
-        Expr.ExInconnu -> e.cloner()
-        Expr.ExConflit -> e.cloner()
-        Expr.ExAttente -> e.cloner()
-        Expr.ExAucun -> e.cloner()
-        Expr.ExContinuer -> e.cloner()
-        Expr.ExIdent(_) -> e.cloner()
-        Expr.ExChemin(_, _) -> e.cloner()
-        Expr.ExUniteLit(sub, unom) -> {
-            Expr.ExUniteLit(Boîte.nouvelle(essayer ceci.mono_expr(sub, Aucun)), unom.cloner())
+        Expr.ExEntier(_, _) -> e.cloner()
+        Expr.ExFlottant(_, _) -> e.cloner()
+        Expr.ExChaine(_, _) -> e.cloner()
+        Expr.ExCar(_, _) -> e.cloner()
+        Expr.ExVrai(_) -> e.cloner()
+        Expr.ExFaux(_) -> e.cloner()
+        Expr.ExInconnu(_) -> e.cloner()
+        Expr.ExConflit(_) -> e.cloner()
+        Expr.ExAttente(_) -> e.cloner()
+        Expr.ExAucun(_) -> e.cloner()
+        Expr.ExContinuer(_) -> e.cloner()
+        Expr.ExIdent(_, _) -> e.cloner()
+        Expr.ExChemin(_, _, _) -> e.cloner()
+        Expr.ExUniteLit(sub, unom, _) -> {
+            Expr.ExUniteLit(Boîte.nouvelle(essayer ceci.mono_expr(sub, Aucun)), unom.cloner(), emplacement_expr(e))
         }
-        Expr.ExPresent(sub) -> {
+        Expr.ExPresent(sub, _) -> {
             var sub_att: ~TypeExpr = Aucun
             selon att {
                 Présent(at) -> { sub_att = mono_extraire_ternaire_elem(at) }
                 _ -> {}
             }
-            Expr.ExPresent(Boîte.nouvelle(essayer ceci.mono_expr(sub, sub_att)))
+            Expr.ExPresent(Boîte.nouvelle(essayer ceci.mono_expr(sub, sub_att)), emplacement_expr(e))
         }
-        Expr.ExVarianteCourte(vnom, args) -> {
+        Expr.ExVarianteCourte(vnom, args, _) -> {
             var out: Liste[Expr] = Liste.nouvelle()
             var param_atts: Liste[~TypeExpr] = Liste.nouvelle()
             selon att {
                 Présent(at) -> {
                     selon at {
-                        TypeExpr.TyNomme(enom, eargs) -> {
+                        TypeExpr.TyNomme(enom, eargs, _) -> {
                             si eargs.est_vide() {
                                 selon ceci.mono_trouver_conc_enum(enom) {
                                     Présent(ei) -> {
@@ -1484,34 +1508,34 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                 si i < param_atts.longueur() { a_att = param_atts[i].cloner() }
                 out.pousser(essayer ceci.mono_expr(args[i], a_att))
             }
-            Expr.ExVarianteCourte(vnom.cloner(), out)
+            Expr.ExVarianteCourte(vnom.cloner(), out, emplacement_expr(e))
         }
-        Expr.ExUnaire(op, sub) -> {
-            Expr.ExUnaire(op, Boîte.nouvelle(essayer ceci.mono_expr(sub, att)))
+        Expr.ExUnaire(op, sub, _) -> {
+            Expr.ExUnaire(op, Boîte.nouvelle(essayer ceci.mono_expr(sub, att)), emplacement_expr(e))
         }
-        Expr.ExBinaire(op, g, d) -> {
+        Expr.ExBinaire(op, g, d, _) -> {
             fixe ng = essayer ceci.mono_expr(g, Aucun)
             fixe nd = essayer ceci.mono_expr(d, Aucun)
-            Expr.ExBinaire(op, Boîte.nouvelle(ng), Boîte.nouvelle(nd))
+            Expr.ExBinaire(op, Boîte.nouvelle(ng), Boîte.nouvelle(nd), emplacement_expr(e))
         }
-        Expr.ExComme(sub, te) -> {
+        Expr.ExComme(sub, te, _) -> {
             fixe nte = essayer ceci.mono_subst_et_inst_type(te)
             fixe ns = essayer ceci.mono_expr(sub, Aucun)
-            Expr.ExComme(Boîte.nouvelle(ns), nte)
+            Expr.ExComme(Boîte.nouvelle(ns), nte, emplacement_expr(e))
         }
-        Expr.ExTailleDe(te) -> {
-            Expr.ExTailleDe(essayer ceci.mono_subst_et_inst_type(te))
+        Expr.ExTailleDe(te, _) -> {
+            Expr.ExTailleDe(essayer ceci.mono_subst_et_inst_type(te), emplacement_expr(e))
         }
-        Expr.ExAlignDe(te) -> {
-            Expr.ExAlignDe(essayer ceci.mono_subst_et_inst_type(te))
+        Expr.ExAlignDe(te, _) -> {
+            Expr.ExAlignDe(essayer ceci.mono_subst_et_inst_type(te), emplacement_expr(e))
         }
-        Expr.ExBloc(b) -> {
-            Expr.ExBloc(essayer ceci.mono_bloc(b, att))
+        Expr.ExBloc(b, _) -> {
+            Expr.ExBloc(essayer ceci.mono_bloc(b, att), emplacement_expr(e))
         }
-        Expr.ExNonSur(b) -> {
-            Expr.ExNonSur(essayer ceci.mono_bloc(b, att))
+        Expr.ExNonSur(b, _) -> {
+            Expr.ExNonSur(essayer ceci.mono_bloc(b, att), emplacement_expr(e))
         }
-        Expr.ExSi(cond, alors, sinon_opt, inc_opt, conf_opt) -> {
+        Expr.ExSi(cond, alors, sinon_opt, inc_opt, conf_opt, _) -> {
             fixe nc = essayer ceci.mono_expr(cond, Aucun)
             fixe na = essayer ceci.mono_bloc(alors, att)
             var ns: ~Boîte[Expr] = Aucun
@@ -1529,9 +1553,9 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                 Présent(cb) -> { nco = Présent(essayer ceci.mono_bloc(cb, att)) }
                 _ -> {}
             }
-            Expr.ExSi(Boîte.nouvelle(nc), na, ns, ni, nco)
+            Expr.ExSi(Boîte.nouvelle(nc), na, ns, ni, nco, emplacement_expr(e))
         }
-        Expr.ExSelon(mode, cible, brs) -> {
+        Expr.ExSelon(mode, cible, brs, _) -> {
             fixe nc = essayer ceci.mono_expr(cible, Aucun)
             fixe cible_ty = ceci.mono_deduire(nc, Aucun)
             var nbrs: Liste[BrancheSelon] = Liste.nouvelle()
@@ -1543,21 +1567,21 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                 ceci.mono_tronquer_vars(saved)
                 nbrs.pousser(BrancheSelon( motif: nm, corps: nb ))
             }
-            Expr.ExSelon(mode, Boîte.nouvelle(nc), nbrs)
+            Expr.ExSelon(mode, Boîte.nouvelle(nc), nbrs, emplacement_expr(e))
         }
-        Expr.ExTant(cond, corps) -> {
+        Expr.ExTant(cond, corps, _) -> {
             fixe nc = essayer ceci.mono_expr(cond, Aucun)
             fixe nb = essayer ceci.mono_bloc(corps, Aucun)
-            Expr.ExTant(Boîte.nouvelle(nc), nb)
+            Expr.ExTant(Boîte.nouvelle(nc), nb, emplacement_expr(e))
         }
-        Expr.ExBoucle(corps) -> {
-            Expr.ExBoucle(essayer ceci.mono_bloc(corps, Aucun))
+        Expr.ExBoucle(corps, _) -> {
+            Expr.ExBoucle(essayer ceci.mono_bloc(corps, Aucun), emplacement_expr(e))
         }
-        Expr.ExPour(mode, vnom, iter, corps) -> {
+        Expr.ExPour(mode, vnom, iter, corps, _) -> {
             fixe ni = essayer ceci.mono_expr(iter, Aucun)
             fixe saved = ceci.var_noms.longueur()
             selon ni {
-                Expr.ExPlage(deb, _, _) -> {
+                Expr.ExPlage(deb, _, _, _) -> {
                     selon ceci.mono_deduire(deb, Aucun) {
                         Présent(t) -> ceci.mono_pousser_var(vnom, t)
                         _ -> ceci.mono_pousser_var(vnom, mono_te_prim("e64"))
@@ -1577,14 +1601,14 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
             }
             fixe nb = essayer ceci.mono_bloc(corps, Aucun)
             ceci.mono_tronquer_vars(saved)
-            Expr.ExPour(mode, vnom.cloner(), Boîte.nouvelle(ni), nb)
+            Expr.ExPour(mode, vnom.cloner(), Boîte.nouvelle(ni), nb, emplacement_expr(e))
         }
-        Expr.ExPlage(d, f, incl) -> {
+        Expr.ExPlage(d, f, incl, _) -> {
             fixe nd = essayer ceci.mono_expr(d, Aucun)
             fixe nf = essayer ceci.mono_expr(f, Aucun)
-            Expr.ExPlage(Boîte.nouvelle(nd), Boîte.nouvelle(nf), incl)
+            Expr.ExPlage(Boîte.nouvelle(nd), Boîte.nouvelle(nf), incl, emplacement_expr(e))
         }
-        Expr.ExInitStructGen(nom, raw_args, champs) -> {
+        Expr.ExInitStructGen(nom, raw_args, champs, _) -> {
             var sub_args: Liste[TypeExpr] = Liste.nouvelle()
             pour a dans raw_args {
                 sub_args.pousser(essayer ceci.mono_subst_et_inst_type(a))
@@ -1606,7 +1630,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                         }
                         nchamps.pousser(ChampInit( nom: c.nom.cloner(), valeur: essayer ceci.mono_expr(c.valeur, catt) ))
                     }
-                    rendre Expr.ExInitStruct(mangled, nchamps)
+                    rendre Expr.ExInitStruct(mangled, nchamps, emplacement_expr(e))
                 }
                 _ -> {
                     var msg = "la forme '"
@@ -1617,7 +1641,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                 }
             }
         }
-        Expr.ExInitStruct(nom, champs) -> {
+        Expr.ExInitStruct(nom, champs, _) -> {
             selon ceci.mono_trouver_gen_struct(nom) {
                 Présent(sidx) -> {
                     fixe tmpl = ceci.gen_structs[sidx].cloner()
@@ -1626,7 +1650,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                         Présent(at) -> {
                             var pat_args: Liste[TypeExpr] = Liste.nouvelle()
                             pour tp dans tmpl.type_params { pat_args.pousser(mono_te_prim(tp)) }
-                            fixe _ = ceci.mono_unifier(TypeExpr.TyNomme(tmpl.nom.cloner(), pat_args), at, tmpl.type_params, mut bindings)
+                            fixe _ = ceci.mono_unifier(TypeExpr.TyNomme(tmpl.nom.cloner(), pat_args, emplacement_expr(e)), at, tmpl.type_params, mut bindings)
                         }
                         _ -> {}
                     }
@@ -1658,7 +1682,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                         }
                         nchamps.pousser(ChampInit( nom: c.nom.cloner(), valeur: essayer ceci.mono_expr(c.valeur, catt) ))
                     }
-                    rendre Expr.ExInitStruct(mangled, nchamps)
+                    rendre Expr.ExInitStruct(mangled, nchamps, emplacement_expr(e))
                 }
                 _ -> {}
             }
@@ -1676,9 +1700,9 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                 }
                 nchamps.pousser(ChampInit( nom: c.nom.cloner(), valeur: essayer ceci.mono_expr(c.valeur, catt) ))
             }
-            Expr.ExInitStruct(nom.cloner(), nchamps)
+            Expr.ExInitStruct(nom.cloner(), nchamps, emplacement_expr(e))
         }
-        Expr.ExInstGen(nom, raw_args) -> {
+        Expr.ExInstGen(nom, raw_args, _) -> {
             var sub_args: Liste[TypeExpr] = Liste.nouvelle()
             pour a dans raw_args {
                 sub_args.pousser(essayer ceci.mono_subst_et_inst_type(a))
@@ -1686,21 +1710,21 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
             selon ceci.mono_trouver_gen_fonc(nom) {
                 Présent(fidx) -> {
                     fixe mangled = essayer ceci.mono_instancier_fonction(fidx, sub_args)
-                    rendre Expr.ExIdent(mangled)
+                    rendre Expr.ExIdent(mangled, emplacement_expr(e))
                 }
                 _ -> {}
             }
             selon ceci.mono_trouver_gen_enum(nom) {
                 Présent(eidx) -> {
                     fixe mangled = essayer ceci.mono_instancier_enum(eidx, sub_args)
-                    rendre Expr.ExIdent(mangled)
+                    rendre Expr.ExIdent(mangled, emplacement_expr(e))
                 }
                 _ -> {}
             }
             selon ceci.mono_trouver_gen_struct(nom) {
                 Présent(sidx) -> {
                     fixe mangled = essayer ceci.mono_instancier_struct(sidx, sub_args)
-                    rendre Expr.ExIdent(mangled)
+                    rendre Expr.ExIdent(mangled, emplacement_expr(e))
                 }
                 _ -> {}
             }
@@ -1710,10 +1734,10 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
             signaler_erreur("E0321", msg)
             ⚠️ ErreurCompil.Typage
         }
-        Expr.ExAppel(fe, args) -> {
+        Expr.ExAppel(fe, args, _) -> {
             ((( Cas 1 : nom[T1, T2](args) )))
             selon cloner_interne(fe) {
-                Expr.ExInstGen(fnom, raw_args) -> {
+                Expr.ExInstGen(fnom, raw_args, _) -> {
                     var sub_args: Liste[TypeExpr] = Liste.nouvelle()
                     pour a dans raw_args {
                         sub_args.pousser(essayer ceci.mono_subst_et_inst_type(a))
@@ -1727,7 +1751,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                 _ -> {}
                             }
                             fixe nargs = essayer ceci.mono_args_appel(args, ptys)
-                            rendre Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(mangled)), nargs)
+                            rendre Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(mangled, emplacement_expr(e))), nargs, emplacement_expr(e))
                         }
                         _ -> {
                             var msg = "la fonction '"
@@ -1739,9 +1763,9 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                     }
                 }
                 ((( Cas 2 : nom[T](args) où T est un paramètre de type simple )))
-                Expr.ExIndex(rec_i, idx_i) -> {
+                Expr.ExIndex(rec_i, idx_i, _) -> {
                     selon cloner_interne(rec_i) {
-                        Expr.ExIdent(fnom) -> {
+                        Expr.ExIdent(fnom, _) -> {
                             selon ceci.mono_trouver_gen_fonc(fnom) {
                                 Présent(fidx) -> {
                                     selon mono_extraire_ident_index(idx_i) {
@@ -1755,7 +1779,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                                 _ -> {}
                                             }
                                             fixe nargs = essayer ceci.mono_args_appel(args, ptys)
-                                            rendre Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(mangled)), nargs)
+                                            rendre Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(mangled, emplacement_expr(e))), nargs, emplacement_expr(e))
                                         }
                                         _ -> {}
                                     }
@@ -1763,7 +1787,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                 _ -> {}
                             }
                         }
-                        Expr.ExChamp(rec_c, meth_c) -> {
+                        Expr.ExChamp(rec_c, meth_c, _) -> {
                             selon ceci.mono_trouver_gen_fonc(meth_c) {
                                 Présent(fidx) -> {
                                     selon mono_extraire_ident_index(idx_i) {
@@ -1782,7 +1806,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                     }
                 }
                 ((( Cas 3 : nom(args) — inférence des types d'arguments )))
-                Expr.ExIdent(fnom) -> {
+                Expr.ExIdent(fnom, _) -> {
                     selon ceci.mono_trouver_gen_fonc(fnom) {
                         Présent(fidx) -> {
                             fixe tmpl = ceci.gen_foncs[fidx].cloner()
@@ -1818,7 +1842,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                 _ -> {}
                             }
                             fixe nargs = essayer ceci.mono_args_appel(args, ptys)
-                            rendre Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(mangled)), nargs)
+                            rendre Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(mangled, emplacement_expr(e))), nargs, emplacement_expr(e))
                         }
                         _ -> {}
                     }
@@ -1828,15 +1852,15 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                         _ -> {}
                     }
                     fixe nargs = essayer ceci.mono_args_appel(args, ptys)
-                    rendre Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(fnom.cloner())), nargs)
+                    rendre Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(fnom.cloner(), emplacement_expr(e))), nargs, emplacement_expr(e))
                 }
                 _ -> {}
             }
             fixe nfe = essayer ceci.mono_expr(fe, Aucun)
             fixe nargs = essayer ceci.mono_args_appel(args, Liste.nouvelle())
-            Expr.ExAppel(Boîte.nouvelle(nfe), nargs)
+            Expr.ExAppel(Boîte.nouvelle(nfe), nargs, emplacement_expr(e))
         }
-        Expr.ExAppelMethodeGen(rec, meth, raw_args, args) -> {
+        Expr.ExAppelMethodeGen(rec, meth, raw_args, args, _) -> {
             selon ceci.mono_trouver_gen_fonc(meth) {
                 Présent(fidx) -> {
                     rendre essayer ceci.mono_appliquer_ufcs_gen(fidx, rec, args, Présent(raw_args), att)
@@ -1850,10 +1874,10 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                 }
             }
         }
-        Expr.ExAppelMethode(rec, meth, args) -> {
+        Expr.ExAppelMethode(rec, meth, args, _) -> {
             ((( Cas 1 : Enum[T1, T2].Variante(args) ou Enum[T].Variante(args) )))
             selon cloner_interne(rec) {
-                Expr.ExInstGen(enom, raw_args) -> {
+                Expr.ExInstGen(enom, raw_args, _) -> {
                     selon ceci.mono_trouver_gen_enum(enom) {
                         Présent(eidx) -> {
                             var sub_args: Liste[TypeExpr] = Liste.nouvelle()
@@ -1874,14 +1898,14 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                 _ -> {}
                             }
                             fixe nargs = essayer ceci.mono_args_appel(args, patts)
-                            rendre Expr.ExAppelMethode(Boîte.nouvelle(Expr.ExIdent(mangled)), meth.cloner(), nargs)
+                            rendre Expr.ExAppelMethode(Boîte.nouvelle(Expr.ExIdent(mangled, emplacement_expr(e))), meth.cloner(), nargs, emplacement_expr(e))
                         }
                         _ -> {}
                     }
                 }
-                Expr.ExIndex(rec_i, idx_i) -> {
+                Expr.ExIndex(rec_i, idx_i, _) -> {
                     selon cloner_interne(rec_i) {
-                        Expr.ExIdent(enom) -> {
+                        Expr.ExIdent(enom, _) -> {
                             selon ceci.mono_trouver_gen_enum(enom) {
                                 Présent(eidx) -> {
                                     selon mono_extraire_ident_index(idx_i) {
@@ -1902,7 +1926,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                                 _ -> {}
                                             }
                                             fixe nargs = essayer ceci.mono_args_appel(args, patts)
-                                            rendre Expr.ExAppelMethode(Boîte.nouvelle(Expr.ExIdent(mangled)), meth.cloner(), nargs)
+                                            rendre Expr.ExAppelMethode(Boîte.nouvelle(Expr.ExIdent(mangled, emplacement_expr(e))), meth.cloner(), nargs, emplacement_expr(e))
                                         }
                                         _ -> {}
                                     }
@@ -1914,7 +1938,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                     }
                 }
                 ((( Cas 2 : Enum.Variante(args) — inférence )))
-                Expr.ExIdent(enom) -> {
+                Expr.ExIdent(enom, _) -> {
                     selon ceci.mono_trouver_gen_enum(enom) {
                         Présent(eidx) -> {
                             fixe tmpl = ceci.gen_enums[eidx].cloner()
@@ -1923,7 +1947,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                 Présent(at) -> {
                                     var pat_args: Liste[TypeExpr] = Liste.nouvelle()
                                     pour tp dans tmpl.type_params { pat_args.pousser(mono_te_prim(tp)) }
-                                    fixe _ = ceci.mono_unifier(TypeExpr.TyNomme(tmpl.nom.cloner(), pat_args), at, tmpl.type_params, mut bindings)
+                                    fixe _ = ceci.mono_unifier(TypeExpr.TyNomme(tmpl.nom.cloner(), pat_args, emplacement_expr(e)), at, tmpl.type_params, mut bindings)
                                 }
                                 _ -> {}
                             }
@@ -1956,7 +1980,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                 _ -> {}
                             }
                             fixe nargs = essayer ceci.mono_args_appel(args, patts)
-                            rendre Expr.ExAppelMethode(Boîte.nouvelle(Expr.ExIdent(mangled)), meth.cloner(), nargs)
+                            rendre Expr.ExAppelMethode(Boîte.nouvelle(Expr.ExIdent(mangled, emplacement_expr(e))), meth.cloner(), nargs, emplacement_expr(e))
                         }
                         _ -> {}
                     }
@@ -1965,7 +1989,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                         selon att {
                             Présent(at) -> {
                                 selon at {
-                                    TypeExpr.TyNomme(an, aa) -> {
+                                    TypeExpr.TyNomme(an, aa, _) -> {
                                         si an == "Boîte" et aa.longueur() == 1 { sub_att = Présent(aa[0].cloner()) }
                                     }
                                     _ -> {}
@@ -1976,7 +2000,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                         var patts: Liste[~TypeExpr] = Liste.nouvelle()
                         patts.pousser(sub_att)
                         fixe nargs = essayer ceci.mono_args_appel(args, patts)
-                        rendre Expr.ExAppelMethode(Boîte.nouvelle(Expr.ExIdent(enom.cloner())), meth.cloner(), nargs)
+                        rendre Expr.ExAppelMethode(Boîte.nouvelle(Expr.ExIdent(enom.cloner(), emplacement_expr(e))), meth.cloner(), nargs, emplacement_expr(e))
                     }
                 }
                 _ -> {}
@@ -1999,11 +2023,11 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                 _ -> {}
             }
             fixe nargs = essayer ceci.mono_args_appel(args, patts)
-            Expr.ExAppelMethode(Boîte.nouvelle(nrec), meth.cloner(), nargs)
+            Expr.ExAppelMethode(Boîte.nouvelle(nrec), meth.cloner(), nargs, emplacement_expr(e))
         }
-        Expr.ExChamp(rec, champ) -> {
+        Expr.ExChamp(rec, champ, _) -> {
             selon cloner_interne(rec) {
-                Expr.ExInstGen(enom, raw_args) -> {
+                Expr.ExInstGen(enom, raw_args, _) -> {
                     selon ceci.mono_trouver_gen_enum(enom) {
                         Présent(eidx) -> {
                             var sub_args: Liste[TypeExpr] = Liste.nouvelle()
@@ -2011,14 +2035,14 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                 sub_args.pousser(essayer ceci.mono_subst_et_inst_type(a))
                             }
                             fixe mangled = essayer ceci.mono_instancier_enum(eidx, sub_args)
-                            rendre Expr.ExChamp(Boîte.nouvelle(Expr.ExIdent(mangled)), champ.cloner())
+                            rendre Expr.ExChamp(Boîte.nouvelle(Expr.ExIdent(mangled, emplacement_expr(e))), champ.cloner(), emplacement_expr(e))
                         }
                         _ -> {}
                     }
                 }
-                Expr.ExIndex(rec_i, idx_i) -> {
+                Expr.ExIndex(rec_i, idx_i, _) -> {
                     selon cloner_interne(rec_i) {
-                        Expr.ExIdent(enom) -> {
+                        Expr.ExIdent(enom, _) -> {
                             selon ceci.mono_trouver_gen_enum(enom) {
                                 Présent(eidx) -> {
                                     selon mono_extraire_ident_index(idx_i) {
@@ -2026,7 +2050,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                             var sub_args: Liste[TypeExpr] = Liste.nouvelle()
                                             sub_args.pousser(essayer ceci.mono_subst_et_inst_type(raw_t))
                                             fixe mangled = essayer ceci.mono_instancier_enum(eidx, sub_args)
-                                            rendre Expr.ExChamp(Boîte.nouvelle(Expr.ExIdent(mangled)), champ.cloner())
+                                            rendre Expr.ExChamp(Boîte.nouvelle(Expr.ExIdent(mangled, emplacement_expr(e))), champ.cloner(), emplacement_expr(e))
                                         }
                                         _ -> {}
                                     }
@@ -2037,7 +2061,7 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                         _ -> {}
                     }
                 }
-                Expr.ExIdent(enom) -> {
+                Expr.ExIdent(enom, _) -> {
                     selon ceci.mono_trouver_gen_enum(enom) {
                         Présent(eidx) -> {
                             fixe tmpl = ceci.gen_enums[eidx].cloner()
@@ -2046,13 +2070,13 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                                 Présent(at) -> {
                                     var pat_args: Liste[TypeExpr] = Liste.nouvelle()
                                     pour tp dans tmpl.type_params { pat_args.pousser(mono_te_prim(tp)) }
-                                    fixe _ = ceci.mono_unifier(TypeExpr.TyNomme(tmpl.nom.cloner(), pat_args), at, tmpl.type_params, mut bindings)
+                                    fixe _ = ceci.mono_unifier(TypeExpr.TyNomme(tmpl.nom.cloner(), pat_args, emplacement_expr(e)), at, tmpl.type_params, mut bindings)
                                 }
                                 _ -> {}
                             }
                             fixe conc_args = essayer mono_exiger_bindings(tmpl.nom, tmpl.type_params, bindings)
                             fixe mangled = essayer ceci.mono_instancier_enum(eidx, conc_args)
-                            rendre Expr.ExChamp(Boîte.nouvelle(Expr.ExIdent(mangled)), champ.cloner())
+                            rendre Expr.ExChamp(Boîte.nouvelle(Expr.ExIdent(mangled, emplacement_expr(e))), champ.cloner(), emplacement_expr(e))
                         }
                         _ -> {}
                     }
@@ -2060,14 +2084,14 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
                 _ -> {}
             }
             fixe nrec = essayer ceci.mono_expr(rec, Aucun)
-            Expr.ExChamp(Boîte.nouvelle(nrec), champ.cloner())
+            Expr.ExChamp(Boîte.nouvelle(nrec), champ.cloner(), emplacement_expr(e))
         }
-        Expr.ExIndex(rec, idx) -> {
+        Expr.ExIndex(rec, idx, _) -> {
             fixe nrec = essayer ceci.mono_expr(rec, Aucun)
             fixe nidx = essayer ceci.mono_expr(idx, Aucun)
-            Expr.ExIndex(Boîte.nouvelle(nrec), Boîte.nouvelle(nidx))
+            Expr.ExIndex(Boîte.nouvelle(nrec), Boîte.nouvelle(nidx), emplacement_expr(e))
         }
-        Expr.ExListeLit(elems) -> {
+        Expr.ExListeLit(elems, _) -> {
             var elem_att: ~TypeExpr = Aucun
             selon att {
                 Présent(at) -> { elem_att = mono_extraire_liste_elem(at) }
@@ -2077,58 +2101,65 @@ fonc mono_expr(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!Expr {
             pour el dans elems {
                 out.pousser(essayer ceci.mono_expr(el, elem_att))
             }
-            Expr.ExListeLit(out)
+            Expr.ExListeLit(out, emplacement_expr(e))
         }
-        Expr.ExTableauRep(val_e, n_lit, n_nom) -> {
+        Expr.ExTableauRep(val_e, n_lit, n_nom, _) -> {
             var elem_att: ~TypeExpr = Aucun
             selon att {
                 Présent(at) -> { elem_att = mono_extraire_liste_elem(at) }
                 _ -> {}
             }
-            Expr.ExTableauRep(Boîte.nouvelle(essayer ceci.mono_expr(val_e, elem_att)), n_lit, n_nom.cloner())
+            Expr.ExTableauRep(Boîte.nouvelle(essayer ceci.mono_expr(val_e, elem_att)), n_lit, n_nom.cloner(), emplacement_expr(e))
         }
-        Expr.ExVisage(sub, v) -> {
-            Expr.ExVisage(Boîte.nouvelle(essayer ceci.mono_expr(sub, Aucun)), v.cloner())
+        Expr.ExVisage(sub, v, _) -> {
+            Expr.ExVisage(Boîte.nouvelle(essayer ceci.mono_expr(sub, Aucun)), v.cloner(), emplacement_expr(e))
         }
-        Expr.ExEssayer(sub) -> {
-            Expr.ExEssayer(Boîte.nouvelle(essayer ceci.mono_expr(sub, Aucun)))
+        Expr.ExEssayer(sub, _) -> {
+            Expr.ExEssayer(Boîte.nouvelle(essayer ceci.mono_expr(sub, Aucun)), emplacement_expr(e))
         }
-        Expr.ExAttraper(sub, vnom, corps) -> {
+        Expr.ExAttraper(sub, vnom, corps, _) -> {
             fixe ns = essayer ceci.mono_expr(sub, Aucun)
             fixe saved = ceci.var_noms.longueur()
             ceci.mono_pousser_var(vnom, mono_te_prim("e64"))
             fixe nb = essayer ceci.mono_bloc(corps, att)
             ceci.mono_tronquer_vars(saved)
-            Expr.ExAttraper(Boîte.nouvelle(ns), vnom.cloner(), nb)
+            Expr.ExAttraper(Boîte.nouvelle(ns), vnom.cloner(), nb, emplacement_expr(e))
         }
-        Expr.ExEchouer(sub) -> {
-            Expr.ExEchouer(Boîte.nouvelle(essayer ceci.mono_expr(sub, Aucun)))
+        Expr.ExEchouer(sub, _) -> {
+            Expr.ExEchouer(Boîte.nouvelle(essayer ceci.mono_expr(sub, Aucun)), emplacement_expr(e))
         }
-        Expr.ExRendre(opt) -> {
+        Expr.ExRendre(opt, _) -> {
             var no: ~Boîte[Expr] = Aucun
             selon opt {
                 Présent(re) -> { no = Présent(Boîte.nouvelle(essayer ceci.mono_expr(re, Aucun))) }
                 _ -> {}
             }
-            Expr.ExRendre(no)
+            Expr.ExRendre(no, emplacement_expr(e))
         }
-        Expr.ExRompre(opt) -> {
+        Expr.ExRompre(opt, _) -> {
             var no: ~Boîte[Expr] = Aucun
             selon opt {
                 Présent(re) -> { no = Présent(Boîte.nouvelle(essayer ceci.mono_expr(re, Aucun))) }
                 _ -> {}
             }
-            Expr.ExRompre(no)
+            Expr.ExRompre(no, emplacement_expr(e))
         }
-        Expr.ExPanique(msg) -> {
-            Expr.ExPanique(Boîte.nouvelle(essayer ceci.mono_expr(msg, Aucun)))
+        Expr.ExPanique(msg, _) -> {
+            Expr.ExPanique(Boîte.nouvelle(essayer ceci.mono_expr(msg, Aucun)), emplacement_expr(e))
         }
     }
 }
 
 fonc mono_inst(mut ceci: Mono, inst: Instruction) : ErreurCompil!Instruction {
+    ceci.mono_inst_interne(inst) attraper erreur_loc {
+        joindre_diagnostic(emplacement_instruction(inst))
+        ⚠️ erreur_loc
+    }
+}
+
+fonc mono_inst_interne(mut ceci: Mono, inst: Instruction) : ErreurCompil!Instruction {
     selon inst {
-        Instruction.InstSoit(est_mut, nom, ty_opt, init) -> {
+        Instruction.InstSoit(est_mut, nom, ty_opt, init, _) -> {
             var nty: ~TypeExpr = Aucun
             selon ty_opt {
                 Présent(te) -> { nty = Présent(essayer ceci.mono_subst_et_inst_type(te)) }
@@ -2144,16 +2175,16 @@ fonc mono_inst(mut ceci: Mono, inst: Instruction) : ErreurCompil!Instruction {
                     }
                 }
             }
-            Instruction.InstSoit(est_mut, nom.cloner(), nty, ninit)
+            Instruction.InstSoit(est_mut, nom.cloner(), nty, ninit, emplacement_instruction(inst))
         }
-        Instruction.InstAssign(cible, op, val) -> {
+        Instruction.InstAssign(cible, op, val, _) -> {
             fixe nc = essayer ceci.mono_expr(cible, Aucun)
             fixe catt = ceci.mono_deduire(nc, Aucun)
             fixe nv = essayer ceci.mono_expr(val, catt)
-            Instruction.InstAssign(nc, op, nv)
+            Instruction.InstAssign(nc, op, nv, emplacement_instruction(inst))
         }
-        Instruction.InstExpr(e) -> {
-            Instruction.InstExpr(essayer ceci.mono_expr(e, Aucun))
+        Instruction.InstExpr(e, _) -> {
+            Instruction.InstExpr(essayer ceci.mono_expr(e, Aucun), emplacement_instruction(inst))
         }
     }
 }
@@ -2235,7 +2266,7 @@ fonc monomorphiser_programme(prog: Programme) : ErreurCompil!Programme {
                     pour c dans s.champs {
                         nchamps.pousser(ChampDef( nom: c.nom.cloner(), ty: essayer m.mono_instancier_type(c.ty) ))
                     }
-                    fixe ns = StructDef( est_copie: s.est_copie, nom: s.nom.cloner(), type_params: Liste.nouvelle(), champs: nchamps )
+                    fixe ns = StructDef( origine: s.origine.cloner(), est_copie: s.est_copie, nom: s.nom.cloner(), type_params: Liste.nouvelle(), champs: nchamps )
                     conc_structs_rw.pousser(ns)
                 }
             }
@@ -2249,7 +2280,7 @@ fonc monomorphiser_programme(prog: Programme) : ErreurCompil!Programme {
                         }
                         nvars.pousser(VarianteDef( nom: v.nom.cloner(), champs: vch ))
                     }
-                    fixe ne = EnumDef( est_copie: e.est_copie, nom: e.nom.cloner(), type_params: Liste.nouvelle(), variantes: nvars )
+                    fixe ne = EnumDef( origine: e.origine.cloner(), est_copie: e.est_copie, nom: e.nom.cloner(), type_params: Liste.nouvelle(), variantes: nvars )
                     conc_enums_rw.pousser(ne)
                 }
             }
@@ -2261,6 +2292,7 @@ fonc monomorphiser_programme(prog: Programme) : ErreurCompil!Programme {
                 }
                 fixe ninit = essayer m.mono_expr(g.init, nty)
                 els_autres.pousser(Element.ElGlobale(GlobaleDef(
+                    origine: g.origine.cloner(),
                     est_const: g.est_const,
                     est_mut: g.est_mut,
                     nom: g.nom.cloner(),
@@ -2285,6 +2317,7 @@ fonc monomorphiser_programme(prog: Programme) : ErreurCompil!Programme {
                         _ -> {}
                     }
                     conc_foncs_rw.pousser(Fonction(
+                        origine: f.origine.cloner(),
                         nom: f.nom.cloner(),
                         type_params: Liste.nouvelle(),
                         params: nparams,
@@ -2343,6 +2376,7 @@ fonc monomorphiser_programme(prog: Programme) : ErreurCompil!Programme {
         fixe ncorps = essayer m.mono_bloc(f.corps, f.retour.cloner())
         m.mono_tronquer_vars(saved)
         els_fin.pousser(Element.ElFonction(Fonction(
+            origine: f.origine.cloner(),
             nom: f.nom,
             type_params: Liste.nouvelle(),
             params: f.params,

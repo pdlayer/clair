@@ -1,5 +1,5 @@
-importer "std/texte.clr"
-importer "std/octets.clr"
+importer "std/texte/texte.clr"
+importer "std/texte/octets.clr"
 
 externe "C" {
     fonc std_sysctl_hw(nom: Ptr[e32], n: n32, sortie: Adresse, taille: PtrMut[n64], entree: Ptr[n8], len: n64) : e32 comme "sysctl"

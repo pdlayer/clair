@@ -1,0 +1,786 @@
+((( Hachages (SHA-256, SHA-512, SHA-1), MAC (SipHash-2-4, HMAC), dérivation de clés
+    (HKDF-SHA256, PBKDF2-HMAC-SHA256), chiffrement authentifié ChaCha20-Poly1305 et
+    comparaison en temps constant. )))
+
+importer "std/os/{os}/effacement.clr"
+
+((( Écrase en place les octets actifs de la liste, sans changer sa longueur.
+    N'atteint ni les copies, ni les octets déjà retirés. )))
+fonc effacer_octets(mut secret: Liste[n8]) {
+    si non secret.est_vide() {
+        std_effacer_memoire(secret.comme_ptr_mut(), secret.longueur())
+    }
+}
+
+((( Erreurs de paramètres invalides ou d'échec d'authentification cryptographique. )))
+erreur ErreurCrypto {
+    ParametreInvalide
+    AuthentificationEchouee
+}
+
+const STD_SHA256_K: [n32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]
+
+const STD_SHA512_K: [n64; 80] = [
+    0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc,
+    0x3956c25bf348b538, 0x59f111f1b605d019, 0x923f82a4af194f9b, 0xab1c5ed5da6d8118,
+    0xd807aa98a3030242, 0x12835b0145706fbe, 0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2,
+    0x72be5d74f27b896f, 0x80deb1fe3b1696b1, 0x9bdc06a725c71235, 0xc19bf174cf692694,
+    0xe49b69c19ef14ad2, 0xefbe4786384f25e3, 0x0fc19dc68b8cd5b5, 0x240ca1cc77ac9c65,
+    0x2de92c6f592b0275, 0x4a7484aa6ea6e483, 0x5cb0a9dcbd41fbd4, 0x76f988da831153b5,
+    0x983e5152ee66dfab, 0xa831c66d2db43210, 0xb00327c898fb213f, 0xbf597fc7beef0ee4,
+    0xc6e00bf33da88fc2, 0xd5a79147930aa725, 0x06ca6351e003826f, 0x142929670a0e6e70,
+    0x27b70a8546d22ffc, 0x2e1b21385c26c926, 0x4d2c6dfc5ac42aed, 0x53380d139d95b3df,
+    0x650a73548baf63de, 0x766a0abb3c77b2a8, 0x81c2c92e47edaee6, 0x92722c851482353b,
+    0xa2bfe8a14cf10364, 0xa81a664bbc423001, 0xc24b8b70d0f89791, 0xc76c51a30654be30,
+    0xd192e819d6ef5218, 0xd69906245565a910, 0xf40e35855771202a, 0x106aa07032bbd1b8,
+    0x19a4c116b8d2d0c8, 0x1e376c085141ab53, 0x2748774cdf8eeb99, 0x34b0bcb5e19b48a8,
+    0x391c0cb3c5c95a63, 0x4ed8aa4ae3418acb, 0x5b9cca4f7763e373, 0x682e6ff3d6b2b8a3,
+    0x748f82ee5defb2fc, 0x78a5636f43172f60, 0x84c87814a1f0ab72, 0x8cc702081a6439ec,
+    0x90befffa23631e28, 0xa4506cebde82bde9, 0xbef9a3f7b2c67915, 0xc67178f2e372532b,
+    0xca273eceea26619c, 0xd186b8c721c0c207, 0xeada7dd6cde0eb1e, 0xf57d4f7fee6ed178,
+    0x06f067aa72176fba, 0x0a637dc5a2c898a6, 0x113f9804bef90dae, 0x1b710b35131c471b,
+    0x28db77f523047d84, 0x32caab7b40c72493, 0x3c9ebe0a15c9bebc, 0x431d67c49c100d4c,
+    0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817
+]
+
+fonc std_rotr32(x: n32, n: n32) : n32 { (x >> n) | (x << (32 - n)) }
+fonc std_rotl32(x: n32, n: n32) : n32 { (x << n) | (x >> (32 - n)) }
+fonc std_rotr64(x: n64, n: n64) : n64 { (x >> n) | (x << (64 - n)) }
+fonc std_rotl64(x: n64, n: n64) : n64 { (x << n) | (x >> (64 - n)) }
+
+fonc std_vers_octets_texte(s: Chaîne) : Liste[n8] {
+    var out: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..s.longueur() { out.pousser(s.octet(i)) }
+    out
+}
+
+fonc std_hex_octet(b: n8) : Chaîne {
+    fixe table = "0123456789abcdef"
+    var s: Chaîne = Chaîne.nouvelle()
+    s.pousser_octet(table.octet(((b >> 4) & 15) comme n64))
+    s.pousser_octet(table.octet((b & 15) comme n64))
+    s
+}
+
+fonc std_lire_be32(buf: Liste[n8], off: n64) : n32 {
+    (((buf[off] comme n64) << 24) | ((buf[off + 1] comme n64) << 16) | ((buf[off + 2] comme n64) << 8) | (buf[off + 3] comme n64)) comme n32
+}
+
+fonc std_lire_be64(buf: Liste[n8], off: n64) : n64 {
+    var res: n64 = 0
+    pour i dans 0..8 {
+        res = (res << 8) | (buf[off + i] comme n64)
+    }
+    res
+}
+
+fonc std_lire_le32_arr(buf: [n8; 17], off: n64) : n64 {
+    (buf[off] comme n64) | ((buf[off + 1] comme n64) << 8) | ((buf[off + 2] comme n64) << 16) | ((buf[off + 3] comme n64) << 24)
+}
+
+fonc std_lire_le32_cle(buf: [n8; 32], off: n64) : n32 {
+    ((buf[off] comme n64) | ((buf[off + 1] comme n64) << 8) | ((buf[off + 2] comme n64) << 16) | ((buf[off + 3] comme n64) << 24)) comme n32
+}
+
+fonc std_lire_le32_nonce(buf: [n8; 12], off: n64) : n32 {
+    ((buf[off] comme n64) | ((buf[off + 1] comme n64) << 8) | ((buf[off + 2] comme n64) << 16) | ((buf[off + 3] comme n64) << 24)) comme n32
+}
+
+fonc std_pousser_le64(mut out: Liste[n8], val: n64) {
+    pour i dans 0..8 {
+        out.pousser(((val >> (i * 8)) & 255) comme n8)
+    }
+}
+
+fonc std_pousser_pad16(mut out: Liste[n8], len: n64) {
+    fixe rem = len % 16
+    si rem != 0 {
+        pour _ dans 0..(16 - rem) { out.pousser(0) }
+    }
+}
+
+((( Compare deux séquences d'octets en temps constant (évite les fuites temporelles sur les tags et signatures). )))
+fonc comparer_temps_constant(a: Liste[n8], b: Liste[n8]) : bool {
+    si a.longueur() != b.longueur() { rendre ❌ }
+    var diff: n8 = 0
+    pour i dans 0..a.longueur() {
+        diff = diff | (a[i] ^ b[i])
+    }
+    diff == 0
+}
+
+((( Compare deux chaînes octet par octet en temps constant. )))
+fonc comparer_temps_constant_texte(a: Chaîne, b: Chaîne) : bool {
+    si a.longueur() != b.longueur() { rendre ❌ }
+    var diff: n8 = 0
+    pour i dans 0..a.longueur() {
+        diff = diff | (a.octet(i) ^ b.octet(i))
+    }
+    diff == 0
+}
+
+fonc std_sipround(mut v0: n64, mut v1: n64, mut v2: n64, mut v3: n64) {
+    v0 = v0 +% v1
+    v1 = std_rotl64(v1, 13)
+    v1 = v1 ^ v0
+    v0 = std_rotl64(v0, 32)
+    v2 = v2 +% v3
+    v3 = std_rotl64(v3, 16)
+    v3 = v3 ^ v2
+    v0 = v0 +% v3
+    v3 = std_rotl64(v3, 21)
+    v3 = v3 ^ v0
+    v2 = v2 +% v1
+    v1 = std_rotl64(v1, 17)
+    v1 = v1 ^ v2
+    v2 = std_rotl64(v2, 32)
+}
+
+((( Calcule la fonction pseudo-aléatoire SipHash-2-4 (64 bits) sous la clé `(k0, k1)`. )))
+fonc siphash24(k0: n64, k1: n64, donnees: Liste[n8]) : n64 {
+    var v0: n64 = k0 ^ 0x736f6d6570736575
+    var v1: n64 = k1 ^ 0x646f72616e646f6d
+    var v2: n64 = k0 ^ 0x6c7967656e657261
+    var v3: n64 = k1 ^ 0x7465646279746573
+    fixe n = donnees.longueur()
+    fixe nb_blocs = n / 8
+    pour bi dans 0..nb_blocs {
+        fixe off = bi * 8
+        var m: n64 = 0
+        pour j dans 0..8 { m = m | ((donnees[off + j] comme n64) << (j * 8)) }
+        v3 = v3 ^ m
+        std_sipround(mut v0, mut v1, mut v2, mut v3)
+        std_sipround(mut v0, mut v1, mut v2, mut v3)
+        v0 = v0 ^ m
+    }
+    var b: n64 = (n & 255) << 56
+    fixe base = nb_blocs * 8
+    fixe reste = n - base
+    pour j dans 0..reste {
+        b = b | ((donnees[base + j] comme n64) << (j * 8))
+    }
+    v3 = v3 ^ b
+    std_sipround(mut v0, mut v1, mut v2, mut v3)
+    std_sipround(mut v0, mut v1, mut v2, mut v3)
+    v0 = v0 ^ b
+    v2 = v2 ^ 0xff
+    pour _ dans 0..4 { std_sipround(mut v0, mut v1, mut v2, mut v3) }
+    v0 ^ v1 ^ v2 ^ v3
+}
+
+((( Calcule SipHash-2-4 sur les octets bruts d'une chaîne `s` sous la clé `(k0, k1)`. )))
+fonc siphash24_texte(k0: n64, k1: n64, s: Chaîne) : n64 {
+    var v0: n64 = k0 ^ 0x736f6d6570736575
+    var v1: n64 = k1 ^ 0x646f72616e646f6d
+    var v2: n64 = k0 ^ 0x6c7967656e657261
+    var v3: n64 = k1 ^ 0x7465646279746573
+    fixe n = s.longueur()
+    fixe nb_blocs = n / 8
+    pour bi dans 0..nb_blocs {
+        fixe off = bi * 8
+        var m: n64 = 0
+        pour j dans 0..8 { m = m | ((s.octet(off + j) comme n64) << (j * 8)) }
+        v3 = v3 ^ m
+        std_sipround(mut v0, mut v1, mut v2, mut v3)
+        std_sipround(mut v0, mut v1, mut v2, mut v3)
+        v0 = v0 ^ m
+    }
+    var b: n64 = (n & 255) << 56
+    fixe base = nb_blocs * 8
+    fixe reste = n - base
+    pour j dans 0..reste {
+        b = b | ((s.octet(base + j) comme n64) << (j * 8))
+    }
+    v3 = v3 ^ b
+    std_sipround(mut v0, mut v1, mut v2, mut v3)
+    std_sipround(mut v0, mut v1, mut v2, mut v3)
+    v0 = v0 ^ b
+    v2 = v2 ^ 0xff
+    pour _ dans 0..4 { std_sipround(mut v0, mut v1, mut v2, mut v3) }
+    v0 ^ v1 ^ v2 ^ v3
+}
+
+((( État SHA-256 de taille fixe, à créer avec sha256_nouveau. )))
+forme Sha256 {
+    h: [n32; 8]
+    bloc: [n8; 64]
+    utilises: n64
+    longueur: n64
+}
+
+fonc sha256_nouveau() : Sha256 {
+    fixe h: [n32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+    ]
+    fixe bloc: [n8; 64] = [0; 64]
+    Sha256(h: h, bloc: bloc, utilises: 0, longueur: 0)
+}
+
+fonc std_sha256_comprimer(mut ctx: Sha256) {
+    var w: [n32; 64] = [0; 64]
+    pour i dans 0..16 {
+        fixe k = i * 4
+        w[i] = ((ctx.bloc[k] comme n32) << 24) | ((ctx.bloc[k + 1] comme n32) << 16) |
+               ((ctx.bloc[k + 2] comme n32) << 8) | (ctx.bloc[k + 3] comme n32)
+    }
+    pour i dans 16..64 {
+        fixe w15 = w[i - 15]
+        fixe w2 = w[i - 2]
+        fixe s0 = std_rotr32(w15, 7) ^ std_rotr32(w15, 18) ^ (w15 >> 3)
+        fixe s1 = std_rotr32(w2, 17) ^ std_rotr32(w2, 19) ^ (w2 >> 10)
+        w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
+    }
+    var a = ctx.h[0]; var b = ctx.h[1]; var c = ctx.h[2]; var d = ctx.h[3]
+    var e = ctx.h[4]; var f = ctx.h[5]; var g = ctx.h[6]; var hv = ctx.h[7]
+    pour i dans 0..64 {
+        fixe S1 = std_rotr32(e, 6) ^ std_rotr32(e, 11) ^ std_rotr32(e, 25)
+        fixe ch = (e & f) ^ ((~e) & g)
+        fixe t1 = hv +% S1 +% ch +% STD_SHA256_K[i] +% w[i]
+        fixe S0 = std_rotr32(a, 2) ^ std_rotr32(a, 13) ^ std_rotr32(a, 22)
+        fixe maj = (a & b) ^ (a & c) ^ (b & c)
+        fixe t2 = S0 +% maj
+        hv = g; g = f; f = e; e = d +% t1
+        d = c; c = b; b = a; a = t1 +% t2
+    }
+    ctx.h[0] = ctx.h[0] +% a; ctx.h[1] = ctx.h[1] +% b; ctx.h[2] = ctx.h[2] +% c; ctx.h[3] = ctx.h[3] +% d
+    ctx.h[4] = ctx.h[4] +% e; ctx.h[5] = ctx.h[5] +% f; ctx.h[6] = ctx.h[6] +% g; ctx.h[7] = ctx.h[7] +% hv
+}
+
+fonc std_sha256_octet(mut ctx: Sha256, octet: n8) {
+    ctx.bloc[ctx.utilises] = octet
+    ctx.utilises += 1
+    si ctx.utilises == 64 {
+        std_sha256_comprimer(mut ctx)
+        ctx.utilises = 0
+    }
+}
+
+fonc std_sha256_absorber(mut ctx: Sha256, donnees: Liste[n8], n: n64) {
+    ctx.longueur += n
+    pour i dans 0..n { std_sha256_octet(mut ctx, donnees[i]) }
+}
+
+((( Ajoute un fragment (éventuellement vide). Maximum SHA-256 : 2^61 - 1 octets. )))
+fonc sha256_ajouter(mut ctx: Sha256, donnees: Liste[n8]) {
+    std_sha256_absorber(mut ctx, donnees, donnees.longueur())
+}
+
+((( Ajoute seulement les n octets lus dans un tampon réutilisé.
+    Un préfixe hors limites est refusé sans modifier le contexte. )))
+fonc sha256_ajouter_prefixe(mut ctx: Sha256, donnees: Liste[n8], n: n64) : ErreurCrypto!rien {
+    si n > donnees.longueur() ou ctx.longueur > 0x1fffffffffffffff ou
+       n > 0x1fffffffffffffff - ctx.longueur { échouer ErreurCrypto.ParametreInvalide }
+    std_sha256_absorber(mut ctx, donnees, n)
+}
+
+((( Même opération sur les octets de la chaîne, sans conversion en liste. )))
+fonc sha256_ajouter_texte(mut ctx: Sha256, texte: Chaîne) {
+    ctx.longueur += texte.longueur()
+    pour i dans 0..texte.longueur() { std_sha256_octet(mut ctx, texte.octet(i)) }
+}
+
+((( Calcule le condensat sans modifier l'état : on peut ensuite continuer le flux. )))
+fonc sha256_finir(etat: Sha256) : [n8; 32] {
+    var ctx = etat
+    fixe bits = ctx.longueur * 8
+    std_sha256_octet(mut ctx, 0x80)
+    tant ctx.utilises != 56 { std_sha256_octet(mut ctx, 0) }
+    pour i dans 0..8 {
+        std_sha256_octet(mut ctx, ((bits >> ((7 - i) * 8)) & 255) comme n8)
+    }
+    var out: [n8; 32] = [0; 32]
+    pour i dans 0..8 {
+        pour j dans 0..4 {
+            out[i * 4 + j] = ((ctx.h[i] >> ((3 - j) * 8)) & 255) comme n8
+        }
+    }
+    out
+}
+
+((( Calcule l'empreinte SHA-256 (32 octets, FIPS 180-4) de `donnees`. )))
+fonc sha256(donnees: Liste[n8]) : [n8; 32] {
+    var ctx = sha256_nouveau()
+    sha256_ajouter(mut ctx, donnees)
+    sha256_finir(ctx)
+}
+
+((( Convertit un condensat SHA-256 binaire en hexadécimal minuscule. )))
+fonc sha256_vers_hex(d: [n8; 32]) : Chaîne {
+    var s: Chaîne = Chaîne.nouvelle()
+    pour i dans 0..32 { s.pousser(std_hex_octet(d[i])) }
+    s
+}
+
+((( Calcule l'empreinte SHA-256 de `donnees` en hexadécimal minuscule (64 caractères). )))
+fonc sha256_hex(donnees: Liste[n8]) : Chaîne {
+    sha256_vers_hex(sha256(donnees))
+}
+
+((( Calcule l'empreinte SHA-256 des octets bruts de `s` en hexadécimal minuscule. )))
+fonc sha256_texte(s: Chaîne) : Chaîne {
+    var ctx = sha256_nouveau()
+    sha256_ajouter_texte(mut ctx, s)
+    sha256_vers_hex(sha256_finir(ctx))
+}
+
+((( Calcule l'empreinte SHA-512 (64 octets, FIPS 180-4) de `donnees`. )))
+fonc sha512(donnees: Liste[n8]) : [n8; 64] {
+    var h: [n64; 8] = [
+        0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
+        0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179
+    ]
+    fixe len = donnees.longueur()
+    fixe bit_hi: n64 = len >> 61
+    fixe bit_lo: n64 = len << 3
+    var msg: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..len { msg.pousser(donnees[i]) }
+    msg.pousser(0x80)
+    tant (msg.longueur() % 128) != 112 { msg.pousser(0) }
+    fixe be_hi: Grand[n64] = Grand.depuis(bit_hi)
+    pour b dans be_hi.octets() { msg.pousser(b) }
+    fixe be_lo: Grand[n64] = Grand.depuis(bit_lo)
+    pour b dans be_lo.octets() { msg.pousser(b) }
+
+    var w: [n64; 80] = [0; 80]
+    var bloc: n64 = 0
+    fixe total = msg.longueur()
+    tant bloc < total {
+        pour i dans 0..16 { w[i] = std_lire_be64(msg, bloc + (i comme n64) * 8) }
+        pour i dans 16..80 {
+            fixe w15 = w[i - 15]
+            fixe w2 = w[i - 2]
+            fixe s0 = std_rotr64(w15, 1) ^ std_rotr64(w15, 8) ^ (w15 >> 7)
+            fixe s1 = std_rotr64(w2, 19) ^ std_rotr64(w2, 61) ^ (w2 >> 6)
+            w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
+        }
+        var a = h[0]; var b = h[1]; var c = h[2]; var d = h[3]
+        var e = h[4]; var f = h[5]; var g = h[6]; var hv = h[7]
+        pour i dans 0..80 {
+            fixe S1 = std_rotr64(e, 14) ^ std_rotr64(e, 18) ^ std_rotr64(e, 41)
+            fixe ch = (e & f) ^ ((~e) & g)
+            fixe t1 = hv +% S1 +% ch +% STD_SHA512_K[i] +% w[i]
+            fixe S0 = std_rotr64(a, 28) ^ std_rotr64(a, 34) ^ std_rotr64(a, 39)
+            fixe maj = (a & b) ^ (a & c) ^ (b & c)
+            fixe t2 = S0 +% maj
+            hv = g; g = f; f = e; e = d +% t1
+            d = c; c = b; b = a; a = t1 +% t2
+        }
+        h[0] = h[0] +% a; h[1] = h[1] +% b; h[2] = h[2] +% c; h[3] = h[3] +% d
+        h[4] = h[4] +% e; h[5] = h[5] +% f; h[6] = h[6] +% g; h[7] = h[7] +% hv
+        bloc += 128
+    }
+
+    var out: [n8; 64] = [0; 64]
+    pour i dans 0..8 {
+        fixe mot: Grand[n64] = Grand.depuis(h[i])
+        fixe octs = mot.octets()
+        pour j dans 0..8 { out[i * 8 + j] = octs[j] }
+    }
+    out
+}
+
+((( Calcule l'empreinte SHA-512 de `donnees` en hexadécimal minuscule (128 caractères). )))
+fonc sha512_hex(donnees: Liste[n8]) : Chaîne {
+    fixe d = sha512(donnees)
+    var s: Chaîne = Chaîne.nouvelle()
+    pour i dans 0..64 { s.pousser(std_hex_octet(d[i])) }
+    s
+}
+
+((( Calcule l'empreinte SHA-512 des octets bruts de `s` en hexadécimal minuscule. )))
+fonc sha512_texte(s: Chaîne) : Chaîne {
+    sha512_hex(std_vers_octets_texte(s))
+}
+
+((( Calcule l'empreinte SHA-1 (20 octets, FIPS 180-4) de `donnees` (compatibilité héritée). )))
+fonc sha1(donnees: Liste[n8]) : [n8; 20] {
+    var h0: n32 = 0x67452301
+    var h1: n32 = 0xefcdab89
+    var h2: n32 = 0x98badcfe
+    var h3: n32 = 0x10325476
+    var h4: n32 = 0xc3d2e1f0
+
+    fixe bit_len = donnees.longueur() * 8
+    var msg: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..donnees.longueur() { msg.pousser(donnees[i]) }
+    msg.pousser(0x80)
+    tant (msg.longueur() % 64) != 56 { msg.pousser(0) }
+    fixe be_len: Grand[n64] = Grand.depuis(bit_len)
+    pour b dans be_len.octets() { msg.pousser(b) }
+
+    var w: [n32; 80] = [0; 80]
+    var bloc: n64 = 0
+    fixe total = msg.longueur()
+    tant bloc < total {
+        pour i dans 0..16 { w[i] = std_lire_be32(msg, bloc + (i comme n64) * 4) }
+        pour i dans 16..80 {
+            w[i] = std_rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1)
+        }
+        var a = h0; var b = h1; var c = h2; var d = h3; var e = h4
+        pour i dans 0..80 {
+            var f: n32 = 0
+            var k: n32 = 0
+            si i < 20 { f = (b & c) | ((~b) & d); k = 0x5a827999 }
+            sinon si i < 40 { f = b ^ c ^ d; k = 0x6ed9eba1 }
+            sinon si i < 60 { f = (b & c) | (b & d) | (c & d); k = 0x8f1bbcdc }
+            sinon { f = b ^ c ^ d; k = 0xca62c1d6 }
+            fixe temp = std_rotl32(a, 5) +% f +% e +% k +% w[i]
+            e = d; d = c; c = std_rotl32(b, 30); b = a; a = temp
+        }
+        h0 = h0 +% a; h1 = h1 +% b; h2 = h2 +% c; h3 = h3 +% d; h4 = h4 +% e
+        bloc += 64
+    }
+
+    var mots: [n32; 5] = [h0, h1, h2, h3, h4]
+    var out: [n8; 20] = [0; 20]
+    pour i dans 0..5 {
+        fixe mot: Grand[n32] = Grand.depuis(mots[i])
+        fixe octs = mot.octets()
+        pour j dans 0..4 { out[i * 4 + j] = octs[j] }
+    }
+    out
+}
+
+((( Calcule l'empreinte SHA-1 de `donnees` en hexadécimal minuscule (40 caractères). )))
+fonc sha1_hex(donnees: Liste[n8]) : Chaîne {
+    fixe d = sha1(donnees)
+    var s: Chaîne = Chaîne.nouvelle()
+    pour i dans 0..20 { s.pousser(std_hex_octet(d[i])) }
+    s
+}
+
+((( Calcule l'empreinte SHA-1 des octets bruts de `s` en hexadécimal minuscule. )))
+fonc sha1_texte(s: Chaîne) : Chaîne {
+    sha1_hex(std_vers_octets_texte(s))
+}
+
+((( Calcule HMAC-SHA256 (32 octets, RFC 2104) de `donnees` avec la clé `cle`. )))
+fonc hmac_sha256(cle: Liste[n8], donnees: Liste[n8]) : [n8; 32] {
+    var k: [n8; 64] = [0; 64]
+    si cle.longueur() > 64 {
+        fixe hk = sha256(cle)
+        pour i dans 0..32 { k[i] = hk[i] }
+    } sinon {
+        pour i dans 0..cle.longueur() { k[i] = cle[i] }
+    }
+    var inner: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..64 { inner.pousser(k[i] ^ 0x36) }
+    pour i dans 0..donnees.longueur() { inner.pousser(donnees[i]) }
+    fixe hi = sha256(inner)
+    var outer: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..64 { outer.pousser(k[i] ^ 0x5c) }
+    pour i dans 0..32 { outer.pousser(hi[i]) }
+    sha256(outer)
+}
+
+((( Calcule HMAC-SHA256 de `donnees` en hexadécimal minuscule. )))
+fonc hmac_sha256_hex(cle: Liste[n8], donnees: Liste[n8]) : Chaîne {
+    fixe mac = hmac_sha256(cle, donnees)
+    var s: Chaîne = Chaîne.nouvelle()
+    pour i dans 0..32 { s.pousser(std_hex_octet(mac[i])) }
+    s
+}
+
+((( Calcule HMAC-SHA512 (64 octets, RFC 2104) de `donnees` avec la clé `cle`. )))
+fonc hmac_sha512(cle: Liste[n8], donnees: Liste[n8]) : [n8; 64] {
+    var k: [n8; 128] = [0; 128]
+    si cle.longueur() > 128 {
+        fixe hk = sha512(cle)
+        pour i dans 0..64 { k[i] = hk[i] }
+    } sinon {
+        pour i dans 0..cle.longueur() { k[i] = cle[i] }
+    }
+    var inner: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..128 { inner.pousser(k[i] ^ 0x36) }
+    pour i dans 0..donnees.longueur() { inner.pousser(donnees[i]) }
+    fixe hi = sha512(inner)
+    var outer: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..128 { outer.pousser(k[i] ^ 0x5c) }
+    pour i dans 0..64 { outer.pousser(hi[i]) }
+    sha512(outer)
+}
+
+((( Calcule HMAC-SHA512 de `donnees` en hexadécimal minuscule. )))
+fonc hmac_sha512_hex(cle: Liste[n8], donnees: Liste[n8]) : Chaîne {
+    fixe mac = hmac_sha512(cle, donnees)
+    var s: Chaîne = Chaîne.nouvelle()
+    pour i dans 0..64 { s.pousser(std_hex_octet(mac[i])) }
+    s
+}
+
+((( Phase d'extraction HKDF-SHA256 (RFC 5869) : produit une clé pseudo-aléatoire de 32 octets. )))
+fonc hkdf_sha256_extraire(sel: Liste[n8], ikm: Liste[n8]) : [n8; 32] {
+    si sel.est_vide() {
+        var zero: Liste[n8] = Liste.nouvelle()
+        pour _ dans 0..32 { zero.pousser(0) }
+        rendre hmac_sha256(zero, ikm)
+    }
+    hmac_sha256(sel, ikm)
+}
+
+((( Phase d'extension HKDF-SHA256 (RFC 5869). Rejette toute longueur supérieure à 8160 octets. )))
+fonc hkdf_sha256_etendre(prk: [n8; 32], info: Liste[n8], longueur: n64) : ErreurCrypto!Liste[n8] {
+    si longueur > 8160 { échouer ErreurCrypto.ParametreInvalide }
+    var okm: Liste[n8] = Liste.nouvelle()
+    si longueur == 0 { rendre okm }
+    var prk_l: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..32 { prk_l.pousser(prk[i]) }
+    var prec: Liste[n8] = Liste.nouvelle()
+    fixe nb = (longueur + 31) / 32
+    pour bi dans 1..(nb + 1) {
+        var entree: Liste[n8] = Liste.nouvelle()
+        pour i dans 0..prec.longueur() { entree.pousser(prec[i]) }
+        pour i dans 0..info.longueur() { entree.pousser(info[i]) }
+        entree.pousser(bi comme n8)
+        fixe t = hmac_sha256(prk_l, entree)
+        prec = Liste.nouvelle()
+        pour i dans 0..32 {
+            prec.pousser(t[i])
+            si okm.longueur() < longueur { okm.pousser(t[i]) }
+        }
+    }
+    okm
+}
+
+((( Dérive une clé de `longueur` octets (max. 8160) via HKDF-SHA256 (RFC 5869). )))
+fonc hkdf_sha256(sel: Liste[n8], ikm: Liste[n8], info: Liste[n8], longueur: n64) : ErreurCrypto!Liste[n8] {
+    fixe prk = hkdf_sha256_extraire(sel, ikm)
+    hkdf_sha256_etendre(prk, info, longueur)
+}
+
+((( Dérive une clé de `longueur` octets via PBKDF2-HMAC-SHA256 (RFC 2898).
+    Rejette `iterations == 0` avec `ErreurCrypto.ParametreInvalide`. )))
+fonc pbkdf2_hmac_sha256(mot_de_passe: Liste[n8], sel: Liste[n8], iterations: n64, longueur: n64) : ErreurCrypto!Liste[n8] {
+    si iterations == 0 { échouer ErreurCrypto.ParametreInvalide }
+    var out: Liste[n8] = Liste.nouvelle()
+    si longueur == 0 { rendre out }
+    fixe nb = (longueur + 31) / 32
+    pour bi dans 1..(nb + 1) {
+        var entree: Liste[n8] = Liste.nouvelle()
+        pour i dans 0..sel.longueur() { entree.pousser(sel[i]) }
+        entree.pousser(((bi >> 24) & 255) comme n8)
+        entree.pousser(((bi >> 16) & 255) comme n8)
+        entree.pousser(((bi >> 8) & 255) comme n8)
+        entree.pousser((bi & 255) comme n8)
+        var u = hmac_sha256(mot_de_passe, entree)
+        var t = u
+        pour _ dans 1..iterations {
+            var ul: Liste[n8] = Liste.nouvelle()
+            pour j dans 0..32 { ul.pousser(u[j]) }
+            u = hmac_sha256(mot_de_passe, ul)
+            pour j dans 0..32 { t[j] = t[j] ^ u[j] }
+        }
+        pour j dans 0..32 {
+            si out.longueur() < longueur { out.pousser(t[j]) }
+        }
+    }
+    out
+}
+
+fonc std_cc_qr(mut s: [n32; 16], a: n64, b: n64, c: n64, d: n64) {
+    s[a] = s[a] +% s[b]; s[d] = std_rotl32(s[d] ^ s[a], 16)
+    s[c] = s[c] +% s[d]; s[b] = std_rotl32(s[b] ^ s[c], 12)
+    s[a] = s[a] +% s[b]; s[d] = std_rotl32(s[d] ^ s[a], 8)
+    s[c] = s[c] +% s[d]; s[b] = std_rotl32(s[b] ^ s[c], 7)
+}
+
+fonc std_cc_bloc(cle: [n8; 32], nonce: [n8; 12], compteur: n32) : [n8; 64] {
+    var init: [n32; 16] = [0; 16]
+    init[0] = 0x61707865
+    init[1] = 0x3320646e
+    init[2] = 0x79622d32
+    init[3] = 0x6b206574
+    pour i dans 0..8 { init[4 + i] = std_lire_le32_cle(cle, i * 4) }
+    init[12] = compteur
+    pour i dans 0..3 { init[13 + i] = std_lire_le32_nonce(nonce, i * 4) }
+    var st = init
+    pour _ dans 0..10 {
+        std_cc_qr(mut st, 0, 4, 8, 12)
+        std_cc_qr(mut st, 1, 5, 9, 13)
+        std_cc_qr(mut st, 2, 6, 10, 14)
+        std_cc_qr(mut st, 3, 7, 11, 15)
+        std_cc_qr(mut st, 0, 5, 10, 15)
+        std_cc_qr(mut st, 1, 6, 11, 12)
+        std_cc_qr(mut st, 2, 7, 8, 13)
+        std_cc_qr(mut st, 3, 4, 9, 14)
+    }
+    var out: [n8; 64] = [0; 64]
+    pour i dans 0..16 {
+        fixe v = st[i] +% init[i]
+        out[i * 4] = (v & 255) comme n8
+        out[i * 4 + 1] = ((v >> 8) & 255) comme n8
+        out[i * 4 + 2] = ((v >> 16) & 255) comme n8
+        out[i * 4 + 3] = ((v >> 24) & 255) comme n8
+    }
+    out
+}
+
+((( Chiffre ou déchiffre `donnees` avec ChaCha20 (RFC 8439). Ne jamais réutiliser `(cle, nonce)`. )))
+fonc chacha20_xor(cle: [n8; 32], nonce: [n8; 12], compteur: n32, donnees: Liste[n8]) : Liste[n8] {
+    var out: Liste[n8] = Liste.nouvelle()
+    fixe n = donnees.longueur()
+    var pos: n64 = 0
+    var ctr: n32 = compteur
+    tant pos < n {
+        fixe flux = std_cc_bloc(cle, nonce, ctr)
+        var bloc: n64 = 64
+        si n - pos < bloc { bloc = n - pos }
+        pour i dans 0..bloc { out.pousser(donnees[pos + i] ^ flux[i]) }
+        pos += bloc
+        ctr = ctr +% 1
+    }
+    out
+}
+
+((( Calcule l'authentificateur Poly1305 (16 octets, RFC 8439) de `donnees` avec une clé à usage unique. )))
+fonc poly1305(cle: [n8; 32], donnees: Liste[n8]) : [n8; 16] {
+    var rk: [n8; 17] = [0; 17]
+    pour i dans 0..16 { rk[i] = cle[i] }
+    rk[3] = rk[3] & 15
+    rk[7] = rk[7] & 15
+    rk[11] = rk[11] & 15
+    rk[15] = rk[15] & 15
+    rk[4] = rk[4] & 252
+    rk[8] = rk[8] & 252
+    rk[12] = rk[12] & 252
+
+    fixe r0: n64 = std_lire_le32_arr(rk, 0) & 0x3ffffff
+    fixe r1: n64 = (std_lire_le32_arr(rk, 3) >> 2) & 0x3ffff03
+    fixe r2: n64 = (std_lire_le32_arr(rk, 6) >> 4) & 0x3ffc0ff
+    fixe r3: n64 = (std_lire_le32_arr(rk, 9) >> 6) & 0x3f03fff
+    fixe r4: n64 = (std_lire_le32_arr(rk, 12) >> 8) & 0x00fffff
+
+    fixe s1 = r1 *% 5
+    fixe s2 = r2 *% 5
+    fixe s3 = r3 *% 5
+    fixe s4 = r4 *% 5
+
+    var h0: n64 = 0
+    var h1: n64 = 0
+    var h2: n64 = 0
+    var h3: n64 = 0
+    var h4: n64 = 0
+
+    fixe n = donnees.longueur()
+    var pos: n64 = 0
+    tant pos < n {
+        var blk: [n8; 17] = [0; 17]
+        var blen: n64 = 16
+        si n - pos < 16 { blen = n - pos }
+        pour i dans 0..blen { blk[i] = donnees[pos + i] }
+        blk[blen] = 1
+
+        h0 = h0 +% (std_lire_le32_arr(blk, 0) & 0x3ffffff)
+        h1 = h1 +% ((std_lire_le32_arr(blk, 3) >> 2) & 0x3ffffff)
+        h2 = h2 +% ((std_lire_le32_arr(blk, 6) >> 4) & 0x3ffffff)
+        h3 = h3 +% ((std_lire_le32_arr(blk, 9) >> 6) & 0x3ffffff)
+        h4 = h4 +% ((std_lire_le32_arr(blk, 12) >> 8) | ((blk[16] comme n64) << 24))
+
+        fixe d0 = (h0 *% r0) +% (h1 *% s4) +% (h2 *% s3) +% (h3 *% s2) +% (h4 *% s1)
+        var d1 = (h0 *% r1) +% (h1 *% r0) +% (h2 *% s4) +% (h3 *% s3) +% (h4 *% s2)
+        var d2 = (h0 *% r2) +% (h1 *% r1) +% (h2 *% r0) +% (h3 *% s4) +% (h4 *% s3)
+        var d3 = (h0 *% r3) +% (h1 *% r2) +% (h2 *% r1) +% (h3 *% r0) +% (h4 *% s4)
+        var d4 = (h0 *% r4) +% (h1 *% r3) +% (h2 *% r2) +% (h3 *% r1) +% (h4 *% r0)
+
+        var c = d0 >> 26; h0 = d0 & 0x3ffffff
+        d1 = d1 +% c; c = d1 >> 26; h1 = d1 & 0x3ffffff
+        d2 = d2 +% c; c = d2 >> 26; h2 = d2 & 0x3ffffff
+        d3 = d3 +% c; c = d3 >> 26; h3 = d3 & 0x3ffffff
+        d4 = d4 +% c; c = d4 >> 26; h4 = d4 & 0x3ffffff
+        h0 = h0 +% (c *% 5); c = h0 >> 26; h0 = h0 & 0x3ffffff
+        h1 = h1 +% c
+        pos += blen
+    }
+
+    var c = h1 >> 26; h1 = h1 & 0x3ffffff
+    h2 = h2 +% c; c = h2 >> 26; h2 = h2 & 0x3ffffff
+    h3 = h3 +% c; c = h3 >> 26; h3 = h3 & 0x3ffffff
+    h4 = h4 +% c; c = h4 >> 26; h4 = h4 & 0x3ffffff
+    h0 = h0 +% (c *% 5); c = h0 >> 26; h0 = h0 & 0x3ffffff
+    h1 = h1 +% c
+
+    var g0 = h0 +% 5; c = g0 >> 26; g0 = g0 & 0x3ffffff
+    var g1 = h1 +% c; c = g1 >> 26; g1 = g1 & 0x3ffffff
+    var g2 = h2 +% c; c = g2 >> 26; g2 = g2 & 0x3ffffff
+    var g3 = h3 +% c; c = g3 >> 26; g3 = g3 & 0x3ffffff
+    fixe g4 = h4 +% c -% (1 << 26)
+
+    fixe sel = (g4 >> 63) -% 1
+    fixe inv = ~sel
+    h0 = (h0 & inv) | (g0 & sel)
+    h1 = (h1 & inv) | (g1 & sel)
+    h2 = (h2 & inv) | (g2 & sel)
+    h3 = (h3 & inv) | (g3 & sel)
+    h4 = (h4 & inv) | (g4 & sel)
+
+    fixe w0 = (h0 | (h1 << 26)) & 0xffffffff
+    fixe w1 = ((h1 >> 6) | (h2 << 20)) & 0xffffffff
+    fixe w2 = ((h2 >> 12) | (h3 << 14)) & 0xffffffff
+    fixe w3 = ((h3 >> 18) | (h4 << 8)) & 0xffffffff
+
+    var f0 = w0 +% (std_lire_le32_cle(cle, 16) comme n64)
+    var f1 = w1 +% (std_lire_le32_cle(cle, 20) comme n64) +% (f0 >> 32)
+    var f2 = w2 +% (std_lire_le32_cle(cle, 24) comme n64) +% (f1 >> 32)
+    fixe f3 = w3 +% (std_lire_le32_cle(cle, 28) comme n64) +% (f2 >> 32)
+
+    var mots: [n64; 4] = [f0 & 0xffffffff, f1 & 0xffffffff, f2 & 0xffffffff, f3 & 0xffffffff]
+    var out: [n8; 16] = [0; 16]
+    pour i dans 0..4 {
+        pour j dans 0..4 {
+            out[i * 4 + j] = ((mots[i] >> (j * 8)) & 255) comme n8
+        }
+    }
+    out
+}
+
+fonc std_chacha_poly_tag(cle: [n8; 32], nonce: [n8; 12], aad: Liste[n8], chiffre: Liste[n8]) : [n8; 16] {
+    var ot_bloc = std_cc_bloc(cle, nonce, 0)
+    var poly_cle: [n8; 32] = [0; 32]
+    pour i dans 0..32 { poly_cle[i] = ot_bloc[i] }
+    var mac_in: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..aad.longueur() { mac_in.pousser(aad[i]) }
+    std_pousser_pad16(mut mac_in, aad.longueur())
+    pour i dans 0..chiffre.longueur() { mac_in.pousser(chiffre[i]) }
+    std_pousser_pad16(mut mac_in, chiffre.longueur())
+    std_pousser_le64(mut mac_in, aad.longueur())
+    std_pousser_le64(mut mac_in, chiffre.longueur())
+    poly1305(poly_cle, mac_in)
+}
+
+((( Chiffre et authentifie `clair` avec ChaCha20-Poly1305 (RFC 8439).
+    Renvoie `chiffré || tag(16)`. Ne jamais réutiliser `(cle, nonce)`. )))
+fonc chacha20_poly1305_chiffrer(cle: [n8; 32], nonce: [n8; 12], aad: Liste[n8], clair: Liste[n8]) : Liste[n8] {
+    var chiffre = chacha20_xor(cle, nonce, 1, clair)
+    fixe tag = std_chacha_poly_tag(cle, nonce, aad, chiffre)
+    pour i dans 0..16 { chiffre.pousser(tag[i]) }
+    chiffre
+}
+
+((( Vérifie le tag en temps constant puis déchiffre `chiffre_et_tag` (`chiffré || tag(16)`).
+    Échoue avec `ErreurCrypto.AuthentificationEchouee` en cas de taille invalide ou d'altération. )))
+fonc chacha20_poly1305_dechiffrer(cle: [n8; 32], nonce: [n8; 12], aad: Liste[n8], chiffre_et_tag: Liste[n8]) : ErreurCrypto!Liste[n8] {
+    fixe total = chiffre_et_tag.longueur()
+    si total < 16 { échouer ErreurCrypto.AuthentificationEchouee }
+    fixe clen = total - 16
+    var chiffre: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..clen { chiffre.pousser(chiffre_et_tag[i]) }
+    var recu: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..16 { recu.pousser(chiffre_et_tag[clen + i]) }
+    fixe attendu_arr = std_chacha_poly_tag(cle, nonce, aad, chiffre)
+    var attendu: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..16 { attendu.pousser(attendu_arr[i]) }
+    si non comparer_temps_constant(recu, attendu) {
+        échouer ErreurCrypto.AuthentificationEchouee
+    }
+    chacha20_xor(cle, nonce, 1, chiffre)
+}

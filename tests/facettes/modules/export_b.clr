@@ -1,0 +1,3 @@
+module ExportB
+facette API { b }
+externe "C" fonc b(x: e64) : e64 comme "clair_facette_export_collision" { x }

@@ -1,0 +1,3 @@
+importer "../modules/export_a.clr".API comme A
+importer "../modules/export_b.clr".API comme B
+fonc principal() : e64 { 0 }

@@ -1,0 +1,17 @@
+externe "C" depuis "kernel32.dll" {
+    fonc clair_ouvrir_chemin(nom: Ptr[n8], accès: n32, partage: n32, securite: Adresse,
+        disposition: n32, attributs: n32, modele: Adresse) : Adresse comme "CreateFileA"
+    fonc clair_chemin_final(handle: Adresse, buf: PtrMut[n8], taille: n32, options: n32) : n32 comme "GetFinalPathNameByHandleA"
+    fonc clair_fermer_chemin(handle: Adresse) : e32 comme "CloseHandle"
+}
+fonc chemin_canonique(chemin: Chaîne) : ~Chaîne {
+    fixe c = chemin.vers_cstr()
+    fixe nul = 0 comme Adresse
+    fixe h = non_sûr { clair_ouvrir_chemin(c.comme_ptr(), 0, 7, nul, 3, 0, nul) }
+    si h.comme_entier() == 0xffffffffffffffff { rendre Aucun }
+    var buf: [n8; 32768] = [0; 32768]
+    fixe n = non_sûr { clair_chemin_final(h, buf.comme_ptr_mut(), 32768, 0) }
+    fixe _ = non_sûr { clair_fermer_chemin(h) }
+    si n == 0 ou n >= 32768 { rendre Aucun }
+    Présent(non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) })
+}

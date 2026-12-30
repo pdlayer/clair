@@ -1,0 +1,4 @@
+importer "std/texte/texte.clr"
+importer "std/systeme/environnement.clr"
+importer "std/systeme/terminal.clr"
+importer "std/systeme/identite.clr"

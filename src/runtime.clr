@@ -342,6 +342,16 @@ fonc emettre_main_et_runtime(
     enc.mov_ri64(RDI(), 101)
     emettre_appel_os(mut enc, SYM_EXIT(), 1)
 
+    si enc.cible == Cible.LinuxX64 {
+        ((( Une pile compromise ne doit pas servir à appeler libc ou atexit.
+            exit_group termine tous les threads ; piéger si le noyau refuse. )))
+        enc.definir_fonction("__clair_echec_garde_pile")
+        enc.mov_ri64(RAX(), 231)
+        enc.mov_ri64(RDI(), 127)
+        enc.syscall_inst()
+        enc.ud2()
+    }
+
     enc.definir_fonction("__clair_panique_chaine")
     enc.mov_rm64(RSI(), RDI(), 8)
     enc.mov_rm64(RDI(), RDI(), 0)

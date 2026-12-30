@@ -1,0 +1,34 @@
+importer "std/os/linux/processus_posix.clr"
+
+((( Masque noyau 64 bits ; ne pas manipuler SIGKILL, SIGSTOP ni les signaux
+    réservés par la libc (NPTL). Un bit zéro n'identifie pas un signal valide. )))
+fonc posix_bit_signal(sig: e32) : n64 {
+    si sig < 1 ou sig > 64 ou sig == 9 ou sig == 19 ou sig == 32 ou sig == 33 { rendre 0 }
+    (1 comme n64) << ((sig - 1) comme n64)
+}
+const POSIX_BLOQUER: e32 = 0
+const POSIX_DÉBLOQUER: e32 = 1
+const POSIX_REMPLACER_MASQUE: e32 = 2
+
+fonc posix_masque_signaux(mode: e32, masque: n64, mut précédent: n64) : e64 {
+    fixe nr: e64 = si std_linux_est_arm() { 135 } sinon { 14 }
+    fixe valeurs: [n64; 1] = [masque]
+    non_sûr { Sys.appel_système(nr, mode, valeurs.comme_ptr().comme_adresse(), PtrMut.depuis(mut précédent).comme_adresse(), 8) }
+}
+
+((( L'appelant doit avoir bloqué les signaux dans les threads concernés.
+    Le fd est non bloquant et close-on-exec. )))
+fonc posix_fd_signaux(masque: n64) : e64 {
+    fixe nr: e64 = si std_linux_est_arm() { 74 } sinon { 289 }
+    fixe valeurs: [n64; 1] = [masque]
+    non_sûr { Sys.appel_système(nr, -1, valeurs.comme_ptr().comme_adresse(), 8, 0x80800) }
+}
+
+fonc posix_lire_signal(fd: e32) : e64 {
+    var info: [n32; 32] = [0; 32]
+    fixe nr: e64 = si std_linux_est_arm() { 63 } sinon { 0 }
+    fixe rc = non_sûr { Sys.appel_système(nr, fd, info.comme_ptr_mut().comme_adresse(), 128) }
+    si rc < 0 { rendre rc }
+    si rc != 128 { rendre -5 }
+    info[0] comme e64
+}

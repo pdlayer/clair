@@ -1,9 +1,1 @@
-((( Opérations élémentaires sur les octets bruts d'une chaîne. )))
-
-((( Indique si l'octet `b` apparaît au moins une fois dans `s`. )))
-fonc contient_octet(s: Chaîne, b: n8) : bool {
-    pour i dans 0..s.longueur() {
-        si s.octet(i) == b { rendre ✅ }
-    }
-    ❌
-}
+importer "std/texte/octets.clr"

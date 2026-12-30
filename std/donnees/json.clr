@@ -1,0 +1,441 @@
+((( Analyseur et sérialiseur JSON / JSONC (commentaires `//`, `/* ... */`, virgules finales, `\uXXXX`). )))
+
+importer "std/calcul/nombres.clr"
+
+((( Erreurs de syntaxe ou de littéral renvoyées par `analyser_json`. )))
+erreur ErreurJson {
+    Syntaxe
+    FinInattendue
+    EchappementInvalide
+    NombreInvalide
+}
+
+((( Arbre de valeur JSON produit par `analyser_json` et consommé par `json_vers_texte`. )))
+choix ValeurJson {
+    JsonNul
+    JsonBool(bool)
+    JsonEntier(e64)
+    JsonFlottant(f64)
+    JsonChaine(Chaîne)
+    JsonTableau(Liste[ValeurJson])
+    JsonObjet(Liste[Chaîne], Liste[ValeurJson])
+}
+
+const STD_JSON_PROF_MAX: n64 = 128
+
+forme StdJsonEtat {
+    src: Chaîne
+    pos: n64
+    prof: n64
+}
+
+fonc std_json_hex(b: n8) : ~n64 {
+    si b >= 48 et b <= 57 { rendre Présent((b comme n64) - 48) }
+    si b >= 65 et b <= 70 { rendre Présent((b comme n64) - 55) }
+    si b >= 97 et b <= 102 { rendre Présent((b comme n64) - 87) }
+    Aucun
+}
+
+fonc std_json_pousser_utf8(mut out: Chaîne, cp: n64) {
+    si cp < 0x80 {
+        out.pousser_octet(cp comme n8)
+    } sinon si cp < 0x800 {
+        out.pousser_octet((0xC0 | (cp >> 6)) comme n8)
+        out.pousser_octet((0x80 | (cp & 0x3F)) comme n8)
+    } sinon {
+        out.pousser_octet((0xE0 | (cp >> 12)) comme n8)
+        out.pousser_octet((0x80 | ((cp >> 6) & 0x3F)) comme n8)
+        out.pousser_octet((0x80 | (cp & 0x3F)) comme n8)
+    }
+}
+
+fonc std_json_sauter(mut st: StdJsonEtat) : ErreurJson!rien {
+    fixe n = st.src.longueur()
+    tant st.pos < n {
+        fixe c = st.src.octet(st.pos)
+        si c == 32 ou c == 9 ou c == 10 ou c == 13 {
+            st.pos += 1
+            continuer
+        }
+        si c == 47 et st.pos + 1 < n {
+            fixe nxt = st.src.octet(st.pos + 1)
+            si nxt == 47 {
+                st.pos += 2
+                tant st.pos < n et st.src.octet(st.pos) != 10 { st.pos += 1 }
+                continuer
+            }
+            si nxt == 42 {
+                st.pos += 2
+                var ferme = ❌
+                tant st.pos + 1 < n {
+                    si st.src.octet(st.pos) == 42 et st.src.octet(st.pos + 1) == 47 {
+                        st.pos += 2
+                        ferme = ✅
+                        rompre
+                    }
+                    st.pos += 1
+                }
+                si non ferme { échouer ErreurJson.FinInattendue }
+                continuer
+            }
+        }
+        rompre
+    }
+}
+
+fonc std_json_correspond(mut st: StdJsonEtat, mot: Chaîne) : bool {
+    fixe m = mot.longueur()
+    si st.pos + m > st.src.longueur() { rendre ❌ }
+    pour i dans 0..m {
+        si st.src.octet(st.pos + i) != mot.octet(i) { rendre ❌ }
+    }
+    st.pos += m
+    ✅
+}
+
+fonc std_json_chaine(mut st: StdJsonEtat) : ErreurJson!Chaîne {
+    fixe n = st.src.longueur()
+    si st.pos >= n ou st.src.octet(st.pos) != 34 { échouer ErreurJson.Syntaxe }
+    st.pos += 1
+    var out = Chaîne.nouvelle()
+    tant st.pos < n {
+        fixe c = st.src.octet(st.pos)
+        st.pos += 1
+        si c == 34 { rendre out }
+        si c < 32 { échouer ErreurJson.Syntaxe }
+        si c == 92 {
+            si st.pos >= n { échouer ErreurJson.FinInattendue }
+            fixe e = st.src.octet(st.pos)
+            st.pos += 1
+            si e == 34 { out.pousser_octet(34) }
+            sinon si e == 92 { out.pousser_octet(92) }
+            sinon si e == 47 { out.pousser_octet(47) }
+            sinon si e == 98 { out.pousser_octet(8) }
+            sinon si e == 102 { out.pousser_octet(12) }
+            sinon si e == 110 { out.pousser_octet(10) }
+            sinon si e == 114 { out.pousser_octet(13) }
+            sinon si e == 116 { out.pousser_octet(9) }
+            sinon si e == 117 {
+                si st.pos + 4 > n { échouer ErreurJson.EchappementInvalide }
+                var cp: n64 = 0
+                pour _ dans 0..4 {
+                    fixe h = selon std_json_hex(st.src.octet(st.pos)) {
+                        Présent(v) -> v
+                        _ -> échouer ErreurJson.EchappementInvalide
+                    }
+                    cp = (cp << 4) | h
+                    st.pos += 1
+                }
+                std_json_pousser_utf8(mut out, cp)
+            } sinon {
+                échouer ErreurJson.EchappementInvalide
+            }
+        } sinon {
+            out.pousser_octet(c)
+        }
+    }
+    échouer ErreurJson.FinInattendue
+}
+
+fonc std_json_nombre(mut st: StdJsonEtat) : ErreurJson!ValeurJson {
+    fixe n = st.src.longueur()
+    fixe debut = st.pos
+    var est_flottant = ❌
+    var neg = ❌
+    si st.pos < n et st.src.octet(st.pos) == 45 {
+        neg = ✅
+        st.pos += 1
+    }
+    si st.pos >= n { échouer ErreurJson.NombreInvalide }
+    fixe c0 = st.src.octet(st.pos)
+    si c0 < 48 ou c0 > 57 { échouer ErreurJson.NombreInvalide }
+    var mant_int: n64 = 0
+    var mant_f: f64 = 0.0
+    tant st.pos < n {
+        fixe c = st.src.octet(st.pos)
+        si c < 48 ou c > 57 { rompre }
+        fixe ch = (c comme n64) - 48
+        mant_int = mant_int *% 10 +% ch
+        mant_f = mant_f * 10.0 + (ch comme f64)
+        st.pos += 1
+    }
+    si st.pos < n et st.src.octet(st.pos) == 46 {
+        est_flottant = ✅
+        st.pos += 1
+        si st.pos >= n ou st.src.octet(st.pos) < 48 ou st.src.octet(st.pos) > 57 {
+            échouer ErreurJson.NombreInvalide
+        }
+        var div: f64 = 10.0
+        tant st.pos < n {
+            fixe c = st.src.octet(st.pos)
+            si c < 48 ou c > 57 { rompre }
+            mant_f = mant_f + (((c comme n64) - 48) comme f64) / div
+            div = div * 10.0
+            st.pos += 1
+        }
+    }
+    si st.pos < n et (st.src.octet(st.pos) == 101 ou st.src.octet(st.pos) == 69) {
+        est_flottant = ✅
+        st.pos += 1
+        var exp_neg = ❌
+        si st.pos < n {
+            fixe sc = st.src.octet(st.pos)
+            si sc == 45 { exp_neg = ✅; st.pos += 1 }
+            sinon si sc == 43 { st.pos += 1 }
+        }
+        si st.pos >= n ou st.src.octet(st.pos) < 48 ou st.src.octet(st.pos) > 57 {
+            échouer ErreurJson.NombreInvalide
+        }
+        var exp: n64 = 0
+        tant st.pos < n {
+            fixe c = st.src.octet(st.pos)
+            si c < 48 ou c > 57 { rompre }
+            exp = exp * 10 + ((c comme n64) - 48)
+            st.pos += 1
+        }
+        var facteur: f64 = 1.0
+        pour _ dans 0..exp { facteur = facteur * 10.0 }
+        si exp_neg { mant_f = mant_f / facteur } sinon { mant_f = mant_f * facteur }
+    }
+    si est_flottant {
+        si neg { mant_f = 0.0 - mant_f }
+        rendre ValeurJson.JsonFlottant(mant_f)
+    }
+    fixe brut = st.src.tranche(debut, st.pos)
+    selon entier(brut) {
+        Présent(v) -> ValeurJson.JsonEntier(v)
+        _ -> échouer ErreurJson.NombreInvalide
+    }
+}
+
+fonc std_json_valeur(mut st: StdJsonEtat) : ErreurJson!ValeurJson {
+    essayer std_json_sauter(mut st)
+    si st.pos >= st.src.longueur() { échouer ErreurJson.FinInattendue }
+    fixe c = st.src.octet(st.pos)
+    si c == 34 {
+        fixe s = essayer std_json_chaine(mut st)
+        rendre ValeurJson.JsonChaine(s)
+    }
+    si c == 123 {
+        si st.prof >= STD_JSON_PROF_MAX { échouer ErreurJson.Syntaxe }
+        st.prof += 1
+        st.pos += 1
+        var cles: Liste[Chaîne] = Liste.nouvelle()
+        var vals: Liste[ValeurJson] = Liste.nouvelle()
+        essayer std_json_sauter(mut st)
+        si st.pos < st.src.longueur() et st.src.octet(st.pos) == 125 {
+            st.pos += 1
+            st.prof -= 1
+            rendre ValeurJson.JsonObjet(cles, vals)
+        }
+        tant ✅ {
+            essayer std_json_sauter(mut st)
+            si st.pos < st.src.longueur() et st.src.octet(st.pos) == 125 {
+                st.pos += 1
+                st.prof -= 1
+                rendre ValeurJson.JsonObjet(cles, vals)
+            }
+            fixe cle = essayer std_json_chaine(mut st)
+            essayer std_json_sauter(mut st)
+            si st.pos >= st.src.longueur() ou st.src.octet(st.pos) != 58 {
+                échouer ErreurJson.Syntaxe
+            }
+            st.pos += 1
+            fixe val = essayer std_json_valeur(mut st)
+            cles.pousser(cle)
+            vals.pousser(val)
+            essayer std_json_sauter(mut st)
+            si st.pos >= st.src.longueur() { échouer ErreurJson.FinInattendue }
+            fixe sep = st.src.octet(st.pos)
+            si sep == 44 {
+                st.pos += 1
+                continuer
+            }
+            si sep == 125 {
+                st.pos += 1
+                st.prof -= 1
+                rendre ValeurJson.JsonObjet(cles, vals)
+            }
+            échouer ErreurJson.Syntaxe
+        }
+        st.prof -= 1
+        rendre ValeurJson.JsonObjet(cles, vals)
+    }
+    si c == 91 {
+        si st.prof >= STD_JSON_PROF_MAX { échouer ErreurJson.Syntaxe }
+        st.prof += 1
+        st.pos += 1
+        var elems: Liste[ValeurJson] = Liste.nouvelle()
+        essayer std_json_sauter(mut st)
+        si st.pos < st.src.longueur() et st.src.octet(st.pos) == 93 {
+            st.pos += 1
+            st.prof -= 1
+            rendre ValeurJson.JsonTableau(elems)
+        }
+        tant ✅ {
+            essayer std_json_sauter(mut st)
+            si st.pos < st.src.longueur() et st.src.octet(st.pos) == 93 {
+                st.pos += 1
+                st.prof -= 1
+                rendre ValeurJson.JsonTableau(elems)
+            }
+            fixe elem = essayer std_json_valeur(mut st)
+            elems.pousser(elem)
+            essayer std_json_sauter(mut st)
+            si st.pos >= st.src.longueur() { échouer ErreurJson.FinInattendue }
+            fixe sep = st.src.octet(st.pos)
+            si sep == 44 {
+                st.pos += 1
+                continuer
+            }
+            si sep == 93 {
+                st.pos += 1
+                st.prof -= 1
+                rendre ValeurJson.JsonTableau(elems)
+            }
+            échouer ErreurJson.Syntaxe
+        }
+        st.prof -= 1
+        rendre ValeurJson.JsonTableau(elems)
+    }
+    si std_json_correspond(mut st, "true") { rendre ValeurJson.JsonBool(✅) }
+    si std_json_correspond(mut st, "false") { rendre ValeurJson.JsonBool(❌) }
+    si std_json_correspond(mut st, "null") { rendre ValeurJson.JsonNul }
+    si c == 45 ou (c >= 48 et c <= 57) {
+        rendre essayer std_json_nombre(mut st)
+    }
+    échouer ErreurJson.Syntaxe
+}
+
+((( Analyse une chaîne JSON ou JSONC en `ValeurJson`. Refuse les caractères trailing. )))
+fonc analyser_json(texte: Chaîne) : ErreurJson!ValeurJson {
+    var st = StdJsonEtat(src: texte.cloner(), pos: 0, prof: 0)
+    fixe val = essayer std_json_valeur(mut st)
+    essayer std_json_sauter(mut st)
+    si st.pos != st.src.longueur() { échouer ErreurJson.Syntaxe }
+    val
+}
+
+((( Recherche le champ `cle` dans un `JsonObjet` et renvoie un clone de sa valeur, ou `Aucun`. )))
+fonc json_champ(v: ValeurJson, cle: Chaîne) : ~ValeurJson {
+    selon v {
+        ValeurJson.JsonObjet(cles, vals) -> {
+            pour i dans 0..cles.longueur() {
+                si cles[i] == cle { rendre Présent(vals[i].cloner()) }
+            }
+            Aucun
+        }
+        _ -> Aucun
+    }
+}
+
+((( Extrait la chaîne si `v` est un `JsonChaine`, sinon `Aucun`. )))
+fonc json_chaine(v: ValeurJson) : ~Chaîne {
+    selon v {
+        ValeurJson.JsonChaine(s) -> Présent(s.cloner())
+        _ -> Aucun
+    }
+}
+
+((( Extrait l'entier si `v` est un `JsonEntier`, sinon `Aucun`. )))
+fonc json_entier(v: ValeurJson) : ~e64 {
+    selon v {
+        ValeurJson.JsonEntier(n) -> Présent(n)
+        _ -> Aucun
+    }
+}
+
+((( Extrait un flottant depuis `JsonFlottant` ou convertit un `JsonEntier`, sinon `Aucun`. )))
+fonc json_flottant(v: ValeurJson) : ~f64 {
+    selon v {
+        ValeurJson.JsonFlottant(x) -> Présent(x)
+        ValeurJson.JsonEntier(n) -> Présent(n comme f64)
+        _ -> Aucun
+    }
+}
+
+((( Extrait le booléen si `v` est un `JsonBool`, sinon `Aucun`. )))
+fonc json_bool(v: ValeurJson) : ~bool {
+    selon v {
+        ValeurJson.JsonBool(b) -> Présent(b)
+        _ -> Aucun
+    }
+}
+
+((( Renvoie un clone des éléments si `v` est un `JsonTableau`, sinon `Aucun`. )))
+fonc json_elements(v: ValeurJson) : ~Liste[ValeurJson] {
+    selon v {
+        ValeurJson.JsonTableau(elems) -> Présent(elems.cloner())
+        _ -> Aucun
+    }
+}
+
+fonc std_json_echapper(s: Chaîne) : Chaîne {
+    var out = "\""
+    pour i dans 0..s.longueur() {
+        fixe c = s.octet(i)
+        si c == 34 { out.pousser("\\\"") }
+        sinon si c == 92 { out.pousser("\\\\") }
+        sinon si c == 10 { out.pousser("\\n") }
+        sinon si c == 13 { out.pousser("\\r") }
+        sinon si c == 9 { out.pousser("\\t") }
+        sinon { out.pousser_octet(c) }
+    }
+    out.pousser("\"")
+    out
+}
+
+((( Sérialise une `ValeurJson` en JSON compact (4 décimales maximum pour les flottants). )))
+fonc json_vers_texte(v: ValeurJson) : Chaîne {
+    selon v {
+        ValeurJson.JsonNul -> "null"
+        ValeurJson.JsonBool(b) -> si b { "true" } sinon { "false" }
+        ValeurJson.JsonEntier(n) -> entier_texte(n)
+        ValeurJson.JsonFlottant(x) -> {
+            var out = Chaîne.nouvelle()
+            var ax = x
+            si x < 0.0 {
+                out.pousser("-")
+                ax = 0.0 - x
+            }
+            fixe ent = ax comme n64
+            out.pousser(décimal(ent))
+            fixe frac = ax - (ent comme f64)
+            si frac > 0.0 {
+                out.pousser(".")
+                fixe d = ((frac * 10000.0) + 0.5) comme n64
+                var ds = décimal(d)
+                tant ds.longueur() < 4 {
+                    var p = "0"
+                    p.pousser(ds)
+                    ds = p
+                }
+                var fin = ds.longueur()
+                tant fin > 1 et ds.octet(fin - 1) == 48 { fin -= 1 }
+                out.pousser(ds.tranche(0, fin))
+            }
+            out
+        }
+        ValeurJson.JsonChaine(s) -> std_json_echapper(s)
+        ValeurJson.JsonTableau(elems) -> {
+            var out = "["
+            pour i dans 0..elems.longueur() {
+                si i > 0 { out.pousser(",") }
+                out.pousser(json_vers_texte(elems[i]))
+            }
+            out.pousser("]")
+            out
+        }
+        ValeurJson.JsonObjet(cles, vals) -> {
+            var out = "{"
+            pour i dans 0..cles.longueur() {
+                si i > 0 { out.pousser(",") }
+                out.pousser(std_json_echapper(cles[i]))
+                out.pousser(":")
+                out.pousser(json_vers_texte(vals[i]))
+            }
+            out.pousser("}")
+            out
+        }
+    }
+}

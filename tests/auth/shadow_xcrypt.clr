@@ -1,0 +1,46 @@
+importer "std/auth/shadow_linux.clr"
+importer "std/auth/xcrypt_linux.clr"
+
+fonc principal() : e64 {
+    ((( Aucune consultation de NSS ou de /etc/shadow. )))
+    fixe exemple = "synthetic:!locked:1:2:3:4:5:6:".vers_cstr()
+    var entree = EntreeShadow(nom: Ptr.nul(), empreinte: Ptr.nul(), changement: 0, minimum: 0, maximum: 0, avertissement: 0, inactif: 0, expiration: 0, options: 0)
+    var tampon: [n8; 256] = [0; 256]
+    var resultat = Adresse.nulle()
+    fixe rc = non_sûr { shadow_analyser_ligne(exemple.comme_ptr(), PtrMut.depuis(mut entree), tampon.comme_ptr_mut(), 256, PtrMut.depuis(mut resultat)) }
+    si rc != 0 ou resultat.est_nulle() { rendre 1 }
+    si non_sûr { Chaîne.depuis_cstr(entree.nom) } != "synthetic" { rendre 2 }
+    si non_sûr { Chaîne.depuis_cstr(entree.empreinte) } != "!locked" { rendre 3 }
+    si entree.changement != 1 ou entree.minimum != 2 ou entree.maximum != 3 { rendre 4 }
+    si entree.avertissement != 4 ou entree.inactif != 5 ou entree.expiration != 6 { rendre 5 }
+    fixe rc_court = non_sûr { shadow_analyser_ligne(exemple.comme_ptr(), PtrMut.depuis(mut entree), tampon.comme_ptr_mut(), 1, PtrMut.depuis(mut resultat)) }
+    si rc_court == 0 { rendre 6 }
+
+    ((( Vecteur synthétique pour la bibliothèque locale, pas un compte. )))
+    fixe cle = "clair-only-test".vers_cstr()
+    fixe parametre = "$6$rounds=1000$synthetic$".vers_cstr()
+    fixe attendu = "$6$rounds=1000$synthetic$WWSPwMjm72/PfBV5rBfd6DuEON6MNBnQw0DeDdmac0u8IwDEsEU78SNRmL1n0fjYqFBTM7X34injz2eUAeGZf1"
+    var zone = Adresse.nulle()
+    var taille: e32 = 0
+    fixe empreinte = non_sûr { xcrypt_calculer(cle.comme_ptr(), parametre.comme_ptr(), PtrMut.depuis(mut zone), PtrMut.depuis(mut taille)) }
+    si empreinte.est_nul() ou zone.est_nulle() ou taille <= 0 { rendre 7 }
+    si non_sûr { Chaîne.depuis_cstr(empreinte) } != attendu { rendre 8 }
+    ((( Le backend yescrypt peut être désactivé par le distributeur. )))
+    selon Sys.arg(1) {
+        Présent(mode) -> {
+            si mode != "yescrypt" { rendre 11 }
+            fixe sel = "$y$j9T$abcdefghijklmnop$".vers_cstr()
+            fixe y = non_sûr { xcrypt_calculer(cle.comme_ptr(), sel.comme_ptr(), PtrMut.depuis(mut zone), PtrMut.depuis(mut taille)) }
+            si y.est_nul() { rendre 12 }
+            si non_sûr { Chaîne.depuis_cstr(y) } != "$y$j9T$abcdefghijklmnop$e6/lgtH9ACqMKW6qPXbCUlebhHx6R.X9b4UaHTRNep8" { rendre 13 }
+        }
+        _ -> {}
+    }
+    fixe invalide = "*".vers_cstr()
+    fixe echec = non_sûr { xcrypt_calculer(cle.comme_ptr(), invalide.comme_ptr(), PtrMut.depuis(mut zone), PtrMut.depuis(mut taille)) }
+    si non echec.est_nul() { rendre 9 }
+    xcrypt_liberer(mut zone, mut taille)
+    si non zone.est_nulle() ou taille != 0 { rendre 10 }
+    xcrypt_liberer(mut zone, mut taille)
+    0
+}

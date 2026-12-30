@@ -1,0 +1,5 @@
+((( Taille du flux régulier ouvert en lecture, sans réduction à 32 bits. )))
+fonc std_taille_flux(f: PtrMut[n8]) : e64 {
+    si non_sûr { std_fseek64(f, 0, 2) } != 0 { rendre -1 }
+    non_sûr { std_ftell64(f) }
+}

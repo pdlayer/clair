@@ -1,0 +1,37 @@
+importer "std/auth/pam_linux.clr"
+
+((( Linux-PAM >= 1.4, private configuration directory passed by run.sh. )))
+externe "C" depuis "libpam.so.0" {
+    fonc test_commencer(service: Ptr[n8], utilisateur: Ptr[n8], conversation: Ptr[PamConversation], config: Ptr[n8], transaction: PtrMut[Adresse]) : e32 comme "pam_start_confdir"
+}
+externe "C" fonc sans_saisie(style: e32, message: Ptr[n8], sortie: PtrMut[Adresse], contexte: Adresse) : e32 {
+    PAM_ERR_CONVERSATION
+}
+fonc principal() : e64 {
+    fixe config = selon Sys.arg(1) { Présent(v) -> v.cloner() _ -> rendre 1 }
+    fixe chemin = config.vers_cstr()
+    fixe service = "clair-test".vers_cstr()
+    fixe utilisateur = "synthetic-fixture".vers_cstr()
+    var donnees = PamDialogue(traiter: sans_saisie, contexte: Adresse.nulle())
+    fixe conv = PamConversation(dialogue: pam_dialoguer, contexte: PtrMut.depuis(mut donnees).comme_adresse())
+    var transaction = Adresse.nulle()
+    fixe statut = non_sûr { test_commencer(service.comme_ptr(), utilisateur.comme_ptr(), Ptr.depuis(conv), chemin.comme_ptr(), PtrMut.depuis(mut transaction)) }
+    si statut != 0 ou transaction.est_nulle() { rendre 2 }
+    fixe affectation = "CLAIR_PAM_TEST=ok".vers_cstr()
+    fixe nom = "CLAIR_PAM_TEST".vers_cstr()
+    var ok = non_sûr { pam_definir_env(transaction, affectation.comme_ptr()) == 0 }
+    var item = Adresse.nulle()
+    fixe rc_item = non_sûr { pam_lire_item(transaction, PAM_UTILISATEUR, PtrMut.depuis(mut item)) }
+    si rc_item != 0 ou item.est_nulle() { ok = faux } sinon {
+        si non_sûr { Chaîne.depuis_cstr(item comme Ptr[n8]) } != "synthetic-fixture" { ok = faux }
+    }
+    fixe valeur = non_sûr { pam_lire_env(transaction, nom.comme_ptr()) }
+    si valeur.est_nul() { ok = faux } sinon {
+        si non_sûr { Chaîne.depuis_cstr(valeur) } != "ok" { ok = faux }
+    }
+    fixe liste = non_sûr { pam_liste_env(transaction) }
+    si liste.est_nulle() { ok = faux } sinon { pam_liberer_liste_env(liste) }
+    fixe fin = non_sûr { pam_terminer(transaction, statut) }
+    si ok et fin == 0 { rendre 0 }
+    3
+}

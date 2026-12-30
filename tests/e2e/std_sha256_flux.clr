@@ -1,0 +1,56 @@
+importer "std/crypto_fichier.clr"
+importer "std/aleatoire.clr"
+
+fonc principal() : e64 {
+    var ctx = sha256_nouveau()
+    var vide: Liste[n8] = Liste.nouvelle()
+    sha256_ajouter(mut ctx, vide)
+    effacer_octets(mut vide)
+    afficher(sha256_vers_hex(sha256_finir(ctx)))
+
+    sha256_ajouter_texte(mut ctx, "a")
+    fixe un: Liste[n8] = [98]
+    fixe tampon: Liste[n8] = [98, 255, 81]
+    sha256_ajouter_prefixe(mut ctx, tampon, 1) attraper _ { rendre 7 }
+    selon sha256_ajouter_prefixe(mut ctx, un, 2) {
+        ErreurCrypto.ParametreInvalide -> {}
+        _ -> rendre 8
+    }
+    sha256_ajouter_texte(mut ctx, "c")
+    afficher(sha256_vers_hex(sha256_finir(ctx)))
+    afficher(sha256_vers_hex(sha256_finir(ctx)))
+
+    var octets: Liste[n8] = Liste.nouvelle()
+    var fragment: Liste[n8] = Liste.nouvelle()
+    var compte = sha256_nouveau()
+    pour i dans 0..8193 {
+        fixe octet = ((i * 37 + 11) % 256) comme n8
+        octets.pousser(octet)
+        fragment.pousser(octet)
+        fixe n = i + 1
+        si n == 55 ou n == 56 ou n == 63 ou n == 64 ou n == 65 ou n == 127 ou n == 128 ou n == 8193 {
+            sha256_ajouter(mut compte, fragment)
+            fragment = Liste.nouvelle()
+            afficher(sha256_vers_hex(sha256_finir(compte)))
+        }
+    }
+    afficher(sha256_hex(octets))
+
+    fixe chemin = uuid_v4() @(^_^)
+    écrire_octets(chemin, octets) attraper _ { rendre 1 }
+    fixe taille = taille_fichier(chemin) attraper _ { rendre 9 }
+    si taille != octets.longueur() { rendre 10 }
+    fixe d = sha256_fichier(chemin) attraper _ { rendre 2 }
+    supprimer_fichier(chemin) attraper _ { rendre 3 }
+    afficher(sha256_vers_hex(d))
+    selon sha256_fichier(chemin) {
+        ErreurFichier.Ouverture -> afficher("absent")
+        _ -> rendre 4
+    }
+
+    effacer_octets(mut octets)
+    si octets.longueur() != 8193 { rendre 5 }
+    pour i dans 0..octets.longueur() { si octets[i] != 0 { rendre 6 } }
+    afficher("effacé")
+    0
+}

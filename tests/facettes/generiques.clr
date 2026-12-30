@@ -1,0 +1,22 @@
+importer "modules/compteur.clr".lecture comme Lecture
+importer "modules/compteur.clr".écriture comme Ecriture
+
+fonc principal() : e64 {
+    fixe a: Lecture.Boitier[Chaîne] = Lecture.emballer("bonjour")
+    fixe b: Ecriture.Boitier[Chaîne] = a
+    afficher(b.contenu)
+    afficher(Lecture.identique[e64](7))
+    fixe direct = Lecture.Boitier[e64](contenu: 8)
+    afficher(direct.contenu)
+    fixe r: Lecture.Resultat[Chaîne] = Lecture.Resultat[Chaîne].Ok("direct")
+    selon r {
+        Lecture.Resultat[Chaîne].Ok(v) -> afficher(v)
+        _ -> rendre 2
+    }
+    fixe c: Ecriture.OptionValeur = Lecture.choix_valeur()
+    selon c {
+        Lecture.OptionValeur.Contenu(v) -> afficher(v.n)
+        _ -> rendre 1
+    }
+    0
+}

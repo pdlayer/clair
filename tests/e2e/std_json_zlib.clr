@@ -1,5 +1,6 @@
 importer "std/json.clr"
 importer "std/zlib.clr"
+importer "std/donnees/zlib.clr"
 importer "std/terminal.clr"
 
 statique mut SIG_VU: e32 = 0
