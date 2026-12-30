@@ -1,0 +1,26 @@
+importer "std/posix/metadonnees.clr"
+
+fonc principal() : e64 {
+    fixe a = métadonnées_fichier("fichier") attraper _ { rendre 1 }
+    selon a.genre { .Régulier -> {}, _ -> rendre 2 }
+    si a.taille != 3 ou a.permissions != 416 { rendre 3 }
+    si a.modification_secondes != 984123 ou a.modification_nanosecondes != 105929606 { rendre 4 }
+    fixe d = métadonnées_fichier(".") attraper _ { rendre 5 }
+    selon d.genre { .Dossier -> {}, _ -> rendre 6 }
+    fixe t = métadonnées_fichier("tube") attraper _ { rendre 7 }
+    selon t.genre { .Tube -> {}, _ -> rendre 8 }
+    fixe lien = métadonnées_sans_suivre("lien") attraper _ { rendre 9 }
+    selon lien.genre { .LienSymbolique -> {}, _ -> rendre 10 }
+    si lien.taille != 7 { rendre 11 }
+    fixe cible = métadonnées_fichier("lien") attraper _ { rendre 12 }
+    selon cible.genre { .Régulier -> {}, _ -> rendre 13 }
+    si cible.taille != a.taille { rendre 14 }
+    fixe cassé = métadonnées_sans_suivre("cassé") attraper _ { rendre 15 }
+    selon cassé.genre { .LienSymbolique -> {}, _ -> rendre 16 }
+    selon métadonnées_fichier("cassé") { ErreurMétadonnées.Introuvable -> {}, _ -> rendre 17 }
+    selon métadonnées_fichier("boucle") { ErreurMétadonnées.BoucleDeLiens -> {}, _ -> rendre 18 }
+    selon métadonnées_fichier("fichier/a") { ErreurMétadonnées.ComposantNonDossier -> {}, _ -> rendre 19 }
+    selon métadonnées_sans_suivre("fichier\0abc") { ErreurMétadonnées.CheminInvalide -> {}, _ -> rendre 20 }
+    selon métadonnées_fichier("") { ErreurMétadonnées.CheminInvalide -> {}, _ -> rendre 21 }
+    0
+}

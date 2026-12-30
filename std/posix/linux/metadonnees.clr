@@ -1,0 +1,86 @@
+importer "std/texte/octets.clr"
+importer "std/os/linux/syscall.clr"
+
+copie choix GenreFichier {
+    Régulier
+    Dossier
+    LienSymbolique
+    Tube
+    Socket
+    PériphériqueCaractère
+    PériphériqueBloc
+    Autre
+}
+
+copie forme MétadonnéesFichier {
+    genre: GenreFichier
+    taille: n64
+    permissions: n16
+    modification_secondes: e64
+    modification_nanosecondes: n32
+}
+
+erreur ErreurMétadonnées {
+    CheminInvalide
+    Introuvable
+    ComposantNonDossier
+    AccèsRefusé
+    BoucleDeLiens
+    NonPrisEnCharge
+    Système
+}
+
+fonc std_genre_fichier(mode: n16) : GenreFichier {
+    selon mode & 0xf000 {
+        0x8000 -> GenreFichier.Régulier
+        0x4000 -> GenreFichier.Dossier
+        0xa000 -> GenreFichier.LienSymbolique
+        0x1000 -> GenreFichier.Tube
+        0xc000 -> GenreFichier.Socket
+        0x2000 -> GenreFichier.PériphériqueCaractère
+        0x6000 -> GenreFichier.PériphériqueBloc
+        _ -> GenreFichier.Autre
+    }
+}
+
+fonc std_lire_statx(chemin: Chaîne, flags: e64) : ErreurMétadonnées!MétadonnéesFichier {
+    si chemin.est_vide() ou contient_octet(chemin, 0) { échouer ErreurMétadonnées.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    ((( linux/stat.h : STATX_TYPE | STATX_MODE | STATX_MTIME | STATX_SIZE. )))
+    fixe masque: n32 = 0x243
+    var données: [n64; 32] = [0; 32]
+    var rc: e64 = -4
+    tant rc == -4 {
+        rc = non_sûr { Sys.appel_système(std_nr_statx(), STD_LINUX_AT_FDCWD, nom.comme_ptr().comme_adresse(),
+                                         flags, masque, données.comme_ptr_mut().comme_adresse()) }
+    }
+    si rc < 0 {
+        si rc == -2 { échouer ErreurMétadonnées.Introuvable }
+        si rc == -20 { échouer ErreurMétadonnées.ComposantNonDossier }
+        si rc == -1 ou rc == -13 { échouer ErreurMétadonnées.AccèsRefusé }
+        si rc == -40 { échouer ErreurMétadonnées.BoucleDeLiens }
+        si rc == -38 ou rc == -95 { échouer ErreurMétadonnées.NonPrisEnCharge }
+        échouer ErreurMétadonnées.Système
+    }
+    non_sûr {
+        fixe adresse = données.comme_ptr().comme_adresse()
+        fixe mots = adresse comme Ptr[n32]
+        si (mots.lire_à(0) & masque) != masque { échouer ErreurMétadonnées.NonPrisEnCharge }
+        ((( stx_mode +28, stx_size +40, stx_mtime.tv_sec +112 et tv_nsec +120. )))
+        fixe mode = (adresse comme Ptr[n16]).lire_à(14)
+        MétadonnéesFichier(genre: std_genre_fichier(mode), taille: données[5], permissions: mode & 0xfff,
+                          modification_secondes: données[14] comme e64, modification_nanosecondes: mots.lire_à(30))
+    }
+}
+
+((( Suit les liens ; taille en octets, permissions Unix sur 12 bits et mtime
+    Unix (secondes signées + fraction en nanosecondes). Un seul statx. )))
+fonc métadonnées_fichier(chemin: Chaîne) : ErreurMétadonnées!MétadonnéesFichier {
+    std_lire_statx(chemin, 0)
+}
+
+((( Décrit le dernier lien lui-même, même pendant. Un slash final force la
+    résolution comme dossier (règle de chemin du noyau). )))
+fonc métadonnées_sans_suivre(chemin: Chaîne) : ErreurMétadonnées!MétadonnéesFichier {
+    std_lire_statx(chemin, 0x100)
+}

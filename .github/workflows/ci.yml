@@ -110,7 +110,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in concurrence enveloppes_explicites enveloppes_explicites_memoire generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in concurrence enveloppes_explicites enveloppes_explicites_memoire generiques std_collections_plus std_fichiers_plus std_unicode std_temps_plus std_journal std_cli_plus std_plus_agregat std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out" || { rc=$?; echo "--- partial output of ${t} ---"; cat "build/${t}.out" || true; exit $rc; }
@@ -137,6 +137,7 @@ jobs:
         run: |
           tests/posix/run.sh
           tests/posix/processus_linux.sh
+          python3 tests/std/journal/verifier.py ./build/s3/clair
           tests/auth/run.sh
 
       - name: Vérifier le durcissement des binaires ELF
@@ -184,7 +185,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in concurrence enveloppes_explicites enveloppes_explicites_memoire generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in concurrence enveloppes_explicites enveloppes_explicites_memoire generiques std_collections_plus std_fichiers_plus std_unicode std_temps_plus std_journal std_cli_plus std_plus_agregat std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out" || { rc=$?; echo "--- partial output of ${t} ---"; cat "build/${t}.out" || true; exit $rc; }
@@ -211,6 +212,7 @@ jobs:
         run: |
           tests/posix/run.sh
           tests/posix/processus_linux.sh
+          python3 tests/std/journal/verifier.py ./build/s3/clair
           tests/auth/run.sh
 
       - name: Exécuter le fuzzer natif sur Linux ARM64
@@ -245,7 +247,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in concurrence enveloppes_explicites enveloppes_explicites_memoire generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in concurrence enveloppes_explicites enveloppes_explicites_memoire generiques std_collections_plus std_fichiers_plus std_unicode std_temps_plus std_journal std_cli_plus std_plus_agregat std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out" || { rc=$?; echo "--- partial output of ${t} ---"; cat "build/${t}.out" || true; exit $rc; }
@@ -311,6 +313,13 @@ jobs:
           $utf8 = [System.Text.UTF8Encoding]::new($false)
           $tests = @(
             @{ src = "tests/e2e/concurrence.clr"; expected = "tests/e2e/concurrence.stdout"; name = "concurrence" },
+            @{ src = "tests/e2e/std_collections_plus.clr"; expected = "tests/e2e/std_collections_plus.stdout"; name = "std_collections_plus" },
+            @{ src = "tests/e2e/std_fichiers_plus.clr"; expected = "tests/e2e/std_fichiers_plus.stdout"; name = "std_fichiers_plus" },
+            @{ src = "tests/e2e/std_unicode.clr"; expected = "tests/e2e/std_unicode.stdout"; name = "std_unicode" },
+            @{ src = "tests/e2e/std_temps_plus.clr"; expected = "tests/e2e/std_temps_plus.stdout"; name = "std_temps_plus" },
+            @{ src = "tests/e2e/std_journal.clr"; expected = "tests/e2e/std_journal.stdout"; name = "std_journal" },
+            @{ src = "tests/e2e/std_cli_plus.clr"; expected = "tests/e2e/std_cli_plus.stdout"; name = "std_cli_plus" },
+            @{ src = "tests/e2e/std_plus_agregat.clr"; expected = "tests/e2e/std_plus_agregat.stdout"; name = "std_plus_agregat" },
             @{ src = "tests/e2e/enveloppes_explicites.clr"; expected = "tests/e2e/enveloppes_explicites.stdout"; name = "enveloppes_explicites" },
             @{ src = "tests/e2e/enveloppes_explicites_memoire.clr"; expected = "tests/e2e/enveloppes_explicites_memoire.stdout"; name = "enveloppes_explicites_memoire" },
             @{ src = "tests/e2e/generiques.clr"; expected = "tests/e2e/generiques.stdout"; name = "generiques" },

@@ -1,0 +1,10 @@
+importer "std/journal.clr"
+
+fonc principal() : e64 {
+    fixe aucun: Liste[ChampJournal] = Liste.nouvelle()
+    fixe état = journal_écrire(CanalJournal.Diagnostic, NiveauJournal.Info, NiveauJournal.Erreur,
+                               "rien sur stdout", aucun)
+    si état == ÉtatJournal.Écrit { rendre 0 }
+    si état == ÉtatJournal.Incomplet { rendre 17 }
+    1
+}

@@ -1,0 +1,2 @@
+((( Métadonnées de chemin sans ouvrir le fichier : Linux x86_64/aarch64, noyau 4.11+. )))
+importer "std/posix/{os}/metadonnees.clr"

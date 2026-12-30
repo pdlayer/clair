@@ -1,0 +1,49 @@
+((( Lectures binaires à plafond explicite, sans sonde de taille ni seek.
+    Les deux fonctions lisent depuis une seule ouverture. )))
+
+importer "std/fichiers/fichier.clr"
+
+erreur ErreurLectureBornée {
+    CheminInvalide
+    Ouverture
+    Lecture
+    Fermeture
+    LimiteDépassée
+}
+
+fonc std_lecture_bornée(chemin: Chaîne, limite: n64, intégral: bool) : ErreurLectureBornée!Chaîne {
+    si chemin.est_vide() ou contient_octet(chemin, 0) { échouer ErreurLectureBornée.CheminInvalide }
+    fixe f = std_ouvrir(chemin, "rb") attraper _ { échouer ErreurLectureBornée.Ouverture }
+    var buf: [n8; 4096] = [0; 4096]
+    var sortie = Chaîne.nouvelle()
+    tant sortie.longueur() < limite {
+        fixe reste = limite - sortie.longueur()
+        fixe demande: n64 = si reste < buf.longueur() { reste } sinon { buf.longueur() }
+        fixe n = non_sûr { std_fread(buf.comme_ptr_mut(), 1, demande, f) }
+        pour i dans 0..n { sortie.pousser_octet(buf[i]) }
+        si n < demande { rompre }
+    }
+    ((( Un seul octet de sonde, même si limite == n64.max. Aucun ajout à sortie. )))
+    var extra: n64 = 0
+    si intégral et sortie.longueur() == limite {
+        extra = non_sûr { std_fread(buf.comme_ptr_mut(), 1, 1, f) }
+    }
+    fixe incident = non_sûr { std_ferror(f) }
+    fixe fermeture = non_sûr { std_fclose(f) }
+    si incident != 0 { échouer ErreurLectureBornée.Lecture }
+    si fermeture != 0 { échouer ErreurLectureBornée.Fermeture }
+    si extra != 0 { échouer ErreurLectureBornée.LimiteDépassée }
+    sortie
+}
+
+((( Lit tout (octets bruts, NUL compris) ou signale LimiteDépassée sans
+    résultat partiel. Pour un flux vivant, la sonde peut attendre EOF. )))
+fonc lire_fichier_limité(chemin: Chaîne, limite: n64) : ErreurLectureBornée!Chaîne {
+    std_lecture_bornée(chemin, limite, ✅)
+}
+
+((( Renvoie au plus limite octets ; un EOF anticipé est un succès. Une limite
+    nulle vérifie l'ouverture sans demander de données. Pas de sonde finale. )))
+fonc lire_préfixe_fichier(chemin: Chaîne, limite: n64) : ErreurLectureBornée!Chaîne {
+    std_lecture_bornée(chemin, limite, ❌)
+}

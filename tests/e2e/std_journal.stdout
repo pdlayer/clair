@@ -1,0 +1,5 @@
+DEBUG ""
+INFO "%n %s"
+WARN "\xC3\xA9t\xC3\xA9\x00\x1B\x7F\xFF"
+ERROR "ligne\x0Asuite" "a\x0A=b"="1\x0D2" "a\x0A=b"="\"\\"
+INFO "visible"

@@ -16,3 +16,6 @@ ln -s fichier lien
 ./descripteurs
 ./transfert
 ./comptes
+
+# Inspecte également les liens (dont un lien pendant) et un tube sans l'ouvrir.
+CLAIR="$compiler" "$root/tests/posix/metadonnees.sh"

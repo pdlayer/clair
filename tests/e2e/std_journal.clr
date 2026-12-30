@@ -1,0 +1,28 @@
+importer "std/journal.clr"
+
+fonc rappel_interdit() { afficher("rappel imprévu") }
+
+fonc principal() : e64 {
+    fixe vide: Liste[ChampJournal] = Liste.nouvelle()
+    fixe débogage = NiveauJournal.Débogage
+    fixe info = NiveauJournal.Info
+    fixe avert = NiveauJournal.Avertissement
+    fixe err = NiveauJournal.Erreur
+    afficher(journal_formater(débogage, "", vide))
+    afficher(journal_formater(info, "%n %s", vide))
+    afficher(journal_formater(avert, "été\x00\x1b\x7F\xff", vide))
+    var champs: Liste[ChampJournal] = Liste.nouvelle()
+    champs.pousser(ChampJournal(clé: "a\n=b", valeur: "1\r2"))
+    champs.pousser(ChampJournal(clé: "a\n=b", valeur: "\"\\"))
+    afficher(journal_formater(err, "ligne\nsuite", champs))
+    si journal_actif(avert, info) ou non journal_actif(avert, avert) ou non journal_actif(avert, err) { rendre 1 }
+    si journal_écrire(CanalJournal.Diagnostic, err, débogage, "caché", vide) != ÉtatJournal.Filtré { rendre 2 }
+    si journal_écrire(CanalJournal.Sortie, info, info, "visible", vide) != ÉtatJournal.Écrit { rendre 3 }
+    si est_terminal(-1) { rendre 4 }
+    selon taille_terminal(-1) { Présent(_) -> { rendre 5 } _ -> {} }
+    avec_mode_brut(-1, rappel_interdit) attraper e {
+        si e == ErreurModeBrut.Activation { rendre 0 }
+        rendre 6
+    }
+    7
+}

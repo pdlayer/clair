@@ -1,0 +1,119 @@
+((( UTF-8 strict. Une valeur scalaire Unicode n'est pas un graphème : par exemple
+    un accent combinant compte séparément. Les chaînes restent des suites d'octets. )))
+
+erreur ErreurUnicode {
+    IndiceHorsLimites
+    SéquenceInvalide
+    ScalaireInvalide
+}
+
+((( Décode un scalaire à la position en octets donnée, puis avance cette position.
+    Appeler tant que position < s.longueur(). À la fin ou au-delà : IndiceHorsLimites.
+    Un octet de continuation isolé, une séquence tronquée, surlongue ou interdite
+    produit SéquenceInvalide. La position reste inchangée en cas d'erreur. )))
+fonc utf8_suivant(s: Chaîne, mut position: n64) : ErreurUnicode!n32 {
+    fixe taille = s.longueur()
+    si position >= taille { échouer ErreurUnicode.IndiceHorsLimites }
+    fixe tête = s.octet(position)
+    si tête < 0x80 {
+        position += 1
+        rendre tête comme n32
+    }
+    var largeur: n64 = 0
+    var valeur: n32 = 0
+    var minimum: n32 = 0
+    si tête >= 0xC2 et tête <= 0xDF {
+        largeur = 2
+        valeur = (tête & 0x1F) comme n32
+        minimum = 0x80
+    } sinon si tête >= 0xE0 et tête <= 0xEF {
+        largeur = 3
+        valeur = (tête & 0x0F) comme n32
+        minimum = 0x800
+    } sinon si tête >= 0xF0 et tête <= 0xF4 {
+        largeur = 4
+        valeur = (tête & 0x07) comme n32
+        minimum = 0x10000
+    } sinon { échouer ErreurUnicode.SéquenceInvalide }
+    si largeur > taille - position { échouer ErreurUnicode.SéquenceInvalide }
+    pour j dans 1..largeur {
+        fixe b = s.octet(position + j)
+        si (b & 0xC0) != 0x80 { échouer ErreurUnicode.SéquenceInvalide }
+        valeur = (valeur << 6) | ((b & 0x3F) comme n32)
+    }
+    si valeur < minimum ou (valeur >= 0xD800 et valeur <= 0xDFFF) ou valeur > 0x10FFFF {
+        échouer ErreurUnicode.SéquenceInvalide
+    }
+    position += largeur
+    valeur
+}
+
+((( Position en octets du début de la première séquence mal formée, ou Aucun. )))
+fonc utf8_première_erreur(s: Chaîne) : ~n64 {
+    var i: n64 = 0
+    tant i < s.longueur() {
+        fixe _ = utf8_suivant(s, mut i) attraper _ { rendre Présent(i) }
+    }
+    Aucun
+}
+
+((( Accepte également NUL, les non-caractères et la marque d'ordre des octets. )))
+fonc utf8_valide(s: Chaîne) : bool {
+    selon utf8_première_erreur(s) {
+        Présent(_) -> faux
+        _ -> vrai
+    }
+}
+
+((( Compte les scalaires et valide la chaîne entière. )))
+fonc utf8_longueur(s: Chaîne) : ErreurUnicode!n64 {
+    var i: n64 = 0
+    var compte: n64 = 0
+    tant i < s.longueur() {
+        fixe _ = essayer utf8_suivant(s, mut i)
+        compte += 1
+    }
+    compte
+}
+
+((( Extrait [début, fin) en indices de scalaires. Une chaîne mal formée est
+    refusée, même si l'erreur se situe après la tranche demandée. )))
+fonc utf8_tranche(s: Chaîne, début: n64, fin: n64) : ErreurUnicode!Chaîne {
+    si début > fin { échouer ErreurUnicode.IndiceHorsLimites }
+    var i: n64 = 0
+    var compte: n64 = 0
+    var a = s.longueur()
+    var b = s.longueur()
+    tant i < s.longueur() {
+        si compte == début { a = i }
+        si compte == fin { b = i }
+        fixe _ = essayer utf8_suivant(s, mut i)
+        compte += 1
+    }
+    si fin > compte { échouer ErreurUnicode.IndiceHorsLimites }
+    s.tranche(a, b)
+}
+
+((( Ajoute le codage UTF-8 d'un scalaire. Laisse la destination intacte si la
+    valeur est un substitut UTF-16 ou dépasse U+10FFFF. )))
+fonc utf8_ajouter(mut sortie: Chaîne, valeur: n32) : ErreurUnicode!rien {
+    si valeur > 0x10FFFF ou (valeur >= 0xD800 et valeur <= 0xDFFF) {
+        échouer ErreurUnicode.ScalaireInvalide
+    }
+    si valeur < 0x80 {
+        sortie.pousser_octet(valeur comme n8)
+    } sinon {
+        si valeur < 0x800 {
+            sortie.pousser_octet((0xC0 | (valeur >> 6)) comme n8)
+        } sinon {
+            si valeur < 0x10000 {
+                sortie.pousser_octet((0xE0 | (valeur >> 12)) comme n8)
+            } sinon {
+                sortie.pousser_octet((0xF0 | (valeur >> 18)) comme n8)
+                sortie.pousser_octet((0x80 | ((valeur >> 12) & 0x3F)) comme n8)
+            }
+            sortie.pousser_octet((0x80 | ((valeur >> 6) & 0x3F)) comme n8)
+        }
+        sortie.pousser_octet((0x80 | (valeur & 0x3F)) comme n8)
+    }
+}

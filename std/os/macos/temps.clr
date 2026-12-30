@@ -18,3 +18,6 @@ fonc depuis_démarrage() : ~n64 {
         _ -> Aucun
     }
 }
+
+((( Identifiant CLOCK_MONOTONIC dans l’ABI macos. )))
+fonc std_temps_monotone_ms() : ~n64 { std_horloge_ms(6) }

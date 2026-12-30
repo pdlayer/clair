@@ -87,8 +87,7 @@ fonc date_depuis_unix(ts: e64) : DateHeure {
     )
 }
 
-((( Convertit une `DateHeure` UTC valide en timestamp Unix en secondes. )))
-fonc vers_unix(d: DateHeure) : e64 {
+fonc std_date_jours_unix(d: DateHeure) : e64 {
     var y = d.année
     si d.mois <= 2 { y -= 1 }
     fixe era = std_date_div_sol(y, 400)
@@ -96,8 +95,22 @@ fonc vers_unix(d: DateHeure) : e64 {
     fixe mp = si d.mois > 2 { d.mois - 3 } sinon { d.mois + 9 }
     fixe doy = (153 * mp + 2) / 5 + d.jour - 1
     fixe doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-    fixe jours = era * 146097 + (doe comme e64) - 719468
-    jours * 86400 + ((d.heure * 3600 + d.minute * 60 + d.seconde) comme e64)
+    era * 146097 + (doe comme e64) - 719468
+}
+
+fonc std_date_secondes_jour(d: DateHeure) : e64 {
+    (d.heure * 3600 + d.minute * 60 + d.seconde) comme e64
+}
+
+fonc std_date_assembler_unix(jours: e64, secondes: e64) : e64 {
+    ((( Minuit peut précéder le minimum signé même quand la date est représentable. )))
+    si jours < 0 { rendre (jours + 1) * 86400 - (86400 - secondes) }
+    jours * 86400 + secondes
+}
+
+((( Convertit une `DateHeure` UTC valide et représentable en timestamp Unix en secondes. )))
+fonc vers_unix(d: DateHeure) : e64 {
+    std_date_assembler_unix(std_date_jours_unix(d), std_date_secondes_jour(d))
 }
 
 ((( Renvoie le jour de la semaine selon ISO-8601 (`1` = lundi .. `7` = dimanche). )))
@@ -256,4 +269,62 @@ fonc ajouter_durée(d: DateHeure, duree: f64[s]) : DateHeure {
 ((( Renvoie la différence signée en secondes entre `a` et `b` (`a - b`). )))
 fonc différence_secondes(a: DateHeure, b: DateHeure) : e64 {
     vers_unix(a) - vers_unix(b)
+}
+
+((( Erreurs des conversions calendaires vérifiées : date civile invalide, ou
+    instant hors de la plage de secondes Unix signées sur 64 bits. )))
+erreur ErreurCalendrier {
+    DateInvalide
+    HorsPlage
+}
+
+((( Jour ordinal grégorien (1..365 ou 366), indépendant du fuseau et de
+    toute représentation Unix. Valide aussi les champs horaires. )))
+fonc jour_ordinal(d: DateHeure) : ErreurCalendrier!n64 {
+    si non std_date_valide(d) { échouer ErreurCalendrier.DateInvalide }
+    var ordinal = d.jour
+    pour m dans 1..d.mois { ordinal += jours_dans_mois(d.année, m) }
+    ordinal
+}
+
+((( Date civile à minuit UTC à partir d'un jour ordinal dans l'année donnée. )))
+fonc date_depuis_ordinal(année: e64, ordinal: n64) : ErreurCalendrier!DateHeure {
+    fixe limite: n64 = si est_bissextile(année) { 366 } sinon { 365 }
+    si ordinal == 0 ou ordinal > limite { échouer ErreurCalendrier.DateInvalide }
+    var jour = ordinal
+    var mois: n64 = 1
+    tant jour > jours_dans_mois(année, mois) {
+        jour -= jours_dans_mois(année, mois)
+        mois += 1
+    }
+    DateHeure(année: année, mois: mois, jour: jour, heure: 0, minute: 0, seconde: 0)
+}
+
+((( Convertit en secondes Unix sans débordement, même aux deux extrémités de e64. )))
+fonc vers_unix_vérifié(d: DateHeure) : ErreurCalendrier!e64 {
+    si non std_date_valide(d) { échouer ErreurCalendrier.DateInvalide }
+    fixe maximum: e64 = 9223372036854775807
+    fixe minimum: e64 = (0 - maximum) - 1
+    ((( Borne large en années avant le calcul en jours : ne jamais multiplier une
+        année e64 arbitraire. Une année civile compte au moins 365 jours. )))
+    fixe marge = maximum / 31536000 + 1971
+    si d.année < 0 - marge ou d.année > marge { échouer ErreurCalendrier.HorsPlage }
+    fixe jours = std_date_jours_unix(d)
+    fixe secondes = std_date_secondes_jour(d)
+    fixe jmin = std_date_div_sol(minimum, 86400)
+    fixe jmax = std_date_div_sol(maximum, 86400)
+    si jours < jmin ou jours > jmax { échouer ErreurCalendrier.HorsPlage }
+    si jours == jmin et secondes < std_date_mod_sol(minimum, 86400) { échouer ErreurCalendrier.HorsPlage }
+    si jours == jmax et secondes > maximum % 86400 { échouer ErreurCalendrier.HorsPlage }
+    std_date_assembler_unix(jours, secondes)
+}
+
+((( Décale une date représentable en secondes Unix ; vérifie l'entrée et la somme. )))
+fonc ajouter_secondes_vérifié(d: DateHeure, delta: e64) : ErreurCalendrier!DateHeure {
+    fixe t = essayer vers_unix_vérifié(d)
+    fixe maximum: e64 = 9223372036854775807
+    fixe minimum: e64 = (0 - maximum) - 1
+    si delta > 0 et t > maximum - delta { échouer ErreurCalendrier.HorsPlage }
+    si delta < 0 et t < minimum - delta { échouer ErreurCalendrier.HorsPlage }
+    date_depuis_unix(t + delta)
 }

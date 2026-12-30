@@ -20,3 +20,26 @@ copie forme EtatTerminal {
 }
 
 importer "std/os/{os}/terminal.clr"
+
+((( Nombre d'octets écrits ; un résultat court signale une écriture interrompue. )))
+fonc écrire_stdout(donnees: Liste[n8]) : n64 { std_terminal_écrire(1, donnees) }
+
+((( Même contrat que écrire_stdout, vers la sortie d'erreur standard. )))
+fonc écrire_stderr(donnees: Liste[n8]) : n64 { std_terminal_écrire(2, donnees) }
+
+erreur ErreurModeBrut {
+    Activation
+    Restauration
+}
+
+((( Exécute le rappel synchrone en mode brut existant puis restaure l'état d'origine.
+    Le rappel ne doit ni terminer le processus ni fermer ou réassigner fd. )))
+fonc avec_mode_brut(fd: e32, action: fonc()) : ErreurModeBrut!rien {
+    selon activer_mode_brut(fd) {
+        Présent(origine) -> {
+            action()
+            si non restaurer_terminal(fd, origine) { échouer ErreurModeBrut.Restauration }
+        }
+        _ -> { échouer ErreurModeBrut.Activation }
+    }
+}

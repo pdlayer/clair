@@ -16,6 +16,7 @@ fonc std_nr_getcwd() : e64 { si std_linux_est_arm() { 17 } sinon { 79 } }
 fonc std_nr_mkdirat() : e64 { si std_linux_est_arm() { 34 } sinon { 258 } }
 fonc std_nr_unlinkat() : e64 { si std_linux_est_arm() { 35 } sinon { 263 } }
 fonc std_nr_statfs() : e64 { si std_linux_est_arm() { 43 } sinon { 137 } }
+fonc std_nr_statx() : e64 { si std_linux_est_arm() { 291 } sinon { 332 } }
 fonc std_nr_faccessat() : e64 { si std_linux_est_arm() { 48 } sinon { 269 } }
 fonc std_nr_openat() : e64 { si std_linux_est_arm() { 56 } sinon { 257 } }
 fonc std_nr_getdents64() : e64 { si std_linux_est_arm() { 61 } sinon { 217 } }

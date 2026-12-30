@@ -447,7 +447,7 @@ La suite complète s’exécute nativement sur macOS et Linux (avec Python 3 et 
 | `diagnostics` | 1 | Emplacements Unicode, imports imbriqués et génériques |
 | `facettes` | 1 | 41 cas de visibilité, identités, génériques, diagnostics et compilation croisée sur 12 cibles |
 | `contrats` | 1 | Vérification et compilation sur 12 cibles (incl. enveloppes explicites), exports C, allocations, copies et budgets de pile à l’octet près |
-| `e2e` | 52 | Exécution avec `--vérifier-mémoire` (`libre`, UFCS/`|>`, motifs d'octets, `unité`, `belnap`, `flou`, tour Cayley–Dickson 2D→64D incl. `trigintaduonion`/`sexagintaquatornion`/`.paire`, ombres & cristaux sous `@sans_évasion`, enveloppes explicites, `const`/`statique`/`[T; N]`/`uname`, `Sys.os()`/`Sys.arch()`, `std` incl. chemins POSIX & Windows, `motif`/DSL/`glob`, `encodage`/`date`/`cli`/`csv`/`toml`, `aleatoire`/`fichier`/`dossier` v2/`processus`/`reseau`/`http` durci, `maths` pur sans `libm`, `crypto` RFC + `table` SipHash-2-4, fuzzing des parseurs, JSON/zlib, FFI) |
+| `e2e` | 59 | Exécution avec `--vérifier-mémoire` (`libre`, UFCS/`|>`, motifs d'octets, `unité`, `belnap`, `flou`, tour Cayley–Dickson 2D→64D incl. `trigintaduonion`/`sexagintaquatornion`/`.paire`, ombres & cristaux sous `@sans_évasion`, enveloppes explicites, `const`/`statique`/`[T; N]`/`uname`, `Sys.os()`/`Sys.arch()`, `std` incl. chemins POSIX & Windows, `motif`/DSL/`glob`, `encodage`/`date`/`cli`/`csv`/`toml`, `aleatoire`/`fichier`/`dossier` v2/`processus`/`reseau`/`http` durci, `maths` pur sans `libm`, `crypto` RFC + `table` SipHash-2-4, fuzzing des parseurs, UTF-8 strict, tas génériques, lecture bornée, horloge monotone, journal, préfixes CLI, JSON/zlib, FFI) |
 | `paniques` | 14 | Débordement, division par zéro, hors limites (listes et `[T; N]`), conversions invalides sur `libre`, paniques explicites |
 | `v02` | 1 | Multi-fichiers (`importer`, `Fichier`, `Sys`, arguments CLI) |
 | `calculatrice` | 1 | `examples/calculatrice.clr` |
@@ -460,7 +460,7 @@ La suite complète s’exécute nativement sur macOS et Linux (avec Python 3 et 
 | `std` | 1 | Imports, fichiers binaires, flux, variables absentes et vides (4 cibles) |
 | `std complet` | 1 | `std/std.clr` complet + `std/donnees/zlib.clr` (macOS + Linux + FreeBSD + Windows) |
 | `auto-hébergement` | 1 | Bootstrap `clair -> clair2 -> clair3` avec `clair2 == clair3` |
-| **Total** | **265** | 265 cas de la suite (dont les groupes diagnostics et facettes) |
+| **Total** | **272** | 272 cas de la suite (dont les groupes diagnostics et facettes) |
 
 ### Fuzzing et CI
 

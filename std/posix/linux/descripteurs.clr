@@ -115,10 +115,9 @@ fonc std_posix_statx(fd: e32, chemin: Chaîne, flags: e64, mut sortie: PosixStat
     si contient_octet(chemin, 0) { rendre -22 }
     fixe nom = chemin.vers_cstr()
     var buf: [n64; 32] = [0; 32]
-    fixe nr: e64 = si std_linux_est_arm() { 291 } sinon { 332 }
     ((( TYPE|MODE|NLINK|UID|GID|INO|SIZE. )))
     fixe masque: n32 = 0x31f
-    fixe rc = non_sûr { Sys.appel_système(nr, fd comme e64, nom.comme_ptr().comme_adresse(), flags, masque, buf.comme_ptr_mut().comme_adresse()) }
+    fixe rc = non_sûr { Sys.appel_système(std_nr_statx(), fd comme e64, nom.comme_ptr().comme_adresse(), flags, masque, buf.comme_ptr_mut().comme_adresse()) }
     si rc < 0 { rendre rc comme e32 }
     non_sûr {
         fixe p = buf.comme_ptr().comme_adresse()

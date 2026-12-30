@@ -1,0 +1,17 @@
+importer "std/terminal.clr"
+
+fonc attendre() {
+    fixe prêt_signal: Liste[n8] = [82, 10]
+    fixe _ = écrire_stderr(prêt_signal)
+    fixe _ = lire_touche(0)
+}
+
+fonc principal() : e64 {
+    si non est_terminal(1) { rendre 1 }
+    selon taille_terminal(1) {
+        Présent(t) -> { si t.colonnes != 83 ou t.lignes != 37 { rendre 2 } }
+        _ -> { rendre 3 }
+    }
+    avec_mode_brut(1, attendre) attraper _ { rendre 4 }
+    0
+}

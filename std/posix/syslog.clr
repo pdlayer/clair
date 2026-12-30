@@ -1,0 +1,2 @@
+((( Récepteur syslog pour Linux. Importer explicitement ; non inclus dans std/journal.clr. )))
+importer "std/posix/{os}/syslog.clr"

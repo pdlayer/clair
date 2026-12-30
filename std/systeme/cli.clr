@@ -112,9 +112,64 @@ fonc std_cli_trouver_court(spec: CliSpec, c: n8) : ~n64 {
     Aucun
 }
 
-((( Analyse `args` selon `spec`. Prend en charge `--drapeau`, `--opt val`, `--opt=val`,
-    les options courtes groupées `-f`, `-o val`, le séparateur `--` et `-h`/`--aide`/`--help`. )))
+((( Diagnostic facultatif de schéma. L'indice, à partir de zéro, désigne la
+    définition fautive (la deuxième définition en cas de collision). )))
+choix ProblèmeSpecCli {
+    NomLongInvalide(n64)
+    RaccourciInvalide(n64)
+    NomRéservé(n64)
+    NomLongDupliqué(n64)
+    RaccourciDupliqué(n64)
+}
+
+((( Vérification explicite : ne change pas le comportement des anciens parseurs.
+    Les noms longs non vides admettent les accents mais ni tiret initial, ni « = »,
+    ni espace/contrôle ASCII. Les raccourcis sont des octets ASCII imprimables
+    autres que « - », « = ». « aide », « help » et « h » (court) sont réservés. )))
+fonc vérifier_spec_cli(spec: CliSpec) : ~ProblèmeSpecCli {
+    pour i dans 0..spec.options.longueur() {
+        fixe opt = spec.options[i]
+        fixe nom = opt.nom_long
+        si nom.est_vide() ou nom.octet(0) == 45 { rendre Présent(ProblèmeSpecCli.NomLongInvalide(i)) }
+        pour j dans 0..nom.longueur() {
+            fixe b = nom.octet(j)
+            si b <= 32 ou b == 61 ou b == 127 { rendre Présent(ProblèmeSpecCli.NomLongInvalide(i)) }
+        }
+        si nom == "aide" ou nom == "help" { rendre Présent(ProblèmeSpecCli.NomRéservé(i)) }
+        selon std_cli_trouver_long(spec, nom) {
+            Présent(k) -> { si k < i { rendre Présent(ProblèmeSpecCli.NomLongDupliqué(i)) } }
+            _ -> {}
+        }
+        selon opt.court {
+            Présent(c) -> {
+                si c <= 32 ou c >= 127 ou c == 45 ou c == 61 { rendre Présent(ProblèmeSpecCli.RaccourciInvalide(i)) }
+                si c == 104 { rendre Présent(ProblèmeSpecCli.NomRéservé(i)) }
+                selon std_cli_trouver_court(spec, c) {
+                    Présent(k) -> { si k < i { rendre Présent(ProblèmeSpecCli.RaccourciDupliqué(i)) } }
+                    _ -> {}
+                }
+            }
+            Attente -> rendre Présent(ProblèmeSpecCli.RaccourciInvalide(i))
+            Aucun -> {}
+        }
+    }
+    Aucun
+}
+
+((( Analyse toutes les options, même après un positionnel. Accepte les drapeaux
+    groupés, les valeurs accolées (-Iinc, -I=inc), les options longues et « -- ». )))
 fonc analyser_cli(spec: CliSpec, args: Liste[Chaîne]) : ErreurCli!CliResultat {
+    std_cli_analyser(spec, args, ❌)
+}
+
+((( Analyse seulement les options précédant le premier positionnel (p. ex. une
+    sous-commande). Ce positionnel et toute la suite sont rendus littéralement,
+    y compris des « -- » ultérieurs. Un « -- » dans le préfixe est consommé. )))
+fonc analyser_cli_préfixe(spec: CliSpec, args: Liste[Chaîne]) : ErreurCli!CliResultat {
+    std_cli_analyser(spec, args, ✅)
+}
+
+fonc std_cli_analyser(spec: CliSpec, args: Liste[Chaîne], préfixe: bool) : ErreurCli!CliResultat {
     var drapeaux: Liste[Chaîne] = Liste.nouvelle()
     var opt_noms: Liste[Chaîne] = Liste.nouvelle()
     var opt_valeurs: Liste[Chaîne] = Liste.nouvelle()
@@ -201,6 +256,7 @@ fonc analyser_cli(spec: CliSpec, args: Liste[Chaîne]) : ErreurCli!CliResultat {
             i += 1
             continuer
         }
+        si préfixe { fin_opts = ✅ }
         positionnels.pousser(arg)
         i += 1
     }
@@ -241,4 +297,13 @@ fonc valeurs_option(res: CliResultat, nom: Chaîne) : Liste[Chaîne] {
         }
     }
     out
+}
+
+((( Compte les occurrences explicites du drapeau, y compris un groupe comme -vvv. )))
+fonc compter_drapeau(res: CliResultat, nom: Chaîne) : n64 {
+    var n: n64 = 0
+    pour i dans 0..res.drapeaux.longueur() {
+        si res.drapeaux[i] == nom { n += 1 }
+    }
+    n
 }

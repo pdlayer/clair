@@ -9,3 +9,6 @@ importer "std/interne/posix_temps.clr"
 
 ((( CLOCK_BOOTTIME (7) inclut le temps de suspension. )))
 fonc depuis_démarrage() : ~n64 { std_horloge(7) }
+
+((( Identifiant CLOCK_MONOTONIC dans l’ABI linux. )))
+fonc std_temps_monotone_ms() : ~n64 { std_horloge_ms(1) }

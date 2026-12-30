@@ -1,0 +1,32 @@
+((( Recherche dichotomique. xs doit être triée selon l'ordre strict avant.
+    Les bornes sont des indices d'insertion dans [0, longueur], y compris
+    pour une liste vide. O(log n) comparaisons et O(1) d'espace auxiliaire. )))
+
+((( Premier élément qui ne précède pas la clé. )))
+fonc liste_borne_inférieure[T](xs: Liste[T], clé: T, avant: fonc(T, T) : bool) : n64 {
+    var bas: n64 = 0
+    var haut = xs.longueur()
+    tant bas < haut {
+        fixe milieu = bas + (haut - bas) / 2
+        si avant(xs[milieu], clé) { bas = milieu + 1 } sinon { haut = milieu }
+    }
+    bas
+}
+
+((( Premier élément qui suit strictement la clé. )))
+fonc liste_borne_supérieure[T](xs: Liste[T], clé: T, avant: fonc(T, T) : bool) : n64 {
+    var bas: n64 = 0
+    var haut = xs.longueur()
+    tant bas < haut {
+        fixe milieu = bas + (haut - bas) / 2
+        si avant(clé, xs[milieu]) { haut = milieu } sinon { bas = milieu + 1 }
+    }
+    bas
+}
+
+((( Indice du premier équivalent selon avant ; Aucun s'il n'en existe pas. )))
+fonc liste_rechercher_triée[T](xs: Liste[T], clé: T, avant: fonc(T, T) : bool) : ~n64 {
+    fixe i = liste_borne_inférieure(xs, clé, avant)
+    si i < xs.longueur() et non avant(clé, xs[i]) { rendre Présent(i) }
+    Aucun
+}
