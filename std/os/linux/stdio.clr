@@ -1,3 +1,5 @@
+importer "std/interne/stdio_taille_posix.clr"
+
 importer "std/os/linux/syscall.clr"
 
 fonc std_access(nom: Ptr[n8], mode: e32) : e32 {

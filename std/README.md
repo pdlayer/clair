@@ -142,7 +142,7 @@ Dans `std/fichiers/fichier.clr`, `existe(chemin)` utilise `access` (POSIX) ou `_
 - `lire_fichier(chemin)` lit par blocs de 4 Kio jusqu'à EOF et retourne une `Chaîne` sans validation UTF-8. Les flux sans taille connue sont acceptés.
 - `lire_octets(chemin)` copie ces données dans une `Liste[n8]`.
 - `écrire_octets(chemin, donnees)`, `écrire_fichier(chemin, texte)`, `ajouter_octets(chemin, donnees)` et `ajouter_fichier(chemin, texte)` écrivent ou ajoutent en mode binaire. Les erreurs de fermeture sont signalées.
-- `copier_fichier(source, destination)` (en flux par blocs de 4 Kio), `renommer(ancien, nouveau)`, `supprimer_fichier(chemin)` et `taille_fichier(chemin)` (`ErreurFichier!n64` via `fseeko`/`ftello` ou `_fseeki64`/`_ftelli64`).
+- `copier_fichier(source, destination)` (en flux par blocs de 4 Kio), `renommer(ancien, nouveau)`, `supprimer_fichier(chemin)` et `taille_fichier(chemin)` (`ErreurFichier!n64` via `fseeko`/`ftello` ou `_fileno`/`_filelengthi64`).
 - Dans `std/fichiers/dossier.clr` : `est_dossier(chemin)`, `lister_dossier(chemin)` (`ErreurFichier!Liste[Chaîne]`, sans `.` ni `..`), `dossier_courant()` (`~Chaîne`), `lire_lien(chemin)` (`~Chaîne`), `créer_dossier(chemin)`, `créer_dossiers(chemin)` (récursif), `supprimer_dossier(chemin)` et `dossier_temporaire()`.
 
 Les chemins contenant un octet nul sont rejetés avant l'appel C. Les erreurs possibles sont `CheminInvalide`, `Ouverture`, `Lecture`, `Écriture`, `Fermeture`, `Création`, `Suppression` et `Renommage`.

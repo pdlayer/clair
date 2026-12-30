@@ -158,13 +158,9 @@ fonc copier_fichier(source: Chaîne, destination: Chaîne) : ErreurFichier!rien 
 ((( Renvoie la taille en octets d'un fichier régulier. )))
 fonc taille_fichier(chemin: Chaîne) : ErreurFichier!n64 {
     fixe f = essayer std_ouvrir(chemin, "rb")
-    fixe rc_seek = non_sûr { std_fseek64(f, 0, 2) }
-    var pos: e64 = -1
-    si rc_seek == 0 {
-        pos = non_sûr { std_ftell64(f) }
-    }
+    fixe pos = std_taille_flux(f)
     fixe fermeture = non_sûr { std_fclose(f) }
-    si rc_seek != 0 ou pos < 0 { échouer ErreurFichier.Lecture }
+    si pos < 0 { échouer ErreurFichier.Lecture }
     si fermeture != 0 { échouer ErreurFichier.Fermeture }
     pos comme n64
 }

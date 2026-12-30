@@ -38,6 +38,8 @@ fonc principal() : e64 {
 
     fixe chemin = uuid_v4() @(^_^)
     écrire_octets(chemin, octets) attraper _ { rendre 1 }
+    fixe taille = taille_fichier(chemin) attraper _ { rendre 9 }
+    si taille != octets.longueur() { rendre 10 }
     fixe d = sha256_fichier(chemin) attraper _ { rendre 2 }
     supprimer_fichier(chemin) attraper _ { rendre 3 }
     afficher(sha256_vers_hex(d))

@@ -1,5 +1,13 @@
 externe "C" depuis "msvcrt.dll" {
     fonc std_access(nom: Ptr[n8], mode: e32) : e32 comme "_access"
-    fonc std_fseek64(f: PtrMut[n8], off: e64, whence: e32) : e32 comme "_fseeki64"
-    fonc std_ftell64(f: PtrMut[n8]) : e64 comme "_ftelli64"
+    fonc std_win_stdio_fileno(f: PtrMut[n8]) : e32 comme "_fileno"
+    fonc std_win_stdio_filelength(fd: e32) : e64 comme "_filelengthi64"
+}
+
+((( msvcrt.dll système n'exporte pas _fseeki64/_ftelli64 sur x86_64.
+    Le descripteur et sa longueur restent dans la même CRT que fopen. )))
+fonc std_taille_flux(f: PtrMut[n8]) : e64 {
+    fixe fd = non_sûr { std_win_stdio_fileno(f) }
+    si fd < 0 { rendre -1 }
+    non_sûr { std_win_stdio_filelength(fd) }
 }
