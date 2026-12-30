@@ -139,6 +139,45 @@ Les modules sont classés par domaine : [texte](std/texte/), [fichiers](std/fich
 
 Garder le dossier `std` à côté de `clair` ou passer `--std <dossier>` à `compiler` et `vérifier`. Dans un import, `{os}` est remplacé par `macos`, `linux`, `android`, `freebsd`, `netbsd`, `openbsd` ou `windows` selon la cible. Par exemple, `importer "std/os/{os}/materiel.clr"` charge uniquement l'implémentation correspondant à `--cible`.
 
+### Modules et facettes
+
+Un module déclare son interface publique par **facettes**. Une facette est un ensemble nommé de déclarations autorisées à l'importation, pas une copie du module ni un objet à l'exécution.
+
+```clair
+((( compteur.clr )))
+module compteur
+
+facette lecture { courant }
+facette écriture { incrémenter }
+
+statique mut valeur: e64 = 0
+fonc courant() : e64 { valeur }
+fonc incrémenter(delta: e64) { valeur += delta }
+```
+
+```clair
+((( principal.clr )))
+importer "compteur.clr".lecture comme Lecture
+importer "compteur.clr".écriture comme Ecriture
+
+fonc principal() : e64 {
+    Ecriture.incrémenter(42)
+    afficher(Lecture.courant()) ((( 42 )))
+    0
+}
+```
+
+- `module Nom` est la première déclaration du fichier. Les blocs `facette nom { ... }` déclarent les membres visibles ; un nom peut apparaître dans plusieurs facettes.
+- Les autres déclarations restent privées, même si elles sont nécessaires à l'implémentation des fonctions publiques. Les alias sont locaux au fichier importateur. Une facette ne réexporte pas implicitement les imports du module.
+- Deux alias du même fichier partagent les identités des types, fonctions et statiques. Deux fichiers différents gardent des identités distinctes, même si leurs membres portent les mêmes noms.
+- Les membres s'emploient avec le préfixe de l'alias : `Alias.f(...)`, `Alias.Constante`, `Alias.Type` pour un type, `Alias.Type(...)` pour un constructeur. Les déclarations génériques conservent leurs arguments de type, comme `Alias.Type[T]` et `Alias.f[Autre.Type](...)`. Les constantes de taille de tableau `[n8; Alias.TAILLE]` et les unités qualifiées `f64[Alias.unité]` sont utilisables dans le code qui les importe.
+- Une facette inexistante, un membre privé, un conflit d'alias et un import direct sans facette d'un module sont des erreurs de compilation, signalées également par `vérifier`. Les alias ne peuvent pas être masqués par des variables, paramètres ou paramètres génériques locaux.
+- Les déclarations internes d'un même module doivent avoir des noms distincts : les surcharges de nom dans un module ne sont pas admises. Un appel sous forme de méthode (UFCS) qui entre en collision avec une méthode intégrée, par exemple `s.longueur()` lorsqu'une fonction `longueur` est déclarée dans le même module, est refusé. Utiliser l'appel explicite `longueur(s)` pour désigner la fonction du module.
+- Les facettes contrôlent les noms accessibles dans le code Clair, et non les symboles de liaison de l'ABI C. Les noms des fonctions exportées en C doivent donc rester uniques entre tous les fichiers du programme.
+- Les fichiers sans `module` conservent les imports historiques `importer "fichier.clr"` : leurs déclarations partagent la portée globale, comme la bibliothèque standard actuelle. Les chemins relatifs et le préfixe `std/` restent inchangés.
+
+Exemple complet : [`examples/facettes/`](examples/facettes/). On peut le compiler avec `./clair compiler examples/facettes/principal.clr -o demo`.
+
 ## Tour des fonctionnalités
 
 ### Logique de Belnap (`belnap`), logique floue de Lotfi Zadeh (`flou`) et tour de Cayley–Dickson (`complexe` → `sexagintaquatornion`)

@@ -5733,6 +5733,12 @@ fonc emettre_appel(mut ceci: Codegen, fonc_e: Expr, args: Liste[ArgAppel], atten
                 }
                 _ -> {}
             }
+            var msg = "membre statique inconnu : "
+            msg.pousser(base)
+            msg.pousser(".")
+            msg.pousser(mem)
+            signaler_erreur("E0209",msg)
+            ⚠️ ErreurCompil.Generation
         }
         _ -> {}
     }

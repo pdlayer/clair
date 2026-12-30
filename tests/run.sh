@@ -75,6 +75,13 @@ else
 fi
 echo "emplacements des diagnostics : 1 cas"
 
+if python3 tests/facettes.py "$CLAIR" >"$TMP/facettes.log" 2>&1; then
+    passer
+else
+    echouer "facettes : $(cat "$TMP/facettes.log")"
+fi
+cat "$TMP/facettes.log"
+
 # ==================== 2. Tests de bout en bout (e2e) ====================
 if python3 tests/contrats.py "$CLAIR" "$TMP" >"$TMP/contrats.log" 2>&1; then
     passer

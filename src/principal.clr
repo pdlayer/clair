@@ -9,6 +9,7 @@
 
 importer "codegen.clr"
 importer "mono.clr"
+importer "modules.clr"
 
 fonc afficher_aide_cli() {
     afficher_erreur("Clair (auto-hébergé en Clair) — compilateur natif x86_64 et AArch64 (Mach-O / ELF64 / PE32+)")
@@ -402,7 +403,7 @@ fonc principal() : e64 {
         fixe reg = analyser_programme(prog) attraper _ { rendre 1 }
         ((( Les contrats portent sur le code émis, même sans fichier de sortie.
             Le mode bibliothèque accepte les modules dépourvus de principal. )))
-        si contient_contrat(prog) {
+        si contient_contrat(prog) ou programme_contient_modules(prog_brut) {
             var cg = codegen_nouveau(reg, cible)
             fixe _ = cg.compiler(prog, ❌, ✅, bibs_cli, dirs_bib) attraper _ { rendre 1 }
         }

@@ -1,0 +1,31 @@
+module portee
+
+facette API {
+    appliquer
+    mettre_boite
+    Valeur
+    nombre
+}
+
+const nombre: e64 = 100
+
+copie forme Valeur {
+    nombre: e64
+}
+
+forme Boite[T] {
+    contenu: T
+}
+
+fonc appliquer(nombre: e64) : e64 {
+    fixe v = Valeur(nombre: nombre)
+    var total: e64 = v.nombre
+    pour nombre dans 0..3 {
+        total += nombre comme e64
+    }
+    total
+}
+
+fonc mettre_boite[Valeur](x: Valeur) : Boite[Valeur] {
+    Boite(contenu: x)
+}

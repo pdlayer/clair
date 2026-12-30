@@ -1,0 +1,2 @@
+importer "../modules/compteur.clr".lecture comme Lecture
+fonc principal() : e64 { prive() }

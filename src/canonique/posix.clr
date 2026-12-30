@@ -1,0 +1,13 @@
+((( Tampon explicite : les anciens symboles realpath de glibc n'acceptent
+    pas nécessairement un pointeur de sortie nul. 16 Kio couvrent PATH_MAX
+    sur les systèmes POSIX pris en charge. )))
+externe "C" {
+    fonc clair_realpath(chemin: Ptr[n8], sortie: PtrMut[n8]) : PtrMut[n8] comme "realpath"
+}
+fonc chemin_canonique(chemin: Chaîne) : ~Chaîne {
+    fixe c = chemin.vers_cstr()
+    var buf: [n8; 16384] = [0; 16384]
+    fixe p = non_sûr { clair_realpath(c.comme_ptr(), buf.comme_ptr_mut()) }
+    si p.est_nul() { rendre Aucun }
+    Présent(non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) })
+}

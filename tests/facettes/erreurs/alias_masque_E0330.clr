@@ -1,0 +1,5 @@
+importer "../modules/compteur.clr".lecture comme Lecture
+fonc principal() : e64 {
+    fixe Lecture = 42
+    Lecture
+}

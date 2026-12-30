@@ -1,0 +1,2 @@
+importer "../modules/sous/relai.clr".API comme R
+fonc principal() : e64 { R.Source.lire() }

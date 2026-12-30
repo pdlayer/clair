@@ -1,0 +1,408 @@
+((( Résolution lexicale des noms de facettes avant la monomorphisation. )))
+importer "ast.clr"
+
+forme EspaceNoms {
+    propres: Liste[Chaîne]
+    internes: Liste[Chaîne]
+    qualifiés: Liste[Chaîne]
+    cibles: Liste[Chaîne]
+    alias: Liste[Chaîne]
+}
+forme ContexteNoms {
+    espace: EspaceNoms
+    locaux: Liste[Chaîne]
+    types: Liste[Chaîne]
+    fonctions: Liste[Chaîne]
+    statiques: Liste[Chaîne]
+}
+fonc noms_contient(ls: Liste[Chaîne], n: Chaîne) : bool {
+    pour x dans ls { si x == n { rendre ✅ } }
+    ❌
+}
+fonc noms_verifier_liaison(c: ContexteNoms, n: Chaîne, loc: Emplacement) : ErreurCompil!rien {
+    si noms_contient(c.espace.alias,n) {
+        var msg = "une liaison masque un alias de facette : "
+        msg.pousser(n)
+        signaler_erreur_a(loc,"E0330",msg)
+        ⚠️ ErreurCompil.Typage
+    }
+}
+fonc noms_lier(mut c: ContexteNoms, n: Chaîne, loc: Emplacement) : ErreurCompil!rien {
+    essayer noms_verifier_liaison(c,n,loc)
+    c.locaux.pousser(n.cloner())
+}
+fonc noms_generiques(mut c: ContexteNoms, ts: Liste[Chaîne], loc: Emplacement) : ErreurCompil!rien {
+    pour t dans ts { essayer noms_verifier_liaison(c,t,loc) }
+    c.types = ts.cloner()
+}
+((( Les méthodes intégrées ne portent pas de noms de fonctions. Leur résolution
+    dépend du type du receveur ; en cas de collision utiliser l'appel explicite
+    à la fonction locale, par exemple longueur(x). )))
+fonc noms_methode(c: ContexteNoms, rec: Expr, n: Chaîne, loc: Emplacement) : ErreurCompil!Chaîne {
+    si non noms_contient(c.fonctions,n) ou noms_declaration(c.espace,n) == n { rendre n.cloner() }
+    fixe reserves: Liste[Chaîne] = ["natif","octets","cloner","pousser","longueur","est_vide","valeur","lire","lire_à","écrire","écrire_à","est_nul","est_nulle","comme_adresse","décaler","comme_ptr","comme_ptr_mut","décaler_octets","comme_entier","retirer","pousser_car","pousser_octet","octet","tranche","vers_cstr","geler","est_cristal","nb_refs","état","fusion","consensus","conflation","est_conflit","est_connu","seuil","lukasiewicz_et","lukasiewicz_ou","produit_et","somme_ou","implique","implique_zadeh","très","assez","conjugué","norme","norme2","module","inverse","normaliser","réel","imaginaire","composante","associateur","commutateur","nouvelle","depuis","nul"]
+    selon rec {
+        Expr.ExIdent(r,_) -> {
+            si non noms_contient(c.locaux,r) {
+                si noms_contient(c.statiques,r) ou noms_contient(c.espace.qualifiés,r) { rendre n.cloner() }
+            }
+        }
+        Expr.ExInstGen(r,_,_) -> {
+            si noms_contient(c.statiques,r) ou noms_contient(c.espace.qualifiés,r) { rendre n.cloner() }
+        }
+        _ -> {}
+    }
+    si noms_contient(reserves,n) {
+        var msg = "appel UFCS ambigu avec une méthode intégrée : "
+        msg.pousser(n)
+        msg.pousser(" ; utiliser l'appel de fonction explicite")
+        signaler_erreur_a(loc,"E0330",msg)
+        ⚠️ ErreurCompil.Typage
+    }
+    noms_declaration(c.espace,n)
+}
+fonc noms_declaration(e: EspaceNoms, n: Chaîne) : Chaîne {
+    pour i dans 0..e.propres.longueur() { si e.propres[i] == n { rendre e.internes[i].cloner() } }
+    n.cloner()
+}
+fonc noms_valeur(c: ContexteNoms, n: Chaîne, loc: Emplacement) : ErreurCompil!Chaîne {
+    si noms_contient(c.locaux,n) ou noms_contient(c.types,n) { rendre n.cloner() }
+    essayer noms_qualifie(c.espace,n,loc)
+}
+fonc noms_type(c: ContexteNoms, n: Chaîne, loc: Emplacement) : ErreurCompil!Chaîne {
+    si noms_contient(c.types,n) { rendre n.cloner() }
+    essayer noms_qualifie(c.espace,n,loc)
+}
+fonc noms_qualifie(e: EspaceNoms, n: Chaîne, loc: Emplacement) : ErreurCompil!Chaîne {
+    pour i dans 0..e.qualifiés.longueur() { si e.qualifiés[i] == n { rendre e.cibles[i].cloner() } }
+    pour a dans e.alias {
+        fixe k = a.longueur()
+        si n.longueur() > k et n.octet(k) == 46 et n.tranche(0,k) == a {
+            var msg = "nom non exporté : "
+            msg.pousser(n)
+            signaler_erreur_a(loc,"E0330",msg)
+            ⚠️ ErreurCompil.Typage
+        }
+    }
+    noms_declaration(e,n)
+}
+fonc noms_alias(c: ContexteNoms, rec: Expr) : ~Chaîne {
+    selon rec {
+        Expr.ExIdent(n,_) -> {
+            si non noms_contient(c.locaux,n) et non noms_contient(c.types,n) et noms_contient(c.espace.alias,n) {
+                rendre Présent(n.cloner())
+            }
+        }
+        _ -> {}
+    }
+    Aucun
+}
+fonc noms_joint(a: Chaîne, b: Chaîne) : Chaîne {
+    var n = a.cloner()
+    n.pousser(".")
+    n.pousser(b)
+    n
+}
+fonc noms_opt_nom(c: ContexteNoms, n: ~Chaîne, loc: Emplacement, ty: bool) : ErreurCompil!~Chaîne {
+    selon n {
+        Présent(v) -> {
+            si ty { rendre Présent(essayer noms_type(c,v,loc)) }
+            Présent(essayer noms_valeur(c,v,loc))
+        }
+        _ -> Aucun
+    }
+}
+fonc noms_dimensions(c: ContexteNoms, ds: Liste[FacteurDim], loc: Emplacement) : ErreurCompil!Liste[FacteurDim] {
+    var r: Liste[FacteurDim] = Liste.nouvelle()
+    pour d dans ds { r.pousser(FacteurDim(nom: essayer noms_type(c,d.nom,loc), exp: d.exp)) }
+    r
+}
+fonc noms_types(c: ContexteNoms, ts: Liste[TypeExpr]) : ErreurCompil!Liste[TypeExpr] {
+    var r: Liste[TypeExpr] = Liste.nouvelle()
+    pour t dans ts { r.pousser(essayer noms_te(c,t)) }
+    r
+}
+fonc noms_opt_type(c: ContexteNoms, t: ~TypeExpr) : ErreurCompil!~TypeExpr {
+    selon t {
+        Présent(v) -> Présent(essayer noms_te(c,v))
+        _ -> Aucun
+    }
+}
+fonc noms_te(c: ContexteNoms, t: TypeExpr) : ErreurCompil!TypeExpr {
+    selon t {
+        TypeExpr.TyNomme(n,ts,loc) -> TypeExpr.TyNomme(essayer noms_type(c,n,loc), essayer noms_types(c,ts), loc.cloner())
+        TypeExpr.TyTernaire(v,loc) -> TypeExpr.TyTernaire(Boîte.nouvelle(essayer noms_te(c,v)), loc.cloner())
+        TypeExpr.TyUnionErreur(n,v,loc) -> TypeExpr.TyUnionErreur(essayer noms_opt_nom(c,n,loc,✅), Boîte.nouvelle(essayer noms_te(c,v)), loc.cloner())
+        TypeExpr.TyFoncPtr(ext,ms,ts,r,loc) -> TypeExpr.TyFoncPtr(ext,ms.cloner(),essayer noms_types(c,ts),Boîte.nouvelle(essayer noms_te(c,r)),loc.cloner())
+        TypeExpr.TyUnite(v,ds,loc) -> TypeExpr.TyUnite(Boîte.nouvelle(essayer noms_te(c,v)),essayer noms_dimensions(c,ds,loc),loc.cloner())
+        TypeExpr.TyTableau(v,n,nn,loc) -> TypeExpr.TyTableau(Boîte.nouvelle(essayer noms_te(c,v)),n,essayer noms_opt_nom(c,nn,loc,❌),loc.cloner())
+    }
+}
+fonc noms_args(c: ContexteNoms, args: Liste[ArgAppel]) : ErreurCompil!Liste[ArgAppel] {
+    var r: Liste[ArgAppel] = Liste.nouvelle()
+    pour a dans args { r.pousser(ArgAppel(a_mode: a.a_mode, mode: a.mode, expr: essayer noms_expr(c,a.expr))) }
+    r
+}
+fonc noms_exprs(c: ContexteNoms, vs: Liste[Expr]) : ErreurCompil!Liste[Expr] {
+    var r: Liste[Expr] = Liste.nouvelle()
+    pour v dans vs { r.pousser(essayer noms_expr(c,v)) }
+    r
+}
+fonc noms_champs(c: ContexteNoms, vs: Liste[ChampInit]) : ErreurCompil!Liste[ChampInit] {
+    var r: Liste[ChampInit] = Liste.nouvelle()
+    pour v dans vs { r.pousser(ChampInit(nom: v.nom.cloner(),valeur: essayer noms_expr(c,v.valeur))) }
+    r
+}
+fonc noms_box(c: ContexteNoms, e: Expr) : ErreurCompil!Boîte[Expr] {
+    Boîte.nouvelle(essayer noms_expr(c,e))
+}
+fonc noms_opt_expr(c: ContexteNoms, v: ~Boîte[Expr]) : ErreurCompil!~Boîte[Expr] {
+    selon v {
+        Présent(e) -> Présent(essayer noms_box(c,e))
+        _ -> Aucun
+    }
+}
+fonc noms_opt_bloc(c: ContexteNoms, v: ~Bloc) : ErreurCompil!~Bloc {
+    selon v {
+        Présent(b) -> Présent(essayer noms_bloc(c,b))
+        _ -> Aucun
+    }
+}
+fonc noms_bloc(c: ContexteNoms, b: Bloc) : ErreurCompil!Bloc {
+    var ctx = c.cloner()
+    var ins: Liste[Instruction] = Liste.nouvelle()
+    pour i dans b.instructions {
+        selon i {
+            Instruction.InstSoit(m,n,t,v,loc) -> {
+                ins.pousser(Instruction.InstSoit(m,n.cloner(),essayer noms_opt_type(ctx,t),essayer noms_expr(ctx,v),loc.cloner()))
+                essayer noms_lier(mut ctx,n,loc)
+            }
+            Instruction.InstAssign(a,op,v,loc) -> ins.pousser(Instruction.InstAssign(essayer noms_expr(ctx,a),op.cloner(),essayer noms_expr(ctx,v),loc.cloner()))
+            Instruction.InstExpr(v,loc) -> ins.pousser(Instruction.InstExpr(essayer noms_expr(ctx,v),loc.cloner()))
+        }
+    }
+    Bloc(instructions: ins, finale: essayer noms_opt_expr(ctx,b.finale))
+}
+fonc noms_liaison(mut c: ContexteNoms, l: LiaisonMotif, loc: Emplacement) : ErreurCompil!rien {
+    si non l.est_joker { essayer noms_lier(mut c,l.nom,loc) }
+}
+fonc noms_motif(mut c: ContexteNoms, m: Motif, loc: Emplacement) : ErreurCompil!Motif {
+    selon m {
+        Motif.MotIdent(n) -> { essayer noms_lier(mut c,n,loc); m.cloner() }
+        Motif.MotPresent(l) -> { essayer noms_liaison(mut c,l,loc); m.cloner() }
+        Motif.MotVariante(n,v,ls) -> {
+            fixe nom = essayer noms_type(c,n,loc)
+            pour l dans ls { essayer noms_liaison(mut c,l,loc) }
+            Motif.MotVariante(nom,v.cloner(),ls.cloner())
+        }
+        Motif.MotVarianteGen(n,ts,v,ls) -> {
+            fixe nom = essayer noms_type(c,n,loc)
+            fixe tys = essayer noms_types(c,ts)
+            pour l dans ls { essayer noms_liaison(mut c,l,loc) }
+            Motif.MotVarianteGen(nom,tys,v.cloner(),ls.cloner())
+        }
+        Motif.MotVarianteCourte(_,ls) -> {
+            pour l dans ls { essayer noms_liaison(mut c,l,loc) }
+            m.cloner()
+        }
+        Motif.MotType(t,l) -> {
+            fixe ty = essayer noms_te(c,t)
+            essayer noms_liaison(mut c,l,loc)
+            Motif.MotType(ty,l.cloner())
+        }
+        Motif.MotOctets(es) -> {
+            var out: Liste[ElemMotifOctet] = Liste.nouvelle()
+            pour e dans es {
+                selon e {
+                    ElemMotifOctet.OctetLiaison(n,t) -> {
+                        out.pousser(ElemMotifOctet.OctetLiaison(n.cloner(),essayer noms_te(c,t)))
+                        essayer noms_lier(mut c,n,loc)
+                    }
+                    ElemMotifOctet.OctetReste(n) -> {
+                        selon n { Présent(v) -> essayer noms_lier(mut c,v,loc); _ -> {} }
+                        out.pousser(e.cloner())
+                    }
+                    _ -> out.pousser(e.cloner())
+                }
+            }
+            Motif.MotOctets(out)
+        }
+        _ -> m.cloner()
+    }
+}
+fonc noms_branches(c: ContexteNoms, bs: Liste[BrancheSelon], loc: Emplacement) : ErreurCompil!Liste[BrancheSelon] {
+    var out: Liste[BrancheSelon] = Liste.nouvelle()
+    pour b dans bs {
+        var ctx = c.cloner()
+        fixe m = essayer noms_motif(mut ctx,b.motif,loc)
+        out.pousser(BrancheSelon(motif: m, corps: essayer noms_expr(ctx,b.corps)))
+    }
+    out
+}
+fonc noms_expr(c: ContexteNoms, e: Expr) : ErreurCompil!Expr {
+    selon e {
+        Expr.ExIdent(n,loc) -> Expr.ExIdent(essayer noms_valeur(c,n,loc),loc.cloner())
+        Expr.ExChemin(b,m,loc) -> {
+            fixe rec = Expr.ExIdent(b.cloner(),loc.cloner())
+            selon noms_alias(c,rec) {
+                Présent(a) -> rendre Expr.ExIdent(essayer noms_qualifie(c.espace,noms_joint(a,m),loc),loc.cloner())
+                _ -> {}
+            }
+            Expr.ExChemin(essayer noms_type(c,b,loc),m.cloner(),loc.cloner())
+        }
+        Expr.ExUniteLit(v,n,loc) -> Expr.ExUniteLit(essayer noms_box(c,v),essayer noms_type(c,n,loc),loc.cloner())
+        Expr.ExVarianteCourte(n,vs,loc) -> Expr.ExVarianteCourte(n.cloner(),essayer noms_exprs(c,vs),loc.cloner())
+        Expr.ExUnaire(op,v,loc) -> Expr.ExUnaire(op,essayer noms_box(c,v),loc.cloner())
+        Expr.ExBinaire(op,a,b,loc) -> Expr.ExBinaire(op,essayer noms_box(c,a),essayer noms_box(c,b),loc.cloner())
+        Expr.ExComme(v,t,loc) -> Expr.ExComme(essayer noms_box(c,v),essayer noms_te(c,t),loc.cloner())
+        Expr.ExBloc(b,loc) -> Expr.ExBloc(essayer noms_bloc(c,b),loc.cloner())
+        Expr.ExNonSur(b,loc) -> Expr.ExNonSur(essayer noms_bloc(c,b),loc.cloner())
+        Expr.ExSi(v,a,b,i,f,loc) -> Expr.ExSi(essayer noms_box(c,v),essayer noms_bloc(c,a),essayer noms_opt_expr(c,b),essayer noms_opt_bloc(c,i),essayer noms_opt_bloc(c,f),loc.cloner())
+        Expr.ExSelon(m,v,bs,loc) -> Expr.ExSelon(m,essayer noms_box(c,v),essayer noms_branches(c,bs,loc),loc.cloner())
+        Expr.ExTant(v,b,loc) -> Expr.ExTant(essayer noms_box(c,v),essayer noms_bloc(c,b),loc.cloner())
+        Expr.ExBoucle(b,loc) -> Expr.ExBoucle(essayer noms_bloc(c,b),loc.cloner())
+        Expr.ExPour(m,n,v,b,loc) -> {
+            fixe nv = essayer noms_box(c,v)
+            var ctx = c.cloner()
+            essayer noms_lier(mut ctx,n,loc)
+            Expr.ExPour(m,n.cloner(),nv,essayer noms_bloc(ctx,b),loc.cloner())
+        }
+        Expr.ExPlage(a,b,i,loc) -> Expr.ExPlage(essayer noms_box(c,a),essayer noms_box(c,b),i,loc.cloner())
+        Expr.ExAppel(v,as_,loc) -> Expr.ExAppel(essayer noms_box(c,v),essayer noms_args(c,as_),loc.cloner())
+        Expr.ExAppelMethode(v,n,as_,loc) -> {
+            fixe args = essayer noms_args(c,as_)
+            selon noms_alias(c,v) {
+                Présent(a) -> rendre Expr.ExAppel(Boîte.nouvelle(Expr.ExIdent(essayer noms_qualifie(c.espace,noms_joint(a,n),loc),loc.cloner())),args,loc.cloner())
+                _ -> {}
+            }
+            Expr.ExAppelMethode(essayer noms_box(c,v),essayer noms_methode(c,v,n,loc),args,loc.cloner())
+        }
+        Expr.ExAppelMethodeGen(v,n,ts,as_,loc) -> {
+            fixe args = essayer noms_args(c,as_)
+            fixe tys = essayer noms_types(c,ts)
+            selon noms_alias(c,v) {
+                Présent(a) -> rendre Expr.ExAppel(Boîte.nouvelle(Expr.ExInstGen(essayer noms_qualifie(c.espace,noms_joint(a,n),loc),tys,loc.cloner())),args,loc.cloner())
+                _ -> {}
+            }
+            Expr.ExAppelMethodeGen(essayer noms_box(c,v),essayer noms_methode(c,v,n,loc),tys,args,loc.cloner())
+        }
+        Expr.ExChamp(v,n,loc) -> {
+            selon noms_alias(c,v) {
+                Présent(a) -> rendre Expr.ExIdent(essayer noms_qualifie(c.espace,noms_joint(a,n),loc),loc.cloner())
+                _ -> {}
+            }
+            Expr.ExChamp(essayer noms_box(c,v),n.cloner(),loc.cloner())
+        }
+        Expr.ExIndex(a,b,loc) -> Expr.ExIndex(essayer noms_box(c,a),essayer noms_box(c,b),loc.cloner())
+        Expr.ExInitStruct(n,vs,loc) -> Expr.ExInitStruct(essayer noms_type(c,n,loc),essayer noms_champs(c,vs),loc.cloner())
+        Expr.ExInitStructGen(n,ts,vs,loc) -> Expr.ExInitStructGen(essayer noms_type(c,n,loc),essayer noms_types(c,ts),essayer noms_champs(c,vs),loc.cloner())
+        Expr.ExInstGen(n,ts,loc) -> Expr.ExInstGen(essayer noms_valeur(c,n,loc),essayer noms_types(c,ts),loc.cloner())
+        Expr.ExListeLit(vs,loc) -> Expr.ExListeLit(essayer noms_exprs(c,vs),loc.cloner())
+        Expr.ExTableauRep(v,n,nn,loc) -> Expr.ExTableauRep(essayer noms_box(c,v),n,essayer noms_opt_nom(c,nn,loc,❌),loc.cloner())
+        Expr.ExTailleDe(t,loc) -> Expr.ExTailleDe(essayer noms_te(c,t),loc.cloner())
+        Expr.ExAlignDe(t,loc) -> Expr.ExAlignDe(essayer noms_te(c,t),loc.cloner())
+        Expr.ExVisage(v,vis,loc) -> Expr.ExVisage(essayer noms_box(c,v),vis.cloner(),loc.cloner())
+        Expr.ExAttraper(v,n,b,loc) -> {
+            fixe nv = essayer noms_box(c,v)
+            var ctx = c.cloner()
+            essayer noms_lier(mut ctx,n,loc)
+            Expr.ExAttraper(nv,n.cloner(),essayer noms_bloc(ctx,b),loc.cloner())
+        }
+        Expr.ExRendre(v,loc) -> Expr.ExRendre(essayer noms_opt_expr(c,v),loc.cloner())
+        Expr.ExRompre(v,loc) -> Expr.ExRompre(essayer noms_opt_expr(c,v),loc.cloner())
+        Expr.ExPresent(v,loc) -> Expr.ExPresent(essayer noms_box(c,v),loc.cloner())
+        Expr.ExEssayer(v,loc) -> Expr.ExEssayer(essayer noms_box(c,v),loc.cloner())
+        Expr.ExEchouer(v,loc) -> Expr.ExEchouer(essayer noms_box(c,v),loc.cloner())
+        Expr.ExPanique(v,loc) -> Expr.ExPanique(essayer noms_box(c,v),loc.cloner())
+        _ -> e.cloner()
+    }
+}
+fonc noms_params(c: ContexteNoms, ps: Liste[Param]) : ErreurCompil!Liste[Param] {
+    var out: Liste[Param] = Liste.nouvelle()
+    pour p dans ps { out.pousser(Param(mode:p.mode,nom:p.nom.cloner(),ty:essayer noms_opt_type(c,p.ty))) }
+    out
+}
+fonc qualifier_elements(espace: EspaceNoms, els: Liste[Element]) : ErreurCompil!Liste[Element] {
+    var out: Liste[Element] = Liste.nouvelle()
+    var fonctions: Liste[Chaîne] = Liste.nouvelle()
+    var statiques: Liste[Chaîne] = ["Liste","Boîte","Ptr","PtrMut","Chaîne","Fichier","Sys","Grand","Petit","Complexe","Quaternion","Adresse"]
+    pour e dans els {
+        selon e {
+            Element.ElFonction(f) -> fonctions.pousser(f.nom.cloner())
+            Element.ElExterneBloc(b) -> { pour f dans b.fonctions { fonctions.pousser(f.nom.cloner()) } }
+            Element.ElStruct(v) -> statiques.pousser(v.nom.cloner())
+            Element.ElEnum(v) -> statiques.pousser(v.nom.cloner())
+            Element.ElErreur(v) -> statiques.pousser(v.nom.cloner())
+            _ -> {}
+        }
+    }
+    pour el dans els {
+        var c = ContexteNoms(espace: espace.cloner(),locaux: Liste.nouvelle(), types: Liste.nouvelle(), fonctions: fonctions.cloner(), statiques: statiques.cloner())
+        selon el {
+            Element.ElFonction(f) -> {
+                essayer noms_generiques(mut c,f.type_params,f.origine)
+                var nf = f.cloner()
+                nf.nom = noms_declaration(espace,f.nom)
+                si f.est_externe_c et f.nom_export_c.état() == ❌ et nf.nom != f.nom {
+                    nf.nom_export_c = Présent(f.nom.cloner())
+                }
+                nf.params = essayer noms_params(c,f.params)
+                nf.retour = essayer noms_opt_type(c,f.retour)
+                pour p dans f.params { essayer noms_lier(mut c,p.nom,f.origine) }
+                nf.corps = essayer noms_bloc(c,f.corps)
+                out.pousser(Element.ElFonction(nf))
+            }
+            Element.ElStruct(s) -> {
+                essayer noms_generiques(mut c,s.type_params,s.origine)
+                var ns = s.cloner()
+                ns.nom = noms_declaration(espace,s.nom)
+                var ch: Liste[ChampDef] = Liste.nouvelle()
+                pour v dans s.champs { ch.pousser(ChampDef(nom:v.nom.cloner(),ty:essayer noms_te(c,v.ty))) }
+                ns.champs = ch
+                out.pousser(Element.ElStruct(ns))
+            }
+            Element.ElEnum(s) -> {
+                essayer noms_generiques(mut c,s.type_params,s.origine)
+                var ns = s.cloner()
+                ns.nom = noms_declaration(espace,s.nom)
+                var vs: Liste[VarianteDef] = Liste.nouvelle()
+                pour v dans s.variantes { vs.pousser(VarianteDef(nom:v.nom.cloner(),champs:essayer noms_types(c,v.champs))) }
+                ns.variantes = vs
+                out.pousser(Element.ElEnum(ns))
+            }
+            Element.ElErreur(s) -> {
+                var ns = s.cloner()
+                ns.nom = noms_declaration(espace,s.nom)
+                out.pousser(Element.ElErreur(ns))
+            }
+            Element.ElUnite(s) -> {
+                var ns = s.cloner()
+                ns.nom = noms_declaration(espace,s.nom)
+                ns.facteurs = essayer noms_dimensions(c,s.facteurs,s.origine)
+                out.pousser(Element.ElUnite(ns))
+            }
+            Element.ElGlobale(s) -> {
+                var ns = s.cloner()
+                ns.nom = noms_declaration(espace,s.nom)
+                ns.ty = essayer noms_opt_type(c,s.ty)
+                ns.init = essayer noms_expr(c,s.init)
+                out.pousser(Element.ElGlobale(ns))
+            }
+            Element.ElExterneBloc(s) -> {
+                var ns = s.cloner()
+                var fs: Liste[ExterneFonc] = Liste.nouvelle()
+                pour f dans s.fonctions {
+                    var nf = f.cloner()
+                    nf.nom = noms_declaration(espace,f.nom)
+                    nf.params = essayer noms_params(c,f.params)
+                    nf.retour = essayer noms_opt_type(c,f.retour)
+                    fs.pousser(nf)
+                }
+                ns.fonctions = fs
+                out.pousser(Element.ElExterneBloc(ns))
+            }
+            _ -> out.pousser(el.cloner())
+        }
+    }
+    out
+}

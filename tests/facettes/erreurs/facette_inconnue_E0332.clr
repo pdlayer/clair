@@ -1,0 +1,2 @@
+importer "../modules/compteur.clr".inconnue comme L
+fonc principal() : e64 { 0 }

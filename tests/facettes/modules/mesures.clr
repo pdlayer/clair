@@ -1,0 +1,13 @@
+module mesures
+
+facette API {
+    TAILLE
+    paire
+    mesurer
+    Valeur
+}
+
+const TAILLE: n64 = 3
+unité paire = 2 m
+copie forme Valeur { n: e64 }
+fonc mesurer(v: f64[paire]) : f64[m] { v }

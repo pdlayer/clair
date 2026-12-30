@@ -1,0 +1,5 @@
+module autre
+facette lecture { lire, Limite; Valeur }
+const Limite: e64 = 100
+copie forme Valeur { n: e64 }
+fonc lire() : e64 { Limite }

@@ -1,0 +1,18 @@
+module compteur
+
+facette lecture {
+    courant
+    est_vide
+}
+
+facette écriture {
+    incrémenter
+    vider
+}
+
+statique mut valeur: e64 = 0
+
+fonc courant() : e64 { valeur }
+fonc est_vide() : bool { valeur == 0 }
+fonc incrémenter(delta: e64) { valeur += delta }
+fonc vider() { valeur = 0 }

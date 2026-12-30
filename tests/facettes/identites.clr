@@ -1,0 +1,40 @@
+importer "modules/compteur.clr".lecture comme Lecture
+importer "modules/compteur.clr".écriture comme Ecriture
+importer "./modules/compteur.clr".lecture comme Second
+importer "modules/autre.clr".lecture comme Autre
+importer "modules/sous/relai.clr".API comme Relai
+importer "modules/ancien.clr"
+importer "modules/sous/autre.clr".lecture comme MemeNom
+
+const Limite: e64 = 30
+copie forme Valeur { n: e64 }
+fonc lire() : e64 { 40 }
+fonc prive() : e64 { 50 }
+
+fonc utilise(v: Ecriture.Valeur) : e64 {
+    Lecture.commun(v)
+}
+
+fonc principal() : e64 {
+    Ecriture.ajouter(3)
+    afficher(Lecture.lire())
+    afficher(Second.lire())
+    Ecriture.ajouter(4)
+    afficher(Relai.depuis().n)
+    afficher(Relai.depuis_autre())
+    fixe x: Lecture.Valeur = Lecture.Valeur(n: 5)
+    afficher(utilise(x))
+    afficher(Ecriture.commun(x))
+    afficher(Second.commun(x))
+    fixe y: Autre.Valeur = Autre.Valeur(extra: 2, n: 3)
+    afficher(Autre.commun(y))
+    afficher(Lecture.Limite)
+    afficher(Autre.Limite)
+    afficher(Limite)
+    afficher(lire())
+    afficher(prive())
+    afficher(Valeur(n: 60).n)
+    afficher(ancienne())
+    afficher(MemeNom.lire())
+    0
+}

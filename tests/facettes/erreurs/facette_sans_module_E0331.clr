@@ -1,0 +1,2 @@
+facette api { lire }
+fonc lire() : e64 { 0 }

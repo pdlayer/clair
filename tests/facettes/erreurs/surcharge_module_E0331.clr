@@ -1,0 +1,4 @@
+module Surcharge
+facette API { calcul }
+fonc calcul(x: e64) : e64 { x }
+fonc calcul(x: Chaîne) : n64 { x.longueur() }

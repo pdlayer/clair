@@ -1,0 +1,3 @@
+importer "../modules/compteur.clr".lecture comme Lecture
+fonc lire(Lecture: e64) : e64 { Lecture }
+fonc principal() : e64 { lire(42) }

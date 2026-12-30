@@ -179,6 +179,7 @@ fonc dossier_parent(chemin: Chaîne) : Chaîne {
     tant i > 0 {
         i -= 1
         si est_sep_chemin(chemin.octet(i)) {
+            si i == 0 { rendre chemin.tranche(0, 1) }
             rendre chemin.tranche(0, i)
         }
     }
@@ -420,4 +421,9 @@ fonc joindre_diagnostic(loc: Emplacement) {
 fonc signaler_erreur_a(loc: Emplacement, code: Chaîne, msg: Chaîne) {
     signaler_erreur(code, msg)
     joindre_diagnostic(loc)
+}
+
+fonc est_nom_module_interne(nom: Chaîne) : bool {
+    pour i dans 0..nom.longueur() { si nom.octet(i) == 35 { rendre ✅ } }
+    ❌
 }

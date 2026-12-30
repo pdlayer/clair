@@ -59,6 +59,12 @@ fonc mono_nouveau() : Mono {
 }
 
 fonc mono_sanitiser(nom: Chaîne) : Chaîne {
+    si est_nom_module_interne(nom) {
+        var s = "#T"
+        pour i dans 0..nom.longueur() { s.pousser(hex_octet(nom.octet(i))) }
+        s.pousser("#")
+        rendre s
+    }
     var s = Chaîne.nouvelle()
     pour i dans 0..nom.longueur() {
         fixe b = nom.octet(i)

@@ -1,0 +1,19 @@
+module autre
+
+facette lecture {
+    lire
+    commun
+    Valeur
+    Limite
+}
+
+const Limite: e64 = 70
+
+copie forme Valeur {
+    extra: e64
+    n: e64
+}
+
+fonc lire() : e64 { prive() }
+fonc prive() : e64 { 80 }
+fonc commun(v: Valeur) : e64 { v.n + Limite + v.extra }

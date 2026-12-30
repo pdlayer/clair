@@ -1,0 +1,3 @@
+module Double
+facette api { lire, lire }
+fonc lire() : e64 { 0 }

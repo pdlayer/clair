@@ -1,0 +1,10 @@
+importer "compteur.clr".lecture comme Lecture
+importer "compteur.clr".écriture comme Ecriture
+
+fonc principal() : e64 {
+    Ecriture.incrémenter(42)
+    afficher(Lecture.courant())
+    Ecriture.vider()
+    afficher(Lecture.est_vide())
+    0
+}

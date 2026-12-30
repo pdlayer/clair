@@ -1,0 +1,65 @@
+module compteur
+
+facette lecture {
+    lire
+    commun
+    Valeur
+    Limite
+    choix_valeur
+    OptionValeur
+    emballer
+    Boitier
+    identique
+    Resultat
+}
+
+facette écriture {
+    ajouter
+    commun
+    Valeur
+    OptionValeur
+    Boitier
+}
+
+const Limite: e64 = 10
+statique mut etat: e64 = 0
+
+copie forme Valeur {
+    n: e64
+}
+
+choix OptionValeur {
+    Contenu(Valeur)
+    Vide
+}
+
+choix Resultat[T] {
+    Ok(T)
+    Vide
+}
+
+forme Boitier[T] {
+    contenu: T
+}
+
+fonc identique[T](v: T) : T { v }
+
+fonc emballer[T](v: T) : Boitier[T] {
+    Boitier(contenu: v)
+}
+
+fonc prive() : e64 { 1 }
+
+fonc lire() : e64 { etat }
+
+fonc ajouter(delta: e64) {
+    etat += delta * prive()
+}
+
+fonc commun(v: Valeur) : e64 {
+    v.n + Limite
+}
+
+fonc choix_valeur() : OptionValeur {
+    OptionValeur.Contenu(Valeur(n: etat))
+}

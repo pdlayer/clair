@@ -1,0 +1,9 @@
+importer "modules/portee.clr".API comme API
+
+fonc principal() : e64 {
+    afficher(API.appliquer(4))
+    afficher(API.nombre)
+    afficher(API.Valeur(nombre: 3).nombre)
+    afficher(API.mettre_boite("ok").contenu)
+    0
+}

@@ -6,12 +6,23 @@ importer "ast.clr"
 
 forme Parseur {
     fichier: Chaîne
+    alias_facettes: Liste[Chaîne]
     tokens: Liste[Token]
     pos: n64
 }
 
 fonc parseur_nouveau(prendre toks: Liste[Token], fichier: Chaîne) : Parseur {
+    var alias_facettes: Liste[Chaîne] = []
+    pour i dans 0..toks.longueur() {
+        si i + 5 < toks.longueur() et toks[i].kind == TokKind.Importer et
+           toks[i+1].kind == TokKind.Chaine et toks[i+2].kind == TokKind.Point et
+           toks[i+3].kind == TokKind.Ident et toks[i+4].kind == TokKind.Comme et
+           toks[i+5].kind == TokKind.Ident {
+            alias_facettes.pousser(toks[i+5].texte.cloner())
+        }
+    }
     Parseur(
+        alias_facettes: alias_facettes,
         fichier: fichier.cloner(),
         tokens: toks,
         pos: 0
@@ -148,9 +159,70 @@ fonc parse_budget_pile(mut ceci: Parseur) : ErreurCompil!n64 {
     n * facteur
 }
 
-fonc parse_programme(mut ceci: Parseur) : ErreurCompil!Programme {
-    var els: Liste[Element] = Liste.nouvelle()
+forme FacetteDef {
+    nom: Chaîne
+    membres: Liste[Chaîne]
+    origine: Emplacement
+}
+
+forme ImportModule {
+    chemin: Chaîne
+    facette: ~Chaîne
+    pseudonyme: ~Chaîne
+    origine: Emplacement
+}
+
+forme FichierAnalyse {
+    nom_module: ~Chaîne
+    origine_module: Emplacement
+    facettes: Liste[FacetteDef]
+    imports: Liste[ImportModule]
+    elements: Liste[Element]
+}
+
+fonc parse_facette(mut ceci: Parseur) : ErreurCompil!FacetteDef {
+    fixe origine = ceci.position_actuelle()
+    ceci.avancer()
+    fixe nom = essayer ceci.attendre_ident("comme nom de facette")
+    ceci.sauter_nl()
+    essayer ceci.attendre(TokKind.AccoladeG, "'{' après le nom de facette")
+    var membres: Liste[Chaîne] = []
     ceci.sauter_seps()
+    tant ceci.kind() != TokKind.AccoladeD {
+        fixe membre = essayer ceci.attendre_ident("comme membre de facette")
+        si contient_chaine(membres, membre) {
+            signaler_erreur_a(origine, "E0331", "membre répété dans une facette")
+            ⚠️ ErreurCompil.Syntaxe
+        }
+        membres.pousser(membre)
+        si ceci.kind() == TokKind.AccoladeD { rompre }
+        si non ceci.manger(TokKind.Virgule) et ceci.kind() != TokKind.NouvelleLigne et ceci.kind() != TokKind.PointVirgule {
+            signaler_erreur_a(ceci.position_actuelle(), "E0331", "séparateur attendu entre les membres d'une facette")
+            ⚠️ ErreurCompil.Syntaxe
+        }
+        ceci.sauter_seps()
+    }
+    essayer ceci.attendre(TokKind.AccoladeD, "'}' après les membres de facette")
+    FacetteDef(nom: nom, membres: membres, origine: origine)
+}
+
+fonc parse_programme(mut ceci: Parseur) : ErreurCompil!FichierAnalyse {
+    var els: Liste[Element] = Liste.nouvelle()
+    var imports: Liste[ImportModule] = []
+    var facettes: Liste[FacetteDef] = []
+    var nom_module: ~Chaîne = Aucun
+    var origine_module = emplacement_vide()
+    ceci.sauter_seps()
+    si ceci.kind() == TokKind.Ident et ceci.texte() == "module" {
+        origine_module = ceci.position_actuelle()
+        ceci.avancer()
+        nom_module = Présent(essayer ceci.attendre_ident("comme nom de module"))
+        si ceci.kind() != TokKind.NouvelleLigne et ceci.kind() != TokKind.PointVirgule et ceci.kind() != TokKind.FinFichier {
+            signaler_erreur_a(ceci.position_actuelle(), "E0331", "la déclaration de module doit terminer la ligne")
+            ⚠️ ErreurCompil.Syntaxe
+        }
+        ceci.sauter_seps()
+    }
     tant ceci.kind() != TokKind.FinFichier {
         var ombre = ❌
         var sans_alloc = ❌
@@ -189,7 +261,30 @@ fonc parse_programme(mut ceci: Parseur) : ErreurCompil!Programme {
             }
             fixe ch = ceci.texte()
             ceci.avancer()
-            els.pousser(Element.ElImporter(ch, origine_import))
+            var facette: ~Chaîne = Aucun
+            var pseudonyme: ~Chaîne = Aucun
+            si ceci.manger(TokKind.Point) {
+                facette = Présent(essayer ceci.attendre_ident("comme nom de facette importée"))
+                essayer ceci.attendre(TokKind.Comme, "'comme' après la facette importée")
+                pseudonyme = Présent(essayer ceci.attendre_ident("comme alias de facette"))
+            }
+            imports.pousser(ImportModule(chemin: ch, facette: facette, pseudonyme: pseudonyme, origine: origine_import))
+        } sinon si k == TokKind.Ident et ceci.texte() == "facette" {
+            si nom_module.état() == ❌ {
+                signaler_erreur_a(ceci.position_actuelle(), "E0331", "une facette exige une déclaration de module")
+                ⚠️ ErreurCompil.Syntaxe
+            }
+            fixe def = essayer ceci.parse_facette()
+            pour f dans facettes {
+                si f.nom == def.nom {
+                    signaler_erreur_a(def.origine, "E0331", "facette déclarée plusieurs fois")
+                    ⚠️ ErreurCompil.Syntaxe
+                }
+            }
+            facettes.pousser(def)
+        } sinon si k == TokKind.Ident et ceci.texte() == "module" {
+            signaler_erreur_a(ceci.position_actuelle(), "E0331", "'module' doit être la première déclaration du fichier")
+            ⚠️ ErreurCompil.Syntaxe
         } sinon si k == TokKind.Externe {
             ceci.avancer()
             si ceci.kind() != TokKind.Chaine {
@@ -255,7 +350,7 @@ fonc parse_programme(mut ceci: Parseur) : ErreurCompil!Programme {
         }
         ceci.sauter_seps()
     }
-    Programme( elements: els )
+    FichierAnalyse(nom_module: nom_module, origine_module: origine_module, facettes: facettes, imports: imports, elements: els)
 }
 
 fonc parse_dim_terme(mut ceci: Parseur) : ErreurCompil!Liste[FacteurDim] {
@@ -291,8 +386,12 @@ fonc parse_dim_terme(mut ceci: Parseur) : ErreurCompil!Liste[FacteurDim] {
         rendre res
     }
     si k == TokKind.Ident {
-        fixe nom = ceci.texte()
+        var nom = ceci.texte()
         ceci.avancer()
+        si ceci.manger(TokKind.Point) {
+            nom.pousser(".")
+            nom.pousser(essayer ceci.attendre_ident("comme unité qualifiée"))
+        }
         var exp: e64 = 1
         si ceci.manger(TokKind.XorBit) {
             fixe neg = ceci.manger(TokKind.Moins)
@@ -464,7 +563,7 @@ fonc peut_commencer_args_type(ceci: Parseur) : bool {
             premier_vu = ✅
             si tk == TokKind.Tilde ou tk == TokKind.Exclam ou tk == TokKind.CrochetG ou tk == TokKind.Fonc ou tk == TokKind.Externe {
                 premier_est_type = ✅
-            } sinon si tk == TokKind.Ident et est_nom_type_primitif(ceci.tokens[i].texte) {
+            } sinon si tk == TokKind.Ident et (est_nom_type_primitif(ceci.tokens[i].texte) ou contient_chaine(ceci.alias_facettes,ceci.tokens[i].texte)) {
                 premier_est_type = ✅
             }
         }
@@ -797,8 +896,13 @@ fonc parse_type(mut ceci: Parseur) : ErreurCompil!TypeExpr {
             n_lit = ceci.entier()
             ceci.avancer()
         } sinon si ceci.kind() == TokKind.Ident {
-            n_nom = Présent(ceci.texte())
+            var taille = ceci.texte()
             ceci.avancer()
+            si ceci.manger(TokKind.Point) {
+                taille.pousser(".")
+                taille.pousser(essayer ceci.attendre_ident("comme constante de dimension"))
+            }
+            n_nom = Présent(taille)
         } sinon {
             signaler_erreur_a(ceci.position_actuelle(), "E0105", "taille entière ou constante attendue après ';' dans un type tableau [T; N]")
             ⚠️ ErreurCompil.Syntaxe
@@ -871,8 +975,12 @@ fonc parse_type(mut ceci: Parseur) : ErreurCompil!TypeExpr {
         rendre TypeExpr.TyFoncPtr(❌, modes, ptys, Boîte.nouvelle(ret), origine)
     }
     si ceci.kind() == TokKind.Ident {
-        fixe nom = ceci.texte()
+        var nom = ceci.texte()
         ceci.avancer()
+        si ceci.manger(TokKind.Point) {
+            nom.pousser(".")
+            nom.pousser(essayer ceci.attendre_ident("comme type qualifié"))
+        }
         si ceci.manger(TokKind.Exclam) {
             fixe ok = essayer ceci.parse_type()
             rendre TypeExpr.TyUnionErreur(Présent(nom), Boîte.nouvelle(ok), origine)
@@ -1216,8 +1324,12 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
         fixe v = ceci.entier()
         ceci.avancer()
         si ceci.kind() == TokKind.Ident {
-            fixe unom = ceci.texte()
+            var unom = ceci.texte()
             ceci.avancer()
+            si contient_chaine(ceci.alias_facettes,unom) et ceci.manger(TokKind.Point) {
+                unom.pousser(".")
+                unom.pousser(essayer ceci.attendre_ident("comme unité qualifiée"))
+            }
             rendre Expr.ExUniteLit(Boîte.nouvelle(Expr.ExEntier(v, origine)), unom, origine)
         }
         rendre Expr.ExEntier(v, origine)
@@ -1226,8 +1338,12 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
         fixe t = ceci.texte()
         ceci.avancer()
         si ceci.kind() == TokKind.Ident {
-            fixe unom = ceci.texte()
+            var unom = ceci.texte()
             ceci.avancer()
+            si contient_chaine(ceci.alias_facettes,unom) et ceci.manger(TokKind.Point) {
+                unom.pousser(".")
+                unom.pousser(essayer ceci.attendre_ident("comme unité qualifiée"))
+            }
             rendre Expr.ExUniteLit(Boîte.nouvelle(Expr.ExFlottant(t, origine)), unom, origine)
         }
         rendre Expr.ExFlottant(t, origine)
@@ -1284,8 +1400,12 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
         rendre Expr.ExVarianteCourte(vn, vargs, origine)
     }
     si k == TokKind.Ident {
-        fixe nom = ceci.texte()
+        var nom = ceci.texte()
         ceci.avancer()
+        si contient_chaine(ceci.alias_facettes, nom) et ceci.manger(TokKind.Point) {
+            nom.pousser(".")
+            nom.pousser(essayer ceci.attendre_ident("comme membre de facette"))
+        }
         si (nom == "taille_de" ou nom == "align_de") et ceci.kind() == TokKind.ParenG {
             ceci.avancer()
             ceci.sauter_nl()
@@ -1358,8 +1478,13 @@ fonc parse_primaire(mut ceci: Parseur) : ErreurCompil!Expr {
                     n_lit = ceci.entier()
                     ceci.avancer()
                 } sinon si ceci.kind() == TokKind.Ident {
-                    n_nom = Présent(ceci.texte())
+                    var taille = ceci.texte()
                     ceci.avancer()
+                    si ceci.manger(TokKind.Point) {
+                        taille.pousser(".")
+                        taille.pousser(essayer ceci.attendre_ident("comme constante de dimension"))
+                    }
+                    n_nom = Présent(taille)
                 } sinon {
                     signaler_erreur_a(ceci.position_actuelle(), "E0105", "taille entière ou constante attendue après ';' dans [val; N]")
                     ⚠️ ErreurCompil.Syntaxe
@@ -1623,8 +1748,12 @@ fonc parse_motif(mut ceci: Parseur) : ErreurCompil!Motif {
     }
     si k == TokKind.Ident {
         fixe pos_save = ceci.pos
-        fixe nom = ceci.texte()
+        var nom = ceci.texte()
         ceci.avancer()
+        si contient_chaine(ceci.alias_facettes, nom) et ceci.manger(TokKind.Point) {
+            nom.pousser(".")
+            nom.pousser(essayer ceci.attendre_ident("comme type de facette"))
+        }
         si nom == "_" { rendre Motif.MotJoker }
         si ceci.kind() == TokKind.CrochetG et ceci.peut_commencer_args_type() {
             fixe targs = essayer ceci.parse_args_type()
@@ -1747,57 +1876,4 @@ fonc chemin_import(rel: Chaîne, cible: Cible) : Chaîne {
     si debut == 0 { rendre rel.cloner() }
     chemin.pousser(rel.tranche(debut, rel.longueur()))
     chemin
-}
-
-fonc charger_fichier_recursif(
-    chemin: Chaîne,
-    dossier_std: Chaîne,
-    plateforme: Cible,
-    mut visites: Liste[Chaîne],
-    mut out: Liste[Element],
-    origine_import: Emplacement
-) : ErreurCompil!rien {
-    si contient_chaine(visites, chemin) {
-        rendre
-    }
-    visites.pousser(chemin.cloner())
-
-    fixe src = Fichier.lire(chemin) attraper _ {
-        var msg = "impossible de lire le fichier '"
-        msg.pousser(chemin)
-        msg.pousser("'")
-        signaler_erreur_a(origine_import, "E0021", msg)
-        ⚠️ ErreurCompil.EntreeSortie
-    }
-
-    fixe toks = essayer lexer_source(src, chemin)
-    var 📦 = parseur_nouveau(toks, chemin)
-    fixe prog = essayer 📦.parse_programme()
-
-    fixe dos = dossier_parent(chemin)
-    var locaux: Liste[Element] = Liste.nouvelle()
-    pour el dans prog.elements {
-        selon el {
-            Element.ElImporter(modele, origine_import) -> {
-                fixe rel = chemin_import(modele, plateforme)
-                fixe cible = si rel.longueur() >= 4 et rel.tranche(0, 4) == "std/" {
-                    joindre_chemin(dossier_std, rel.tranche(4, rel.longueur()))
-                } sinon {
-                    joindre_chemin(dos, rel)
-                }
-                essayer charger_fichier_recursif(cible, dossier_std, plateforme, mut visites, mut out, origine_import)
-            }
-            autre -> locaux.pousser(autre.cloner())
-        }
-    }
-    pour prendre el dans locaux {
-        out.pousser(el)
-    }
-}
-
-fonc charger_programme_complet(chemin: Chaîne, dossier_std: Chaîne, plateforme: Cible) : ErreurCompil!Programme {
-    var visites: Liste[Chaîne] = Liste.nouvelle()
-    var els: Liste[Element] = Liste.nouvelle()
-    essayer charger_fichier_recursif(chemin, dossier_std, plateforme, mut visites, mut els, emplacement_vide())
-    Programme( elements: els )
 }

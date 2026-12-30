@@ -1,0 +1,3 @@
+importer "../modules/compteur.clr".lecture comme L
+importer "../modules/autre.clr".lecture comme L
+fonc principal() : e64 { 0 }

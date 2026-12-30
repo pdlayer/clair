@@ -1,0 +1,4 @@
+module Ambigu
+facette API { mesure }
+fonc longueur(s: Chaîne) : n64 { 100 }
+fonc mesure(s: Chaîne) : n64 { s.longueur() }

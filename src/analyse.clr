@@ -1074,6 +1074,11 @@ fonc ty_egaux(a: Ty, b: Ty) : bool {
 }
 
 fonc nom_symbole_clair(nom: Chaîne) : Chaîne {
+    si est_nom_module_interne(nom) {
+        var sym = "__clair_module_"
+        pour i dans 0..nom.longueur() { sym.pousser(hex_octet(nom.octet(i))) }
+        rendre sym
+    }
     var s = "_clair_"
     pour i dans 0..nom.longueur() {
         fixe b = nom.octet(i)
