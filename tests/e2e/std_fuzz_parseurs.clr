@@ -1,3 +1,4 @@
+importer "../aide_enveloppes.clr"
 importer "std/aleatoire.clr"
 importer "std/json.clr"
 importer "std/toml.clr"
@@ -28,11 +29,11 @@ fonc principal() : e64 {
     var g = generateur_depuis_graine(0xC1A10F022026)
 
     ((( Garde-fous de profondeur contre débordement de pile )))
-    afficher(analyser_json(repeter_octet(91, 200)) @(-_-) @(o_O))
-    afficher(analyser_toml(repeter_octet(91, 100)) @(-_-) @(o_O))
-    afficher(motif(repeter_octet(40, 100)) @(-_-) @(o_O))
-    afficher(motif_lisible(repeter_octet(40, 100)) @(-_-) @(o_O))
-    afficher(glob(repeter_octet(123, 100)) @(-_-) @(o_O))
+    afficher(test_état_résultat(analyser_json(repeter_octet(91, 200))))
+    afficher(test_état_résultat(analyser_toml(repeter_octet(91, 100))))
+    afficher(test_état_résultat(motif(repeter_octet(40, 100))))
+    afficher(test_état_résultat(motif_lisible(repeter_octet(40, 100))))
+    afficher(test_état_résultat(glob(repeter_octet(123, 100))))
 
     fixe alph_json = "{}[],:\"-0123456789truefalsn\\/\n\r\t "
     fixe alph_toml = "[]=,.'\"#0123456789abcdefx_truefals-\n\r\t "

@@ -10,7 +10,7 @@ module.write_text('@pile(1 Mo) @sans_copie @sans_allocation\nexterne "C" fonc do
                   encoding="utf-8")
 cases = [
     (Path("tests/e2e/sans_allocation.clr"), ""),
-    (Path("tests/e2e/visages.clr"), ""),
+    (Path("tests/e2e/enveloppes_explicites.clr"), ""),
     (module, ""),
     (Path("tests/e2e/contrats_cout.clr"), ""),
     (Path("tests/compile_fail/sans_copie_transitive_E0308.clr"), "a -> b -> cloner()"),

@@ -1,5 +1,5 @@
 fonc suite(x: ~e64) : ~e64 {
-    fixe valeur = x @(T_<)
+    fixe valeur = selon x { Présent(v) -> v, Aucun -> rendre Aucun, Attente -> panique("échec : Attente") }
     Présent(valeur)
 }
 fonc principal() : e64 {

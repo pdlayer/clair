@@ -36,7 +36,7 @@ fonc principal() : e64 {
     }
     afficher(sha256_hex(octets))
 
-    fixe chemin = uuid_v4() @(^_^)
+    fixe chemin = (uuid_v4() attraper _ { panique("assertion de succès violée") })
     écrire_octets(chemin, octets) attraper _ { rendre 1 }
     fixe taille = taille_fichier(chemin) attraper _ { rendre 9 }
     si taille != octets.longueur() { rendre 10 }

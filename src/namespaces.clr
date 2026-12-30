@@ -301,7 +301,6 @@ fonc noms_expr(c: ContexteNoms, e: Expr) : ErreurCompil!Expr {
         Expr.ExTableauRep(v,n,nn,loc) -> Expr.ExTableauRep(essayer noms_box(c,v),n,essayer noms_opt_nom(c,nn,loc,❌),loc.cloner())
         Expr.ExTailleDe(t,loc) -> Expr.ExTailleDe(essayer noms_te(c,t),loc.cloner())
         Expr.ExAlignDe(t,loc) -> Expr.ExAlignDe(essayer noms_te(c,t),loc.cloner())
-        Expr.ExVisage(v,vis,loc) -> Expr.ExVisage(essayer noms_box(c,v),vis.cloner(),loc.cloner())
         Expr.ExAttraper(v,n,b,loc) -> {
             fixe nv = essayer noms_box(c,v)
             var ctx = c.cloner()

@@ -964,25 +964,6 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                 _ -> Aucun
             }
         }
-        Expr.ExVisage(sub, v, _) -> {
-            si v.absence == Reaction.Observer { rendre Présent(mono_te_prim("tri")) }
-            selon ceci.mono_deduire(sub, Aucun) {
-                Présent(st) -> {
-                    var ok_ty: ~TypeExpr = mono_extraire_erreur_ok(st)
-                    si ok_ty.état() == ❌ { ok_ty = mono_extraire_ternaire_elem(st) }
-                    selon ok_ty {
-                        Présent(t) -> {
-                            si visage_option(v) {
-                                rendre Présent(TypeExpr.TyTernaire(Boîte.nouvelle(t), emplacement_vide()))
-                            }
-                            rendre Présent(t)
-                        }
-                        _ -> Aucun
-                    }
-                }
-                _ -> Aucun
-            }
-        }
         Expr.ExAppel(fe, args, _) -> {
             selon cloner_interne(fe) {
                 Expr.ExIdent(fnom, _) -> {
@@ -2173,9 +2154,6 @@ fonc mono_expr_interne(mut ceci: Mono, e: Expr, att: ~TypeExpr) : ErreurCompil!E
                 _ -> {}
             }
             Expr.ExTableauRep(Boîte.nouvelle(essayer ceci.mono_expr(val_e, elem_att)), n_lit, n_nom.cloner(), emplacement_expr(e))
-        }
-        Expr.ExVisage(sub, v, _) -> {
-            Expr.ExVisage(Boîte.nouvelle(essayer ceci.mono_expr(sub, Aucun)), v.cloner(), emplacement_expr(e))
         }
         Expr.ExEssayer(sub, _) -> {
             Expr.ExEssayer(Boîte.nouvelle(essayer ceci.mono_expr(sub, Aucun)), emplacement_expr(e))

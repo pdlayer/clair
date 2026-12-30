@@ -211,24 +211,6 @@ forme ChampInit {
     valeur: Expr
 }
 
-copie choix Reaction {
-    Observer
-    Affirmer
-    Ignorer
-    Paniquer
-    Propager
-}
-
-forme Visage {
-    absence: Reaction
-    attente: Reaction
-    message: Chaîne
-}
-
-fonc visage_option(v: Visage) : bool {
-    v.absence == Reaction.Ignorer ou v.attente == Reaction.Ignorer
-}
-
 choix Expr {
     ExEntier(n64, Emplacement)
     ExFlottant(Chaîne, Emplacement)
@@ -268,7 +250,6 @@ choix Expr {
     ExTableauRep(Boîte[Expr], n64, ~Chaîne, Emplacement)
     ExTailleDe(TypeExpr, Emplacement)
     ExAlignDe(TypeExpr, Emplacement)
-    ExVisage(Boîte[Expr], Visage, Emplacement)
     ExEssayer(Boîte[Expr], Emplacement)
     ExAttraper(Boîte[Expr], Chaîne, Bloc, Emplacement)
     ExEchouer(Boîte[Expr], Emplacement)
@@ -318,7 +299,6 @@ fonc emplacement_expr(v: Expr) : Emplacement {
         Expr.ExTableauRep(_,_,_,loc) -> loc.cloner()
         Expr.ExTailleDe(_,loc) -> loc.cloner()
         Expr.ExAlignDe(_,loc) -> loc.cloner()
-        Expr.ExVisage(_,_,loc) -> loc.cloner()
         Expr.ExEssayer(_,loc) -> loc.cloner()
         Expr.ExAttraper(_,_,_,loc) -> loc.cloner()
         Expr.ExEchouer(_,loc) -> loc.cloner()

@@ -33,7 +33,7 @@
 ## Aperçu
 
 ```clair
-((( Un avant-goût de Clair — unités, motifs d'octets, pipeline, visages, libre et tri )))
+((( Un avant-goût de Clair — unités, motifs d'octets, pipeline, libre et tri )))
 
 unité 💰
 
@@ -73,7 +73,11 @@ fonc principal() : e64 {
     taille |> doubler |> afficher
 
     fixe octet = n8.essayer_depuis(42)
-    si octet @(o_O) { afficher(octet @(^_^)) } sinon { afficher("invalide") } ❓ { afficher("inconnu") }
+    selon octet {
+        Présent(v) -> afficher(v)
+        Aucun -> afficher("invalide")
+        Attente -> afficher("inconnu")
+    }
 
     fixe melange = [1, "bonjour", ✅, ⏳]
     pour elem dans melange { decrire(elem) }
@@ -89,7 +93,7 @@ fonc principal() : e64 {
 - **Auto-hébergé à point fixe** : l'intégralité du compilateur (`src/*.clr`) est écrite en Clair et se reproduit bit à bit (`s2 == s3`).
 - **Zéro chaîne d'outils externe** : encodage direct x86_64 et AArch64, émission native **Mach-O** (signature SHA-256 `LC_CODE_SIGNATURE`), **ELF64** Linux, Android, NetBSD et OpenBSD PIE / `.so`, **ELF64** FreeBSD (`EI_OSABI=9`, `PT_NOTE`, `libc.so.7`) et **PE32+** Windows `.exe` / `.dll` (Win64 ABI, IDT/ILT/IAT, Export Directory triée, `__clair_chkstk`) — sans `clang`, `as`, `ld` ni `codesign`.
 - **Mémoire sûre sans GC** : propriété déterministe **Ombres & Cristaux** (sans `.cloner()` routinier), libération RAII automatique, audit d'allocations via `--vérifier-mémoire`, et contrats statiques `@sans_évasion`, `@sans_allocation`, `@sans_copie`, `@pile`.
-- **Français strict & expressif** : diacritiques obligatoires (`unité`, `non_sûr`, `Chaîne`, erreurs `E0010`), commentaires imbriqués `((( ... )))`, alias emoji natifs (`✅`, `❌`, `❓`, `⚡`, `⏳`, `⚠️`, `☢️`, `💥`) et **visages** ASCII postfixes (`@(o_O)`, `@(^_^)`, `@(T_T)`, `@(-_-)`, `@(>_<)`).
+- **Français strict & expressif** : diacritiques obligatoires (`unité`, `non_sûr`, `Chaîne`, erreurs `E0010`), commentaires imbriqués `((( ... )))`, alias emoji natifs (`✅`, `❌`, `❓`, `⚡`, `⏳`, `⚠️`, `☢️`, `💥`).
 
 ## Utilisation
 
@@ -225,45 +229,32 @@ afficher("\x1b[0m")
 - Logique ternaire native `tri` (`✅` / `❌` / `❓`) et type optionnel `~T` (`Présent` / `Aucun` / `⏳`).
 - Typage graduel `libre` (32 octets étiquetés, RAII sans GC) pour les paramètres, retours et listes hétérogènes non annotés ; les valeurs annotées restent strictement statiques et natives.
 
-### Visages (`@(x_y)`)
+### Valeurs optionnelles et erreurs
 
-Opérateurs postfixes ASCII sur les valeurs optionnelles (`~T`) et les unions d'erreur (`E!T`). L'œil gauche règle le cas absent / erreur (`Aucun` ou erreur `E!T`), l'œil droit règle `Attente` (`~T` uniquement). Les yeux admis sont `^` (affirmer), `-` (ignorer), `T` (propager) et `>` à gauche / `<` à droite (paniquer), plus la forme spéciale `@(o_O)` :
-
-| Visage | Rôle |
-| --- | --- |
-| `@(o_O)` | Observe en `tri` (`vrai` / `faux` / `inconnu`) sans consommer la valeur |
-| `@(^_^)` | Assertion de succès : renvoie la valeur ou panique |
-| `@(>_<)` / `@(>_<)("msg")` | Panique avec un message littéral optionnel |
-| `@(T_T)` | Propagation anticipée (comme `essayer`), vers `~T` ou `E!T` compatible |
-| `@(-_-)` | Absorption en `~T` (`E!T` → `~T`, ou neutralisation en `Aucun`) |
-| `@(>_T)`, `@(T_<)`, `@(-_T)`, `@(T_-)` | Réactions asymétriques sur `~T` (œil gauche = `Aucun`, œil droit = `Attente`) |
-
-Sur `~T`, toute paire d'yeux est valide. Sur `E!T`, les deux yeux doivent être symétriques (sinon `E0310`). Les temporaires transfèrent leur charge sans clonage, et les visages sont compatibles avec `@sans_allocation`, `@sans_copie` et `@pile`.
-
-Diagnostics associés : `E0110` (visage invalide, incomplet ou message non littéral), `E0310` (source non `~T`/`E!T` ou visage asymétrique sur `E!T`), `E0311` (propagation incompatible avec le type de retour), `E0312` (type de résultat incompatible).
+Utiliser `selon` pour traiter les trois états de `~T` (`Présent`, `Aucun`, `Attente`) et `.état()` pour les observer sans extraire la valeur. Les unions d'erreur `E!T` se traitent avec `essayer` (propagation) ou `attraper` (récupération explicite). `panique("message")` interrompt l'exécution lorsqu'une condition indispensable n'est pas satisfaite.
 
 ```clair
 @sans_allocation @pile(4 Ko)
 fonc relayer(ok: bool) : E!e64 {
-    lire(ok) @(T_T) * 2
+    (essayer lire(ok)) * 2
 }
 
 fonc attendre(x: ~e64) : ~e64 {
-    fixe n = x @(>_T)                    ((( panique sur Aucun, propage Attente )))
+    fixe n = selon x {
+        Présent(v) -> v
+        Aucun -> panique("valeur absente")
+        Attente -> rendre Attente
+    }
     Présent(n + 1)
 }
 
-fonc filtrer(x: ~e64) : ~e64 {
-    x @(-_T)                             ((( Aucun -> Aucun, Attente -> propage )))
-}
-
 fonc demo(x: ~e64, r: E!e64) {
-    afficher(x @(o_O))                   ((( tri sans consommation )))
-    afficher(r @(-_-) @(o_O))            ((( E!e64 -> ~e64 -> tri )))
-    afficher(x @(>_<)("valeur absente")) ((( panique avec message littéral )))
-    afficher(r @(^_^))                   ((( assertion de succès )))
+    afficher(x.état())
+    afficher(r attraper _ { panique("échec") })
 }
 ```
+
+L'ancienne syntaxe postfixe à visages ASCII a été supprimée. Elle est rejetée avec le diagnostic `E0110` ; les attributs `@nom`, les alias emoji et la logique ternaire restent inchangés.
 
 ### Ombres & Cristaux
 
@@ -394,8 +385,8 @@ Pour comparer deux cibles, utiliser le même fichier avec `--cible`.
 
 ```text
 source.clr
-  └─ lexer.clr      (UTF-8, diacritiques, emoji, ((( ... ))), visages @(x_y))
-  └─ parser.clr     (AST Clair, unité, motifs d'octets, |>, visages, imports {os})
+  └─ lexer.clr      (UTF-8, diacritiques, emoji, ((( ... ))))
+  └─ parser.clr     (AST Clair, unité, motifs d'octets, |>, imports {os})
   └─ contrats.clr   (contrats de coût, parcours des appels après génération)
   └─ analyse.clr    (types statiques, libre, ombres & cristaux, dimensions, FFI)
   └─ codegen.clr    (IR implicite, RAII/drop/clone, ABI SysV & Win64, runtime.clr)
@@ -452,12 +443,12 @@ La suite complète s’exécute nativement sur macOS et Linux (avec Python 3 et 
 
 | Suite | Cas | Couverture |
 | --- | ---: | --- |
-| `compile-fail` | 175 | Diagnostics `E0001`–`E0312` (`E0010` incl. `sédénion`/`appel_système`, `E0110`, `E0220`, `E0230` incl. `belnap`, `E0260`–`E0266`, `E0270`–`E0277`, `E0280`–`E0281`, `E0285`–`E0286`, `E0290`–`E0292`, `E0306`–`E0312`) |
+| `compile-fail` | 178 | Diagnostics de compilation (`E0010` incl. `sédénion`/`appel_système`, `E0110`, `E0220`, `E0230` incl. `belnap`, `E0260`–`E0266`, `E0270`–`E0277`, `E0280`–`E0281`, `E0285`–`E0286`, `E0290`–`E0292`, `E0306`–`E0309`, `E0322`) |
 | `diagnostics` | 1 | Emplacements Unicode, imports imbriqués et génériques |
 | `facettes` | 1 | 41 cas de visibilité, identités, génériques, diagnostics et compilation croisée sur 12 cibles |
-| `contrats` | 1 | Vérification et compilation sur 12 cibles (incl. `visages`), exports C, allocations, copies et budgets de pile à l’octet près |
-| `e2e` | 51 | Exécution avec `--vérifier-mémoire` (`libre`, UFCS/`|>`, motifs d'octets, `unité`, `belnap`, `flou`, tour Cayley–Dickson 2D→64D incl. `trigintaduonion`/`sexagintaquatornion`/`.paire`, ombres & cristaux sous `@sans_évasion`, `visages`, `const`/`statique`/`[T; N]`/`uname`, `Sys.os()`/`Sys.arch()`, `std` incl. chemins POSIX & Windows, `motif`/DSL/`glob`, `encodage`/`date`/`cli`/`csv`/`toml`, `aleatoire`/`fichier`/`dossier` v2/`processus`/`reseau`/`http` durci, `maths` pur sans `libm`, `crypto` RFC + `table` SipHash-2-4, fuzzing des parseurs, JSON/zlib, FFI) |
-| `paniques` | 14 | Débordement, division par zéro, hors limites (listes et `[T; N]`), conversions invalides sur `libre`, paniques de `visages` |
+| `contrats` | 1 | Vérification et compilation sur 12 cibles (incl. enveloppes explicites), exports C, allocations, copies et budgets de pile à l’octet près |
+| `e2e` | 52 | Exécution avec `--vérifier-mémoire` (`libre`, UFCS/`|>`, motifs d'octets, `unité`, `belnap`, `flou`, tour Cayley–Dickson 2D→64D incl. `trigintaduonion`/`sexagintaquatornion`/`.paire`, ombres & cristaux sous `@sans_évasion`, enveloppes explicites, `const`/`statique`/`[T; N]`/`uname`, `Sys.os()`/`Sys.arch()`, `std` incl. chemins POSIX & Windows, `motif`/DSL/`glob`, `encodage`/`date`/`cli`/`csv`/`toml`, `aleatoire`/`fichier`/`dossier` v2/`processus`/`reseau`/`http` durci, `maths` pur sans `libm`, `crypto` RFC + `table` SipHash-2-4, fuzzing des parseurs, JSON/zlib, FFI) |
+| `paniques` | 14 | Débordement, division par zéro, hors limites (listes et `[T; N]`), conversions invalides sur `libre`, paniques explicites |
 | `v02` | 1 | Multi-fichiers (`importer`, `Fichier`, `Sys`, arguments CLI) |
 | `calculatrice` | 1 | `examples/calculatrice.clr` |
 | `exécutable natif` | 1 | Exécution, validation `codesign --verify` sur macOS |
@@ -469,7 +460,7 @@ La suite complète s’exécute nativement sur macOS et Linux (avec Python 3 et 
 | `std` | 1 | Imports, fichiers binaires, flux, variables absentes et vides (4 cibles) |
 | `std complet` | 1 | `std/std.clr` complet + `std/donnees/zlib.clr` (macOS + Linux + FreeBSD + Windows) |
 | `auto-hébergement` | 1 | Bootstrap `clair -> clair2 -> clair3` avec `clair2 == clair3` |
-| **Total** | **261** | 261 cas de la suite (dont les groupes diagnostics et facettes) |
+| **Total** | **265** | 265 cas de la suite (dont les groupes diagnostics et facettes) |
 
 ### Fuzzing et CI
 

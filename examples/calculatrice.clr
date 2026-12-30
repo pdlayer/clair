@@ -1,6 +1,6 @@
 ((( Calculatrice idiomatique en Clair
     Démontre :
-      - visages postfixes (`@(T_T)`, `@(^_^)`, `@(o_O)`, `@(-_-)`)
+      - traitement explicite des erreurs et des valeurs optionnelles
       - Ombres & Cristaux (zéro `.cloner()` routinier sur `Chaîne`)
       - contrats de coût (`@sans_évasion`, `@sans_allocation`, `@sans_copie`, `@pile`)
       - logique ternaire à deux niveaux (`tri` et `~e64`)
@@ -62,8 +62,8 @@ fonc Calculatrice_évaluer(expr: Expr) : ErreurCalc!~e64 {
         Expr.EnAttente -> ⏳
         Expr.Vide -> Aucun
         Expr.Binaire(gauche, op, droite) -> {
-            fixe g = Calculatrice_évaluer(gauche) @(T_T)
-            fixe d = Calculatrice_évaluer(droite) @(T_T)
+            fixe g = essayer Calculatrice_évaluer(gauche)
+            fixe d = essayer Calculatrice_évaluer(droite)
 
             fixe x = selon g {
                 Présent(v) -> v
@@ -76,13 +76,13 @@ fonc Calculatrice_évaluer(expr: Expr) : ErreurCalc!~e64 {
                 Aucun -> rendre Aucun
             }
 
-            Présent(appliquer_op(x, op, y) @(T_T))
+            Présent(essayer appliquer_op(x, op, y))
         }
     }
 }
 
 fonc exécuter(mut ceci: Calculatrice, label: Chaîne, expr: Expr) : ErreurCalc!~e64 {
-    fixe res = Calculatrice_évaluer(expr) @(T_T)
+    fixe res = essayer Calculatrice_évaluer(expr)
     ceci.mémoire = res
     ceci.historique.pousser(label)
     res
@@ -122,7 +122,7 @@ fonc principal() : e64 {
         rendre 1
     }
 
-    r1 @(^_^) |> afficher
+    selon r1 { Présent(v) -> afficher(v), _ -> panique("résultat absent") }
 
     si 🧮.est_positive() et ✅ {
         afficher("mémoire > 0")
@@ -138,8 +138,8 @@ fonc principal() : e64 {
         rendre 1
     }
 
-    si 🧾 @(o_O) {
-        afficher(🧾 @(^_^))
+    si 🧾.état() {
+        selon 🧾 { Présent(v) -> afficher(v), _ -> panique("résultat absent") }
     } sinon {
         afficher("aucun")
     } ❓ {
@@ -154,7 +154,7 @@ fonc principal() : e64 {
         afficher("signe inconnu : donnée en attente")
     }
 
-    ((( 3. Division par zéro proprement attrapée ou absorbée via @(-_-) @(o_O) )))
+    ((( 3. Division par zéro proprement attrapée ou convertie en état )))
     fixe expr_err = binaire(Expr.Nombre(99), .Diviser, Expr.Nombre(0))
     fixe _ = 🧮.exécuter("99 / 0", expr_err) attraper err {
         selon err {
@@ -165,7 +165,12 @@ fonc principal() : e64 {
     }
 
     fixe expr_abs = binaire(Expr.Nombre(99), .Diviser, Expr.Nombre(0))
-    afficher(🧮.exécuter("99 / 0", expr_abs) @(-_-) @(o_O))
+    var statut: tri = vrai
+    fixe _ = 🧮.exécuter("99 / 0", expr_abs) attraper _ {
+        statut = faux
+        Aucun
+    }
+    afficher(statut)
 
     🧮.afficher_historique()
     0

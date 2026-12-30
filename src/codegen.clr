@@ -2294,94 +2294,6 @@ fonc propager_tag(mut ceci: Codegen) {
     ceci.emettre_epilogue()
 }
 
-fonc reagir_visage(mut ceci: Codegen, action: Reaction, message: Chaîne, etat: Chaîne, dst: e64, fin: Chaîne) {
-    si action == Reaction.Propager {
-        ceci.propager_tag()
-    } sinon si action == Reaction.Ignorer {
-        ceci.enc.xor_rr(RAX(), RAX())
-        ceci.enc.mov_mr64(RBP(), dst, RAX())
-        ceci.enc.jmp(fin)
-    } sinon {
-        var texte: Chaîne = si action == Reaction.Affirmer { "assertion de succès violée : " } sinon { "échec : " }
-        texte.pousser(etat)
-        si action == Reaction.Paniquer et message.longueur() != 0 { texte = message.cloner() }
-        fixe off = ceci.enc.ajouter_cstring(texte)
-        ceci.enc.lea_rip_cstr(RDI(), off)
-        ceci.enc.mov_ri64(RSI(), texte.longueur())
-        ceci.enc.call_label("__clair_panique_raw")
-    }
-}
-
-fonc emettre_visage(mut ceci: Codegen, sub: Expr, v: Visage) : ErreurCompil!Val {
-    fixe src = essayer ceci.emettre_expr(sub, Aucun)
-    essayer verifier_visage(src.ty, v, ceci.retour_ty)
-    fixe option = selon src.ty { Ty.TyTernaire(_) -> ✅, _ -> ❌ }
-    fixe ty = type_visage(src.ty, v)
-    fixe taille = ceci.reg.taille_type(ty)
-    fixe dst = si taille == 0 { 0 } sinon { ceci.allouer_slot(taille) }
-    ceci.charger_adresse_reg(src, R8())
-    ceci.enc.mov_rm64(RAX(), R8(), 0)
-    si v.absence == Reaction.Observer {
-        ((( L'observation emprunte la source et conserve le troisième état. )))
-        si non option {
-            ceci.enc.test_rr(RAX(), RAX())
-            ceci.enc.setcc(CC_E(), RAX())
-        }
-        ceci.stocker_ty_mem(Ty.TyTri, RBP(), dst, RAX())
-        rendre Val(ty: ty, slot: dst, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun)
-    }
-
-    fixe transfert = src.temp_idx.état() == ✅ et non src.est_pointeur
-    si transfert { ceci.marquer_consomme(src) }
-    fixe ok = ceci.enc.nouveau_label("vis_ok")
-    fixe fin = ceci.enc.nouveau_label("vis_fin")
-    ceci.enc.cmp_ri32(RAX(), si option { 1 } sinon { 0 })
-    ceci.enc.jcc(CC_E(), ok)
-    si option {
-        fixe attente = ceci.enc.nouveau_label("vis_att")
-        ceci.enc.cmp_ri32(RAX(), 2)
-        ceci.enc.jcc(CC_E(), attente)
-        ceci.reagir_visage(v.absence, v.message, "Aucun", dst, fin)
-        ceci.enc.definir_label(attente)
-        ceci.reagir_visage(v.attente, v.message, "Attente", dst, fin)
-    } sinon {
-        ceci.reagir_visage(v.absence, v.message, "erreur", dst, fin)
-    }
-    ceci.enc.definir_label(ok)
-    fixe charge = selon src.ty {
-        Ty.TyUnionErreur(_, t) -> deref_ty(t)
-        Ty.TyTernaire(t) -> deref_ty(t)
-        _ -> { ⚠️ ErreurCompil.Generation }
-    }
-    var cible = dst
-    si visage_option(v) {
-        ceci.enc.mov_ri64(RAX(), 1)
-        ceci.enc.mov_mr64(RBP(), dst, RAX())
-        cible += 8
-    }
-    fixe sz = ceci.reg.taille_type(charge)
-    si sz > 0 {
-        si ceci.reg.est_en_registre(charge) {
-            ceci.charger_ty_mem(charge, R8(), 8, RAX())
-            ceci.stocker_ty_mem(charge, RBP(), cible, RAX())
-        } sinon {
-            ceci.enc.lea_m(RDI(), RBP(), cible)
-            ceci.enc.lea_m(RSI(), R8(), 8)
-            si non transfert et ceci.reg.necessite_drop(charge) {
-                fixe clone = ceci.demander_clone(charge)
-                ceci.enc.call_label(clone)
-            } sinon {
-                ceci.enc.mov_ri64(RDX(), sz)
-                ceci.enc.call_label("__clair_memcpy")
-            }
-        }
-    }
-    ceci.enc.definir_label(fin)
-    si ty_egaux(ty, Ty.TyRien) { rendre val_rien() }
-    fixe tid = ceci.enregistrer_temp(dst, ty)
-    Val(ty: ty, slot: dst, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid)
-}
-
 fonc emettre_expr(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurCompil!Val {
     ceci.emettre_expr_interne(e, attendu) attraper erreur_loc {
         joindre_diagnostic(emplacement_expr(e))
@@ -3284,10 +3196,12 @@ fonc emettre_expr_interne(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurComp
             fixe tid = ceci.enregistrer_temp(sl, lty)
             Val( ty: lty, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
-        Expr.ExVisage(sub, v, _) -> essayer ceci.emettre_visage(sub, v)
         Expr.ExEssayer(sub, _) -> {
             fixe uv = essayer ceci.emettre_expr(sub, Aucun)
-            ceci.marquer_consomme(uv)
+            ((( Seul un temporaire possédé peut céder sa charge sans copie.
+                Une union empruntée reste valide après l'extraction. )))
+            fixe transfert = uv.temp_idx.état() == ✅ et non uv.est_pointeur
+            si transfert { ceci.marquer_consomme(uv) }
             fixe ok_ty = selon uv.ty {
                 Ty.TyUnionErreur(_, t) -> deref_ty(t)
                 _ -> { ⚠️ ErreurCompil.Generation }
@@ -3315,15 +3229,23 @@ fonc emettre_expr_interne(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurComp
             } sinon {
                 ceci.enc.lea_m(RDI(), RBP(), dst_sl)
                 ceci.enc.lea_m(RSI(), R8(), 8)
-                ceci.enc.mov_ri64(RDX(), sz)
-                ceci.enc.call_label("__clair_memcpy")
+                si non transfert et ceci.reg.necessite_drop(ok_ty) {
+                    fixe clone = ceci.demander_clone(ok_ty)
+                    ceci.enc.call_label(clone)
+                } sinon {
+                    ceci.enc.mov_ri64(RDX(), sz)
+                    ceci.enc.call_label("__clair_memcpy")
+                }
             }
             fixe tid = ceci.enregistrer_temp(dst_sl, ok_ty)
             Val( ty: ok_ty, slot: dst_sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
         Expr.ExAttraper(sub, liaison, corps, _) -> {
             fixe uv = essayer ceci.emettre_expr(sub, Aucun)
-            ceci.marquer_consomme(uv)
+            ((( Seul un temporaire possédé peut céder sa charge sans copie.
+                Une union empruntée reste valide après l'extraction. )))
+            fixe transfert = uv.temp_idx.état() == ✅ et non uv.est_pointeur
+            si transfert { ceci.marquer_consomme(uv) }
             var ok_ty = Ty.TyRien
             var err_ty = Ty.TyErreur(Aucun)
             selon uv.ty {
@@ -3352,8 +3274,13 @@ fonc emettre_expr_interne(mut ceci: Codegen, e: Expr, attendu: ~Ty) : ErreurComp
                 } sinon {
                     ceci.enc.lea_m(RDI(), RBP(), dst_sl)
                     ceci.enc.lea_m(RSI(), R8(), 8)
-                    ceci.enc.mov_ri64(RDX(), sz)
-                    ceci.enc.call_label("__clair_memcpy")
+                    si non transfert et ceci.reg.necessite_drop(ok_ty) {
+                        fixe clone = ceci.demander_clone(ok_ty)
+                        ceci.enc.call_label(clone)
+                    } sinon {
+                        ceci.enc.mov_ri64(RDX(), sz)
+                        ceci.enc.call_label("__clair_memcpy")
+                    }
                 }
             }
             ceci.enc.jmp(l_fin)

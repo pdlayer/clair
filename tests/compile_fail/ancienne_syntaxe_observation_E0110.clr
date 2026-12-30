@@ -1,0 +1,5 @@
+fonc principal() : e64 {
+    fixe x: ~e64 = Présent(1)
+    afficher(x @(o_O))
+    0
+}

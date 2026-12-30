@@ -1,0 +1,52 @@
+importer "../aide_enveloppes.clr"
+
+erreur E { Raté }
+
+fonc lire(ok: bool) : E!e64 {
+    si non ok { échouer E.Raté }
+    21
+}
+
+@sans_allocation @pile(4 Ko)
+fonc relayer(ok: bool) : E!e64 {
+    (essayer lire(ok)) * 2
+}
+
+fonc attendre(x: ~e64) : ~e64 {
+    fixe n = selon x { Présent(v) -> v, Attente -> rendre Attente, Aucun -> panique("échec : Aucun") }
+    Présent(n + 1)
+}
+
+fonc filtrer(x: ~e64) : ~e64 { selon x { Présent(v) -> Présent(v), Attente -> Attente, Aucun -> Aucun } }
+fonc autre(x: ~e64) : ~e64 { selon x { Présent(v) -> Présent(v), _ -> Aucun } }
+
+fonc compter(mut appels: n64) : ~e64 {
+    appels += 1
+    Présent(12)
+}
+
+fonc principal() : e64 {
+    afficher(test_exiger_résultat(lire(vrai)))
+    afficher(test_état_résultat(lire(vrai)))
+    afficher(test_état_résultat(lire(faux)))
+    afficher(test_absorber_résultat(lire(faux)).état())
+    afficher((relayer(vrai) attraper _ { panique("échec : erreur") }))
+    afficher(relayer(faux) attraper _ { 99 })
+    afficher(attendre(Attente).état())
+    afficher(test_exiger_option(attendre(Présent(4))))
+    afficher(n8.essayer_depuis(255) attraper _ { panique("conversion impossible") })
+    afficher("texte @(T_T)")
+    afficher(filtrer(Attente).état())
+    afficher(filtrer(Aucun).état())
+    afficher(autre(Attente).état())
+    afficher(autre(Aucun).état())
+    afficher(test_exiger_option(autre(Présent(7))))
+    var appels: n64 = 0
+    afficher(test_exiger_option(compter(mut appels)) + 1)
+    afficher(appels)
+    fixe attente: ~e64 = Attente
+    fixe absent: ~e64 = Aucun
+    afficher(attente.état())
+    afficher(absent.état())
+    0
+}

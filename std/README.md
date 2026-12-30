@@ -138,7 +138,7 @@ macOS/BSD ni de déploiement privilégié validé.
 
 ## Fichiers (`std/fichiers/fichier.clr`) et dossiers (`std/fichiers/dossier.clr`)
 
-Dans `std/fichiers/fichier.clr`, `existe(chemin)` utilise `access` (POSIX) ou `_access` (Windows). Les autres opérations renvoient une union d'erreur `ErreurFichier`, à traiter avec `essayer`, `attraper` ou les visages (`@(T_T)`, `@(^_^)`, `@(>_<)`, `@(-_-)`, `@(o_O)`).
+Dans `std/fichiers/fichier.clr`, `existe(chemin)` utilise `access` (POSIX) ou `_access` (Windows). Les autres opérations renvoient une union d'erreur `ErreurFichier`, à traiter avec `essayer` ou `attraper`.
 
 - `lire_fichier(chemin)` lit par blocs de 4 Kio jusqu'à EOF et retourne une `Chaîne` sans validation UTF-8. Les flux sans taille connue sont acceptés.
 - `lire_octets(chemin)` copie ces données dans une `Liste[n8]`.
@@ -162,9 +162,15 @@ fixe iso = motif_lisible("""
     début
     4 chiffres -> année "-" 2 chiffres -> mois "-" 2 chiffres -> jour
     fin
-""") @(^_^)
-fixe cap = iso.trouver("2026-12-29") @(^_^)
-afficher(cap.groupe("année") @(^_^))
+""") attraper _ { panique("motif invalide") }
+fixe cap = selon iso.trouver("2026-12-29") {
+    Présent(v) -> v
+    _ -> panique("capture absente")
+}
+selon cap.groupe("année") {
+    Présent(v) -> afficher(v)
+    _ -> panique("année absente")
+}
 afficher(correspond_glob("src/**/*.clr", "src/a/b.clr"))
 ```
 

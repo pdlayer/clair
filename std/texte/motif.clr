@@ -457,7 +457,7 @@ fonc std_motif_rx_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
         fixe gid = si capturer { st.std_motif_ajouter_groupe(nom_opt) } sinon { 0 }
         si st.prof >= STD_MOTIF_PROF_MAX { échouer ErreurMotif.Syntaxe }
         st.prof += 1
-        fixe interne = std_motif_rx_alt(mut st) @(T_T)
+        fixe interne = (essayer std_motif_rx_alt(mut st))
         st.prof -= 1
         si st.pos >= n ou st.src.octet(st.pos) != 41 { échouer ErreurMotif.FinInattendue }
         st.pos += 1
@@ -466,7 +466,7 @@ fonc std_motif_rx_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
         }
         rendre interne
     }
-    si b == 91 { rendre std_motif_parser_classe(mut st, ❌) @(T_T) }
+    si b == 91 { rendre (essayer std_motif_parser_classe(mut st, ❌)) }
     si b == 46 { st.pos += 1; rendre StdMotifNoeud.NPoint }
     si b == 94 { st.pos += 1; rendre StdMotifNoeud.NAncreDebut }
     si b == 36 { st.pos += 1; rendre StdMotifNoeud.NAncreFin }
@@ -488,7 +488,7 @@ fonc std_motif_rx_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
 }
 
 fonc std_motif_rx_quant(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
-    var nd = std_motif_rx_atome(mut st) @(T_T)
+    var nd = (essayer std_motif_rx_atome(mut st))
     fixe n = st.src.longueur()
     tant st.pos < n {
         fixe b = st.src.octet(st.pos)
@@ -522,7 +522,7 @@ fonc std_motif_rx_quant(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
                 échouer ErreurMotif.QuantificateurInvalide
             }
             st.pos += 1
-            std_motif_valider_rep(min_v, max_opt) @(T_T)
+            (essayer std_motif_valider_rep(min_v, max_opt))
             nd = StdMotifNoeud.NRep(Boîte.nouvelle(nd), min_v, max_opt)
         } sinon {
             rompre
@@ -537,7 +537,7 @@ fonc std_motif_rx_seq(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
     tant st.pos < n {
         fixe b = st.src.octet(st.pos)
         si b == 124 ou b == 41 { rompre }
-        elems.pousser(std_motif_rx_quant(mut st) @(T_T))
+        elems.pousser((essayer std_motif_rx_quant(mut st)))
     }
     si elems.est_vide() { rendre StdMotifNoeud.NVide }
     si elems.longueur() == 1 { rendre elems[0] }
@@ -546,10 +546,10 @@ fonc std_motif_rx_seq(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
 
 fonc std_motif_rx_alt(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
     var branches: Liste[StdMotifNoeud] = Liste.nouvelle()
-    branches.pousser(std_motif_rx_seq(mut st) @(T_T))
+    branches.pousser((essayer std_motif_rx_seq(mut st)))
     tant st.pos < st.src.longueur() et st.src.octet(st.pos) == 124 {
         st.pos += 1
-        branches.pousser(std_motif_rx_seq(mut st) @(T_T))
+        branches.pousser((essayer std_motif_rx_seq(mut st)))
     }
     si branches.longueur() == 1 { rendre branches[0] }
     StdMotifNoeud.NAlt(branches)
@@ -561,7 +561,7 @@ fonc std_motif_rx_alt(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
     Les bornes de répétition `{m,n}` sont limitées à 256. )))
 fonc motif(expr: Chaîne) : ErreurMotif!Motif {
     var st = std_motif_etat_nouveau(expr)
-    fixe racine = std_motif_rx_alt(mut st) @(T_T)
+    fixe racine = (essayer std_motif_rx_alt(mut st))
     si st.pos != st.src.longueur() { échouer ErreurMotif.Syntaxe }
     std_motif_finaliser(st, racine)
 }
@@ -644,7 +644,7 @@ fonc std_motif_dsl_classe_chaine(mut st: StdMotifEtat, neg: bool) : ErreurMotif!
     st.pos += 1
     std_motif_dsl_sauter(mut st)
     si st.pos >= n ou st.src.octet(st.pos) != 34 { échouer ErreurMotif.Syntaxe }
-    fixe spec = std_motif_dsl_lire_chaine(mut st) @(T_T)
+    fixe spec = (essayer std_motif_dsl_lire_chaine(mut st))
     std_motif_dsl_sauter(mut st)
     si st.pos >= n ou st.src.octet(st.pos) != 41 { échouer ErreurMotif.FinInattendue }
     st.pos += 1
@@ -676,7 +676,7 @@ fonc std_motif_dsl_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
         si st.prof >= STD_MOTIF_PROF_MAX { échouer ErreurMotif.Syntaxe }
         st.prof += 1
         st.pos += 1
-        fixe interne = std_motif_dsl_alt(mut st) @(T_T)
+        fixe interne = (essayer std_motif_dsl_alt(mut st))
         st.prof -= 1
         std_motif_dsl_sauter(mut st)
         si st.pos >= n ou st.src.octet(st.pos) != 41 { échouer ErreurMotif.FinInattendue }
@@ -684,7 +684,7 @@ fonc std_motif_dsl_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
         rendre interne
     }
     si b == 34 {
-        fixe lit = std_motif_dsl_lire_chaine(mut st) @(T_T)
+        fixe lit = (essayer std_motif_dsl_lire_chaine(mut st))
         si lit.est_vide() { rendre StdMotifNoeud.NVide }
         si lit.longueur() == 1 { rendre StdMotifNoeud.NOctet(lit.octet(0)) }
         var elems: Liste[StdMotifNoeud] = Liste.nouvelle()
@@ -694,10 +694,10 @@ fonc std_motif_dsl_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
         rendre StdMotifNoeud.NSeq(elems)
     }
     si b == 39 {
-        fixe c1 = std_motif_dsl_lire_char(mut st) @(T_T)
+        fixe c1 = (essayer std_motif_dsl_lire_char(mut st))
         si st.pos + 1 < n et st.src.octet(st.pos) == 46 et st.src.octet(st.pos + 1) == 46 {
             st.pos += 2
-            fixe c2 = std_motif_dsl_lire_char(mut st) @(T_T)
+            fixe c2 = (essayer std_motif_dsl_lire_char(mut st))
             si c2 < c1 { échouer ErreurMotif.ClasseInvalide }
             var cl = std_motif_classe_vide()
             cl.std_motif_classe_plage(c1, c2)
@@ -726,8 +726,8 @@ fonc std_motif_dsl_atome(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
         }
         si mot == "tout" { rendre StdMotifNoeud.NPoint }
         si mot == "n_importe" { rendre StdMotifNoeud.NTout }
-        si mot == "parmi" { rendre std_motif_dsl_classe_chaine(mut st, ❌) @(T_T) }
-        si mot == "sauf" { rendre std_motif_dsl_classe_chaine(mut st, ✅) @(T_T) }
+        si mot == "parmi" { rendre (essayer std_motif_dsl_classe_chaine(mut st, ❌)) }
+        si mot == "sauf" { rendre (essayer std_motif_dsl_classe_chaine(mut st, ✅)) }
         échouer ErreurMotif.MotCleInconnu
     }
     échouer ErreurMotif.Syntaxe
@@ -749,7 +749,7 @@ fonc std_motif_dsl_item(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
         min_v = 0
         max_opt = Présent(1)
     } sinon si std_motif_est_chiffre(b) {
-        fixe v1 = std_motif_lire_entier(mut st) @(>_<)("entier attendu")
+        fixe v1 = (selon std_motif_lire_entier(mut st) { Présent(v) -> v, _ -> panique("entier attendu") })
         a_rep = ✅
         min_v = v1
         max_opt = Présent(v1)
@@ -764,7 +764,7 @@ fonc std_motif_dsl_item(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
                 max_opt = v2_opt
             }
         }
-        std_motif_valider_rep(min_v, max_opt) @(T_T)
+        (essayer std_motif_valider_rep(min_v, max_opt))
     } sinon si std_motif_est_ident_deb(b) {
         fixe sauve = st.pos
         fixe kw = std_motif_dsl_lire_mot(mut st)
@@ -777,7 +777,7 @@ fonc std_motif_dsl_item(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
         }
     }
 
-    var nd = std_motif_dsl_atome(mut st) @(T_T)
+    var nd = (essayer std_motif_dsl_atome(mut st))
     si a_rep {
         nd = StdMotifNoeud.NRep(Boîte.nouvelle(nd), min_v, max_opt)
     }
@@ -817,7 +817,7 @@ fonc std_motif_dsl_seq(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
         si st.pos >= st.src.longueur() { rompre }
         si st.src.octet(st.pos) == 41 { rompre }
         si std_motif_dsl_peek_ou(st) { rompre }
-        elems.pousser(std_motif_dsl_item(mut st) @(T_T))
+        elems.pousser((essayer std_motif_dsl_item(mut st)))
     }
     si elems.est_vide() { rendre StdMotifNoeud.NVide }
     si elems.longueur() == 1 { rendre elems[0] }
@@ -826,11 +826,11 @@ fonc std_motif_dsl_seq(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
 
 fonc std_motif_dsl_alt(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
     var branches: Liste[StdMotifNoeud] = Liste.nouvelle()
-    branches.pousser(std_motif_dsl_seq(mut st) @(T_T))
+    branches.pousser((essayer std_motif_dsl_seq(mut st)))
     tant std_motif_dsl_peek_ou(st) {
         std_motif_dsl_sauter(mut st)
         fixe _ = std_motif_dsl_lire_mot(mut st)
-        branches.pousser(std_motif_dsl_seq(mut st) @(T_T))
+        branches.pousser((essayer std_motif_dsl_seq(mut st)))
     }
     si branches.longueur() == 1 { rendre branches[0] }
     StdMotifNoeud.NAlt(branches)
@@ -843,7 +843,7 @@ fonc std_motif_dsl_alt(mut st: StdMotifEtat) : ErreurMotif!StdMotifNoeud {
     `N`, `N..M`, `N..*`, l'alternative `ou` et les captures nommées `-> nom`. )))
 fonc motif_lisible(dsl: Chaîne) : ErreurMotif!Motif {
     var st = std_motif_etat_nouveau(dsl)
-    fixe racine = std_motif_dsl_alt(mut st) @(T_T)
+    fixe racine = (essayer std_motif_dsl_alt(mut st))
     std_motif_dsl_sauter(mut st)
     si st.pos != st.src.longueur() { échouer ErreurMotif.Syntaxe }
     std_motif_finaliser(st, racine)
@@ -877,16 +877,16 @@ fonc std_motif_glob_seq(mut st: StdMotifEtat, arret_accolade: bool) : ErreurMoti
             fixe ci = st.std_motif_ajouter_classe(std_motif_classe_non_slash())
             elems.pousser(StdMotifNoeud.NClasse(ci))
         } sinon si b == 91 {
-            elems.pousser(std_motif_parser_classe(mut st, ✅) @(T_T))
+            elems.pousser((essayer std_motif_parser_classe(mut st, ✅)))
         } sinon si b == 123 {
             si st.prof >= STD_MOTIF_PROF_MAX { échouer ErreurMotif.Syntaxe }
             st.prof += 1
             st.pos += 1
             var branches: Liste[StdMotifNoeud] = Liste.nouvelle()
-            branches.pousser(std_motif_glob_seq(mut st, ✅) @(T_T))
+            branches.pousser((essayer std_motif_glob_seq(mut st, ✅)))
             tant st.pos < n et st.src.octet(st.pos) == 44 {
                 st.pos += 1
-                branches.pousser(std_motif_glob_seq(mut st, ✅) @(T_T))
+                branches.pousser((essayer std_motif_glob_seq(mut st, ✅)))
             }
             st.prof -= 1
             si st.pos >= n ou st.src.octet(st.pos) != 125 { échouer ErreurMotif.FinInattendue }
@@ -917,7 +917,7 @@ fonc glob(patron: Chaîne) : ErreurMotif!Motif {
     var st = std_motif_etat_nouveau(patron)
     var elems: Liste[StdMotifNoeud] = Liste.nouvelle()
     elems.pousser(StdMotifNoeud.NAncreDebut)
-    elems.pousser(std_motif_glob_seq(mut st, ❌) @(T_T))
+    elems.pousser((essayer std_motif_glob_seq(mut st, ❌)))
     elems.pousser(StdMotifNoeud.NAncreFin)
     si st.pos != st.src.longueur() { échouer ErreurMotif.Syntaxe }
     std_motif_finaliser(st, StdMotifNoeud.NSeq(elems))
@@ -1032,8 +1032,8 @@ fonc std_motif_exec(m: Motif, texte: Chaîne, depart: n64, complet: bool) : ~Cap
 
     si non trouve { rendre Aucun }
 
-    fixe deb = meilleur[0] @(^_^)
-    fixe fin_p = meilleur[1] @(^_^)
+    fixe deb = (selon meilleur[0] { Présent(v) -> v, _ -> panique("assertion de succès violée") })
+    fixe fin_p = (selon meilleur[1] { Présent(v) -> v, _ -> panique("assertion de succès violée") })
     var vals: Liste[~Chaîne] = Liste.nouvelle()
     pour gi dans 0..m.noms_groupes.longueur() {
         fixe s_opt = meilleur[gi * 2]
