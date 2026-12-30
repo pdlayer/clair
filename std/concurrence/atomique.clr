@@ -1,0 +1,115 @@
+((( Entier `n64` et booléen atomiques partagés entre fils par comptage de références atomique. )))
+
+importer "std/os/{os}/fil.clr"
+
+((( Cellule atomique `n64` allouée sur le tas et partagée via `partager`. )))
+copie forme AtomiqueN64 {
+    ptr: Adresse
+}
+
+((( Crée un compteur atomique initialisé à `val`. )))
+fonc atomique_n64(val: n64) : AtomiqueN64 {
+    non_sûr {
+        fixe p = std_fil_calloc(1, 16)
+        si p.est_nulle() { panique("allocation d'AtomiqueN64 échouée") }
+        fixe pv: PtrMut[n64] = p comme PtrMut[n64]
+        fixe pr: PtrMut[n64] = p.décaler_octets(8) comme PtrMut[n64]
+        Atomique.stocker(pv, val)
+        Atomique.stocker(pr, 1)
+        AtomiqueN64(ptr: p)
+    }
+}
+
+((( Retourne une poignée supplémentaire vers la même cellule atomique. )))
+fonc partager(ceci: AtomiqueN64) : AtomiqueN64 {
+    non_sûr {
+        fixe pr: PtrMut[n64] = ceci.ptr.décaler_octets(8) comme PtrMut[n64]
+        fixe _ = Atomique.ajouter(pr, 1)
+    }
+    AtomiqueN64(ptr: ceci.ptr)
+}
+
+fonc charger(ceci: AtomiqueN64) : n64 {
+    non_sûr {
+        fixe pv: PtrMut[n64] = ceci.ptr comme PtrMut[n64]
+        Atomique.charger(pv)
+    }
+}
+
+fonc stocker(ceci: AtomiqueN64, val: n64) {
+    non_sûr {
+        fixe pv: PtrMut[n64] = ceci.ptr comme PtrMut[n64]
+        Atomique.stocker(pv, val)
+    }
+}
+
+fonc échanger(ceci: AtomiqueN64, val: n64) : n64 {
+    non_sûr {
+        fixe pv: PtrMut[n64] = ceci.ptr comme PtrMut[n64]
+        Atomique.échanger(pv, val)
+    }
+}
+
+((( Ajoute `delta` atomiquement et renvoie l'ancienne valeur. )))
+fonc ajouter(ceci: AtomiqueN64, delta: n64) : n64 {
+    non_sûr {
+        fixe pv: PtrMut[n64] = ceci.ptr comme PtrMut[n64]
+        Atomique.ajouter(pv, delta)
+    }
+}
+
+((( Soustrait `delta` atomiquement et renvoie l'ancienne valeur. )))
+fonc soustraire(ceci: AtomiqueN64, delta: n64) : n64 {
+    non_sûr {
+        fixe pv: PtrMut[n64] = ceci.ptr comme PtrMut[n64]
+        Atomique.ajouter(pv, 0 -% delta)
+    }
+}
+
+((( Remplace la valeur par `nouveau` si elle vaut `attendu` ; renvoie `vrai` en cas de succès. )))
+fonc comparer_échanger(ceci: AtomiqueN64, attendu: n64, nouveau: n64) : bool {
+    non_sûr {
+        fixe pv: PtrMut[n64] = ceci.ptr comme PtrMut[n64]
+        Atomique.comparer_échanger(pv, attendu, nouveau)
+    }
+}
+
+((( Décrémente le compteur de références et libère la cellule au dernier appel. )))
+fonc libérer(ceci: AtomiqueN64) {
+    non_sûr {
+        si ceci.ptr.est_nulle() { rendre }
+        fixe pr: PtrMut[n64] = ceci.ptr.décaler_octets(8) comme PtrMut[n64]
+        si Atomique.ajouter(pr, 0xFFFFFFFFFFFFFFFF) == 1 {
+            std_fil_free(ceci.ptr)
+        }
+    }
+}
+
+((( Drapeau booléen atomique partagé entre fils. )))
+copie forme AtomiqueBool {
+    cellule: AtomiqueN64
+}
+
+fonc atomique_bool(val: bool) : AtomiqueBool {
+    AtomiqueBool(cellule: atomique_n64(si val { 1 } sinon { 0 }))
+}
+
+fonc partager(ceci: AtomiqueBool) : AtomiqueBool {
+    AtomiqueBool(cellule: ceci.cellule.partager())
+}
+
+fonc charger(ceci: AtomiqueBool) : bool {
+    ceci.cellule.charger() != 0
+}
+
+fonc stocker(ceci: AtomiqueBool, val: bool) {
+    ceci.cellule.stocker(si val { 1 } sinon { 0 })
+}
+
+fonc échanger(ceci: AtomiqueBool, val: bool) : bool {
+    ceci.cellule.échanger(si val { 1 } sinon { 0 }) != 0
+}
+
+fonc libérer(ceci: AtomiqueBool) {
+    ceci.cellule.libérer()
+}

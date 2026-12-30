@@ -1,0 +1,90 @@
+externe "C" {
+    fonc std_fil_calloc(n: n64, taille: n64) : Adresse comme "calloc"
+    fonc std_fil_free(p: Adresse) comme "free"
+}
+
+externe "C" depuis "kernel32.dll" {
+    fonc std_win_create_thread(sec: Adresse, stack: n64, start: Adresse, arg: Adresse, flags: n32, tid: Adresse) : Adresse comme "CreateThread"
+    fonc std_win_wait_single(h: Adresse, ms: n32) : n32 comme "WaitForSingleObject"
+    fonc std_win_close_handle(h: Adresse) : e32 comme "CloseHandle"
+    fonc std_win_switch_to_thread() : e32 comme "SwitchToThread"
+    fonc std_win_init_srw(m: Adresse) comme "InitializeSRWLock"
+    fonc std_win_lock_srw(m: Adresse) comme "AcquireSRWLockExclusive"
+    fonc std_win_trylock_srw(m: Adresse) : n8 comme "TryAcquireSRWLockExclusive"
+    fonc std_win_unlock_srw(m: Adresse) comme "ReleaseSRWLockExclusive"
+    fonc std_win_init_cond(c: Adresse) comme "InitializeConditionVariable"
+    fonc std_win_sleep_cond(c: Adresse, m: Adresse, ms: n32, flags: n32) : e32 comme "SleepConditionVariableSRW"
+    fonc std_win_wake_cond(c: Adresse) comme "WakeConditionVariable"
+    fonc std_win_wake_all_cond(c: Adresse) comme "WakeAllConditionVariable"
+}
+
+fonc std_os_fil_lancer(trampoline: Adresse, ctx: Adresse) : ~Adresse {
+    fixe h = non_sûr {
+        std_win_create_thread(Adresse.nulle(), 0, trampoline, ctx, 0, Adresse.nulle())
+    }
+    si h.est_nulle() { rendre Aucun }
+    Présent(h)
+}
+
+fonc std_os_fil_joindre(h: Adresse) : bool {
+    non_sûr {
+        fixe wr = std_win_wait_single(h, 0xFFFFFFFF)
+        fixe _ = std_win_close_handle(h)
+        wr == 0
+    }
+}
+
+fonc std_os_fil_ceder() {
+    fixe _ = non_sûr { std_win_switch_to_thread() }
+}
+
+fonc std_os_verrou_creer() : Adresse {
+    non_sûr {
+        fixe p = std_fil_calloc(1, 16)
+        si p.est_nulle() { panique("allocation de verrou échouée") }
+        std_win_init_srw(p)
+        p
+    }
+}
+
+fonc std_os_verrou_verrouiller(m: Adresse) {
+    non_sûr { std_win_lock_srw(m) }
+}
+
+fonc std_os_verrou_essayer(m: Adresse) : bool {
+    fixe ok = non_sûr { std_win_trylock_srw(m) }
+    ok != 0
+}
+
+fonc std_os_verrou_deverrouiller(m: Adresse) {
+    non_sûr { std_win_unlock_srw(m) }
+}
+
+fonc std_os_verrou_detruire(m: Adresse) {
+    non_sûr { si non m.est_nulle() { std_fil_free(m) } }
+}
+
+fonc std_os_cond_creer() : Adresse {
+    non_sûr {
+        fixe p = std_fil_calloc(1, 16)
+        si p.est_nulle() { panique("allocation de condition échouée") }
+        std_win_init_cond(p)
+        p
+    }
+}
+
+fonc std_os_cond_attendre(c: Adresse, m: Adresse) {
+    fixe _ = non_sûr { std_win_sleep_cond(c, m, 0xFFFFFFFF, 0) }
+}
+
+fonc std_os_cond_signaler(c: Adresse) {
+    non_sûr { std_win_wake_cond(c) }
+}
+
+fonc std_os_cond_diffuser(c: Adresse) {
+    non_sûr { std_win_wake_all_cond(c) }
+}
+
+fonc std_os_cond_detruire(c: Adresse) {
+    non_sûr { si non c.est_nulle() { std_fil_free(c) } }
+}

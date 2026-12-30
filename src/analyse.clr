@@ -454,12 +454,12 @@ fonc expr_produit_valeur_reg(reg: Registre, cible_opt: ~Chaîne, e: Expr) : bool
             _ -> ✅
         }
         Expr.ExAppelMethode(rec, m, _, _) -> {
-            si m == "pousser" ou m == "écrire" ou m == "écrire_à" { rendre ❌ }
+            si m == "pousser" ou m == "écrire" ou m == "écrire_à" ou m == "écrire_déplacer" { rendre ❌ }
             si m == "cloner" ou m == "longueur" ou m == "est_vide" ou m == "retirer" ou
                m == "état" ou m == "natif" ou m == "octets" ou m == "vers_cstr" ou
                m == "geler" ou m == "est_cristal" ou m == "nb_refs" ou
                m == "est_nulle" ou m == "est_nul" ou m == "comme_entier" ou m == "comme_adresse" ou
-               m == "décaler" ou m == "décaler_octets" ou m == "lire" ou m == "lire_à" ou
+               m == "décaler" ou m == "décaler_octets" ou m == "lire" ou m == "lire_à" ou m == "lire_prendre" ou
                m == "comme_ptr" ou m == "comme_ptr_mut" ou m == "octet" {
                 rendre ✅
             }
@@ -468,6 +468,7 @@ fonc expr_produit_valeur_reg(reg: Registre, cible_opt: ~Chaîne, e: Expr) : bool
                     si est_nom_type_statique(reg, bn) {
                         si bn == "Boîte" ou bn == "Liste" ou bn == "Grand" ou bn == "Petit" ou
                            bn == "Ptr" ou bn == "PtrMut" ou bn == "Adresse" ou bn == "Chaîne" ou
+                           bn == "Atomique" ou
                            bn == "Fichier" ou bn == "Sys" {
                             rendre ✅
                         }
@@ -537,7 +538,7 @@ fonc ty_supporte_libre(t: Ty) : bool {
 fonc est_nom_type_statique(reg: Registre, nom: Chaîne) : bool {
     si nom == "Boîte" ou nom == "Liste" ou nom == "Chaîne" ou
        nom == "Fichier" ou nom == "Sys" ou nom == "Grand" ou nom == "Petit" ou
-       nom == "Adresse" ou nom == "Ptr" ou nom == "PtrMut" ou
+       nom == "Adresse" ou nom == "Ptr" ou nom == "PtrMut" ou nom == "Atomique" ou
        nom == "flou" ou nom == "complexe" ou nom == "quaternion" ou
        nom == "octonion" ou nom == "sédénion" ou
        nom == "trigintaduonion" ou nom == "sexagintaquatornion" ou
@@ -3002,7 +3003,7 @@ fonc deviner_ty_appel(ceci: Verificateur, reg: Registre, fe: Expr, args: Liste[A
             si b == "Liste" et m == "nouvelle" { rendre Ty.TyListe(Boîte.nouvelle(Ty.TyE64)) }
             si b == "Chaîne" et m == "nouvelle" { rendre Ty.TyChaine }
             si b == "Chaîne" et m == "depuis_cstr" { rendre Ty.TyChaine }
-            si b == "Adresse" et (m == "nulle" ou m == "depuis_entier") { rendre Ty.TyAdresse }
+            si b == "Adresse" et (m == "nulle" ou m == "depuis_entier" ou m == "depuis_fonction") { rendre Ty.TyAdresse }
             si b == "Fichier" et m == "lire" { rendre Ty.TyUnionErreur(Présent("ErreurIO"), Boîte.nouvelle(Ty.TyChaine)) }
             si b == "Fichier" et m == "écrire_exécutable" { rendre Ty.TyUnionErreur(Présent("ErreurIO"), Boîte.nouvelle(Ty.TyRien)) }
             si m == "essayer_depuis" {
@@ -3017,6 +3018,12 @@ fonc deviner_ty_appel(ceci: Verificateur, reg: Registre, fe: Expr, args: Liste[A
             si b == "Sys" et (m == "os" ou m == "arch") { rendre Ty.TyChaine }
             si b == "Sys" et m == "quitter" { rendre Ty.TyRien }
             si b == "Sys" et m == "appel_système" { rendre Ty.TyE64 }
+            si b == "Sys" et m == "trampoline_fil" { rendre Ty.TyAdresse }
+            si b == "Atomique" {
+                si m == "charger" ou m == "échanger" ou m == "ajouter" { rendre Ty.TyN64 }
+                si m == "comparer_échanger" { rendre Ty.TyBool }
+                si m == "stocker" ou m == "barrière" ou m == "pause" { rendre Ty.TyRien }
+            }
             si b == "flou" { rendre Ty.TyFlou }
             si b == "complexe" { rendre Ty.TyComplexe }
             si b == "quaternion" { rendre Ty.TyQuaternion }
@@ -3322,14 +3329,14 @@ fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
             si meth == "comme_adresse" { rendre Ty.TyAdresse }
             si meth == "décaler_octets" { rendre Ty.TyAdresse }
             si meth == "décaler" { rendre rty.cloner() }
-            si meth == "lire" ou meth == "lire_à" {
+            si meth == "lire" ou meth == "lire_à" ou meth == "lire_prendre" {
                 selon rty {
                     Ty.TyPtr(t) -> rendre deref_ty(t)
                     Ty.TyPtrMut(t) -> rendre deref_ty(t)
                     _ -> {}
                 }
             }
-            si meth == "écrire" ou meth == "écrire_à" { rendre Ty.TyRien }
+            si meth == "écrire" ou meth == "écrire_à" ou meth == "écrire_déplacer" { rendre Ty.TyRien }
             si meth == "comme_ptr" {
                 selon rty {
                     Ty.TyChaine -> rendre Ty.TyPtr(Boîte.nouvelle(Ty.TyN8))
@@ -4191,6 +4198,56 @@ fonc verifier_appel_expr_interne(mut ceci: Verificateur, reg: Registre, fe: Expr
                     si args.longueur() < 1 ou args.longueur() > 7 {
                         signaler_erreur("E0277", "Sys::appel_système attend entre 1 et 7 arguments (numéro + 0 à 6 paramètres)")
                         ⚠️ ErreurCompil.Typage
+                    }
+                }
+                si b == "Sys" et m == "trampoline_fil" {
+                    essayer ceci.exiger_non_sur("Sys::trampoline_fil")
+                    si args.longueur() != 0 {
+                        signaler_erreur("E0277", "Sys::trampoline_fil n'attend aucun argument")
+                        ⚠️ ErreurCompil.Typage
+                    }
+                }
+                si b == "Atomique" {
+                    si m == "echanger" ou m == "comparer_echanger" ou m == "barriere" {
+                        signaler_erreur("E0010", "diacritique obligatoire sur une opération 'Atomique'")
+                        ⚠️ ErreurCompil.Typage
+                    }
+                    essayer ceci.exiger_non_sur("Atomique")
+                    si m == "charger" {
+                        si args.longueur() != 1 {
+                            signaler_erreur("E0277", "Atomique::charger attend exactement 1 argument")
+                            ⚠️ ErreurCompil.Typage
+                        }
+                    } sinon si m == "stocker" ou m == "échanger" ou m == "ajouter" {
+                        si args.longueur() != 2 {
+                            signaler_erreur("E0277", "opération Atomique binaire attend exactement 2 arguments")
+                            ⚠️ ErreurCompil.Typage
+                        }
+                    } sinon si m == "comparer_échanger" {
+                        si args.longueur() != 3 {
+                            signaler_erreur("E0277", "Atomique::comparer_échanger attend exactement 3 arguments")
+                            ⚠️ ErreurCompil.Typage
+                        }
+                    } sinon si m == "barrière" ou m == "pause" {
+                        si args.longueur() != 0 {
+                            signaler_erreur("E0277", "Atomique::barrière/pause n'attend aucun argument")
+                            ⚠️ ErreurCompil.Typage
+                        }
+                    }
+                }
+                si b == "Adresse" et m == "depuis_fonction" {
+                    essayer ceci.exiger_non_sur("Adresse::depuis_fonction")
+                    si args.longueur() != 1 {
+                        signaler_erreur("E0277", "Adresse::depuis_fonction attend exactement 1 argument")
+                        ⚠️ ErreurCompil.Typage
+                    }
+                    fixe ft = ceci.deviner_ty(reg, args[0].expr)
+                    selon ft {
+                        Ty.TyFoncPtr(_, _, _, _) -> {}
+                        _ -> {
+                            signaler_erreur("E0220", "Adresse::depuis_fonction attend une référence de fonction")
+                            ⚠️ ErreurCompil.Typage
+                        }
                     }
                 }
                 si b == "Adresse" et m == "depuis_entier" {
@@ -5070,6 +5127,22 @@ fonc verifier_expr_mode_interne(mut ceci: Verificateur, reg: Registre, e: Expr, 
                         essayer ceci.exiger_non_sur("accès mémoire via pointeur brut 'PtrMut'")
                         si non reg.est_copie(inner) {
                             signaler_erreur("E0273", "impossible de lire/écrire un type non-'copie' via 'PtrMut[T]'")
+                            ⚠️ ErreurCompil.Typage
+                        }
+                    } sinon si meth == "écrire_déplacer" {
+                        est_builtin_m = ✅
+                        essayer ceci.exiger_non_sur("écriture par déplacement via 'PtrMut.écrire_déplacer'")
+                        si args.longueur() != 1 {
+                            signaler_erreur("E0277", "PtrMut.écrire_déplacer attend exactement 1 argument")
+                            ⚠️ ErreurCompil.Typage
+                        }
+                        modes_params.pousser(ModePassage.ModePrendre)
+                        params_tys.pousser(inner.cloner())
+                    } sinon si meth == "lire_prendre" {
+                        est_builtin_m = ✅
+                        essayer ceci.exiger_non_sur("lecture par prise de propriété via 'PtrMut.lire_prendre'")
+                        si args.longueur() != 0 {
+                            signaler_erreur("E0277", "PtrMut.lire_prendre n'attend aucun argument")
                             ⚠️ ErreurCompil.Typage
                         }
                     } sinon si meth == "est_nul" ou meth == "comme_adresse" ou meth == "comme_ptr" ou meth == "décaler" {

@@ -1,0 +1,293 @@
+((( Test de la concurrence native : atomiques, verrous, Mutuel, Canal avec ⏳, fils, GroupeAttente, Barrière et Cristaux )))
+
+importer "std/concurrence.clr"
+
+forme ArgCompteur {
+    compteur: AtomiqueN64
+    iterations: n64
+}
+
+fonc tache_atomique(prendre arg: ArgCompteur) : n64 {
+    var i: n64 = 0
+    tant i < arg.iterations {
+        fixe _ = arg.compteur.ajouter(1)
+        i += 1
+    }
+    arg.compteur.libérer()
+    1
+}
+
+fonc tache_cas(prendre c: AtomiqueN64) : n64 {
+    var fait = ❌
+    tant non fait {
+        fixe cur = c.charger()
+        fait = c.comparer_échanger(cur, cur + 10)
+    }
+    c.libérer()
+    1
+}
+
+fonc incrementer_mut(mut x: e64) : e64 {
+    x += 1
+    x
+}
+
+fonc tache_mutuel(prendre m: Mutuel[e64]) : e64 {
+    var i: n64 = 0
+    tant i < 500 {
+        fixe _ = mutuel_appliquer(m, incrementer_mut)
+        i += 1
+    }
+    mutuel_libérer(m)
+    1
+}
+
+fonc tache_salut(prendre nom: Chaîne) : Chaîne {
+    var out = "bonjour "
+    out.pousser(nom)
+    out
+}
+
+fonc tache_producteur_entier(prendre c: Canal[e64]) : e64 {
+    pour i dans 1..=100 {
+        fixe _ = canal_envoyer(c, i)
+    }
+    canal_libérer(c)
+    1
+}
+
+fonc tache_consommateur_entier(prendre c: Canal[e64]) : e64 {
+    var somme: e64 = 0
+    boucle {
+        selon canal_recevoir(c) {
+            Présent(v) -> { somme += v }
+            _ -> rompre
+        }
+    }
+    canal_libérer(c)
+    somme
+}
+
+fonc tache_producteur_texte(prendre c: Canal[Chaîne]) : e64 {
+    fixe _ = canal_envoyer(c, "alpha")
+    fixe _ = canal_envoyer(c, "bêta")
+    fixe _ = canal_envoyer(c, "gamma")
+    fixe _ = canal_envoyer(c, "delta")
+    canal_libérer(c)
+    4
+}
+
+fonc tache_consommateur_texte(prendre c: Canal[Chaîne]) : e64 {
+    var n: e64 = 0
+    boucle {
+        selon canal_recevoir(c) {
+            Présent(s) -> {
+                n += s.longueur() comme e64
+            }
+            _ -> rompre
+        }
+    }
+    canal_libérer(c)
+    n
+}
+
+forme ArgGroupe {
+    ga: GroupeAttente
+    acc: AtomiqueN64
+    v: n64
+}
+
+fonc tache_groupe(prendre a: ArgGroupe) : n64 {
+    fixe _ = a.acc.ajouter(a.v)
+    a.ga.terminer()
+    a.acc.libérer()
+    a.ga.libérer()
+    1
+}
+
+forme ArgBarriere {
+    bar: Barrière
+    meneur: AtomiqueN64
+    phase1: AtomiqueN64
+}
+
+fonc tache_barriere(prendre a: ArgBarriere) : n64 {
+    fixe _ = a.phase1.ajouter(1)
+    si a.bar.attendre() {
+        fixe _ = a.meneur.ajouter(1)
+    }
+    fixe _ = a.bar.attendre()
+    a.phase1.libérer()
+    a.meneur.libérer()
+    a.bar.libérer()
+    1
+}
+
+fonc tache_cristal(prendre s: Chaîne) : n64 {
+    var total: n64 = 0
+    pour _ dans 0..200 {
+        fixe c = s.cloner()
+        total += c.longueur()
+    }
+    total
+}
+
+fonc principal() : e64 {
+    ((( 1. AtomiqueN64 + AtomiqueBool : 8 fils x 10 000 incréments )))
+    fixe cpt = atomique_n64(0)
+    var fils_atom: Liste[Fil[n64]] = Liste.nouvelle()
+    pour _ dans 0..8 {
+        fixe arg = ArgCompteur(compteur: cpt.partager(), iterations: 10000)
+        fixe f = fil_lancer(tache_atomique, prendre arg) attraper _ { panique("fil atomique") }
+        fils_atom.pousser(f)
+    }
+    pour i dans 0..fils_atom.longueur() {
+        fixe _ = fil_joindre(mut fils_atom[i]) attraper _ { panique("join atomique") }
+    }
+    afficher(cpt.charger())
+    cpt.libérer()
+
+    fixe cas_c = atomique_n64(0)
+    var fils_cas: Liste[Fil[n64]] = Liste.nouvelle()
+    pour _ dans 0..4 {
+        fixe f = fil_lancer(tache_cas, cas_c.partager()) attraper _ { panique("fil cas") }
+        fils_cas.pousser(f)
+    }
+    pour i dans 0..fils_cas.longueur() {
+        fixe _ = fil_joindre(mut fils_cas[i]) attraper _ { panique("join cas") }
+    }
+    afficher(cas_c.charger())
+    cas_c.libérer()
+
+    fixe dr = atomique_bool(❌)
+    afficher(dr.échanger(✅))
+    afficher(dr.charger())
+    dr.libérer()
+
+    ((( 2. Mutuel[e64] et Mutuel[Chaîne] )))
+    fixe m_e64 = mutuel_nouveau(0)
+    var fils_mut: Liste[Fil[e64]] = Liste.nouvelle()
+    pour _ dans 0..4 {
+        fixe f = fil_lancer(tache_mutuel, mutuel_partager(m_e64)) attraper _ { panique("fil mutuel") }
+        fils_mut.pousser(f)
+    }
+    pour i dans 0..fils_mut.longueur() {
+        fixe _ = fil_joindre(mut fils_mut[i]) attraper _ { panique("join mutuel") }
+    }
+    afficher(mutuel_lire(m_e64))
+    mutuel_libérer(m_e64)
+
+    fixe m_txt = mutuel_nouveau("initial")
+    fixe ancien_txt = mutuel_remplacer(m_txt, "nouveau")
+    afficher(ancien_txt)
+    afficher(mutuel_lire(m_txt))
+    mutuel_libérer(m_txt)
+
+    ((( 3. Retour possédé (Chaîne) depuis un fil )))
+    var f_txt = fil_lancer(tache_salut, "Clair") attraper _ { panique("fil salut") }
+    fixe salut = fil_joindre(mut f_txt) attraper _ { panique("join salut") }
+    afficher(salut)
+
+    ((( 4. Canal non borné MPMC + sémantique ternaire ⏳ )))
+    fixe c_num: Canal[e64] = canal_nouveau()
+    fixe e1 = canal_essayer_recevoir(c_num)
+    afficher(e1 @(o_O))
+    var fc1 = fil_lancer(tache_consommateur_entier, canal_partager(c_num)) attraper _ { panique("cons1") }
+    var fc2 = fil_lancer(tache_consommateur_entier, canal_partager(c_num)) attraper _ { panique("cons2") }
+    var fp1 = fil_lancer(tache_producteur_entier, canal_partager(c_num)) attraper _ { panique("prod1") }
+    var fp2 = fil_lancer(tache_producteur_entier, canal_partager(c_num)) attraper _ { panique("prod2") }
+    fixe _ = fil_joindre(mut fp1) attraper _ { panique("join prod1") }
+    fixe _ = fil_joindre(mut fp2) attraper _ { panique("join prod2") }
+    canal_fermer(c_num)
+    fixe s1 = fil_joindre(mut fc1) attraper _ { panique("join cons1") }
+    fixe s2 = fil_joindre(mut fc2) attraper _ { panique("join cons2") }
+    afficher(s1 + s2)
+    fixe e2 = canal_essayer_recevoir(c_num)
+    afficher(e2 @(o_O))
+    canal_libérer(c_num)
+
+    ((( 5. Canal borné (cap = 2) avec Chaînes possédées )))
+    fixe c_txt: Canal[Chaîne] = canal_borné(2)
+    var fct = fil_lancer(tache_consommateur_texte, canal_partager(c_txt)) attraper _ { panique("cons txt") }
+    var fpt = fil_lancer(tache_producteur_texte, canal_partager(c_txt)) attraper _ { panique("prod txt") }
+    fixe _ = fil_joindre(mut fpt) attraper _ { panique("join prod txt") }
+    canal_fermer(c_txt)
+    fixe total_txt = fil_joindre(mut fct) attraper _ { panique("join cons txt") }
+    afficher(total_txt)
+    canal_libérer(c_txt)
+
+    ((( 6. GroupeAttente )))
+    fixe ga = groupe_attente_nouveau()
+    fixe ga_sum = atomique_n64(0)
+    ga.ajouter(4)
+    var fils_ga: Liste[Fil[n64]] = Liste.nouvelle()
+    pour k dans 1..=4 {
+        fixe ag = ArgGroupe(ga: ga.partager(), acc: ga_sum.partager(), v: k comme n64)
+        fixe f = fil_lancer(tache_groupe, prendre ag) attraper _ { panique("fil ga") }
+        fils_ga.pousser(f)
+    }
+    ga.attendre()
+    afficher(ga_sum.charger())
+    pour i dans 0..fils_ga.longueur() {
+        fixe _ = fil_joindre(mut fils_ga[i]) attraper _ { panique("join ga") }
+    }
+    ga_sum.libérer()
+    ga.libérer()
+
+    ((( 7. Barrière réutilisable (4 fils, 2 phases) )))
+    fixe bar = barrière_nouvelle(4)
+    fixe meneurs = atomique_n64(0)
+    fixe p1 = atomique_n64(0)
+    var fils_b: Liste[Fil[n64]] = Liste.nouvelle()
+    pour _ dans 0..4 {
+        fixe ab = ArgBarriere(bar: bar.partager(), meneur: meneurs.partager(), phase1: p1.partager())
+        fixe f = fil_lancer(tache_barriere, prendre ab) attraper _ { panique("fil bar") }
+        fils_b.pousser(f)
+    }
+    pour i dans 0..fils_b.longueur() {
+        fixe _ = fil_joindre(mut fils_b[i]) attraper _ { panique("join bar") }
+    }
+    afficher(p1.charger())
+    afficher(meneurs.charger())
+    p1.libérer()
+    meneurs.libérer()
+    bar.libérer()
+
+    ((( 8. Chaîne Cristal partagée entre 4 fils )))
+    var base = "clair-"
+    base.pousser("cristal")
+    fixe crist = base.geler()
+    var fils_cr: Liste[Fil[n64]] = Liste.nouvelle()
+    pour _ dans 0..4 {
+        fixe f = fil_lancer(tache_cristal, crist.cloner()) attraper _ { panique("fil cristal") }
+        fils_cr.pousser(f)
+    }
+    var sum_cr: n64 = 0
+    pour i dans 0..fils_cr.longueur() {
+        fixe r = fil_joindre(mut fils_cr[i]) attraper _ { panique("join cristal") }
+        sum_cr += r
+    }
+    afficher(sum_cr)
+
+    ((( 9. fil_essayer_joindre (Présent / ⏳ / Aucun) )))
+    var f_ej = fil_lancer(tache_salut, "Async") attraper _ { panique("fil ej") }
+    var res_ej = ""
+    boucle {
+        selon fil_essayer_joindre(mut f_ej) {
+            Présent(s) -> {
+                res_ej = s
+                rompre
+            }
+            ⏳ -> {
+                fil_céder()
+            }
+            Aucun -> {
+                panique("ej aucun inattendu")
+            }
+        }
+    }
+    afficher(res_ej)
+    fixe ej_apres = fil_essayer_joindre(mut f_ej)
+    afficher(ej_apres @(o_O))
+    0
+}

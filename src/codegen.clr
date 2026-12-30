@@ -5433,6 +5433,71 @@ fonc emettre_appel(mut ceci: Codegen, fonc_e: Expr, args: Liste[ArgAppel], atten
                     ceci.enc.mov_mr64(RBP(), sl, RAX())
                     rendre Val( ty: Ty.TyAdresse, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
                 }
+                si mem == "depuis_fonction" {
+                    fixe fv = essayer ceci.emettre_expr(args[0].expr, Aucun)
+                    fixe sl = ceci.allouer_slot(8)
+                    ceci.charger_scalaire_reg(fv, RAX())
+                    ceci.enc.mov_mr64(RBP(), sl, RAX())
+                    rendre Val( ty: Ty.TyAdresse, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
+                }
+            }
+            si base == "Atomique" {
+                si mem == "charger" {
+                    fixe pv = essayer ceci.emettre_expr(args[0].expr, Aucun)
+                    fixe sl = ceci.allouer_slot(8)
+                    ceci.charger_scalaire_reg(pv, RDI())
+                    ceci.enc.call_label("__clair_atomique_charger")
+                    ceci.enc.mov_mr64(RBP(), sl, RAX())
+                    rendre Val( ty: Ty.TyN64, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
+                }
+                si mem == "stocker" {
+                    fixe pv = essayer ceci.emettre_expr(args[0].expr, Aucun)
+                    fixe vv = essayer ceci.emettre_expr(args[1].expr, Présent(Ty.TyN64))
+                    ceci.charger_scalaire_reg(pv, RDI())
+                    ceci.charger_scalaire_reg(vv, RSI())
+                    ceci.enc.call_label("__clair_atomique_stocker")
+                    rendre val_rien()
+                }
+                si mem == "échanger" {
+                    fixe pv = essayer ceci.emettre_expr(args[0].expr, Aucun)
+                    fixe vv = essayer ceci.emettre_expr(args[1].expr, Présent(Ty.TyN64))
+                    fixe sl = ceci.allouer_slot(8)
+                    ceci.charger_scalaire_reg(pv, RDI())
+                    ceci.charger_scalaire_reg(vv, RSI())
+                    ceci.enc.call_label("__clair_atomique_echanger")
+                    ceci.enc.mov_mr64(RBP(), sl, RAX())
+                    rendre Val( ty: Ty.TyN64, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
+                }
+                si mem == "ajouter" {
+                    fixe pv = essayer ceci.emettre_expr(args[0].expr, Aucun)
+                    fixe dv = essayer ceci.emettre_expr(args[1].expr, Présent(Ty.TyN64))
+                    fixe sl = ceci.allouer_slot(8)
+                    ceci.charger_scalaire_reg(pv, RDI())
+                    ceci.charger_scalaire_reg(dv, RSI())
+                    ceci.enc.call_label("__clair_atomique_ajouter")
+                    ceci.enc.mov_mr64(RBP(), sl, RAX())
+                    rendre Val( ty: Ty.TyN64, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
+                }
+                si mem == "comparer_échanger" {
+                    fixe pv = essayer ceci.emettre_expr(args[0].expr, Aucun)
+                    fixe av = essayer ceci.emettre_expr(args[1].expr, Présent(Ty.TyN64))
+                    fixe nv = essayer ceci.emettre_expr(args[2].expr, Présent(Ty.TyN64))
+                    fixe sl = ceci.allouer_slot(1)
+                    ceci.charger_scalaire_reg(pv, RDI())
+                    ceci.charger_scalaire_reg(av, RSI())
+                    ceci.charger_scalaire_reg(nv, RDX())
+                    ceci.enc.call_label("__clair_atomique_cas")
+                    ceci.enc.mov_mr8(RBP(), sl, RAX())
+                    rendre Val( ty: Ty.TyBool, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
+                }
+                si mem == "barrière" {
+                    ceci.enc.call_label("__clair_atomique_barriere")
+                    rendre val_rien()
+                }
+                si mem == "pause" {
+                    ceci.enc.call_label("__clair_atomique_pause")
+                    rendre val_rien()
+                }
             }
             si base == "Ptr" ou base == "PtrMut" {
                 fixe est_mut = base == "PtrMut"
@@ -5574,6 +5639,12 @@ fonc emettre_appel(mut ceci: Codegen, fonc_e: Expr, args: Liste[ArgAppel], atten
                     fixe sl = ceci.allouer_slot(8)
                     ceci.enc.mov_mr64(RBP(), sl, RAX())
                     rendre Val( ty: Ty.TyE64, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
+                }
+                si mem == "trampoline_fil" {
+                    fixe sl = ceci.allouer_slot(8)
+                    ceci.enc.lea_rip_fonc(RAX(), "__clair_fil_trampoline")
+                    ceci.enc.mov_mr64(RBP(), sl, RAX())
+                    rendre Val( ty: Ty.TyAdresse, slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: Aucun )
                 }
             }
             si base == "Grand" ou base == "Petit" {
@@ -6109,6 +6180,31 @@ fonc emettre_appel_methode(mut ceci: Codegen, rec: Expr, meth: Chaîne, args: Li
             ceci.charger_scalaire_reg(rv, R8())
             ceci.stocker_val_mem(R8(), 0, vv)
             rendre val_rien()
+        }
+        si meth == "écrire_déplacer" et est_mut {
+            fixe vv0 = essayer ceci.emettre_expr(args[0].expr, Présent(inner.cloner()))
+            fixe vv = ceci.preparer_donnee(vv0)
+            ceci.charger_scalaire_reg(rv, R8())
+            ceci.stocker_val_mem(R8(), 0, vv)
+            rendre val_rien()
+        }
+        si meth == "lire_prendre" et est_mut {
+            fixe sl = ceci.allouer_slot(sz)
+            ceci.charger_scalaire_reg(rv, R8())
+            si ceci.reg.est_en_registre(inner) {
+                ceci.charger_ty_mem(inner, R8(), 0, RAX())
+                ceci.stocker_ty_mem(inner, RBP(), sl, RAX())
+            } sinon si sz > 0 {
+                ceci.enc.lea_m(RDI(), RBP(), sl)
+                ceci.enc.mov_rr(RSI(), R8())
+                ceci.enc.mov_ri64(RDX(), sz)
+                ceci.enc.call_label("__clair_memcpy")
+            }
+            var tid: ~n64 = Aucun
+            si ceci.reg.necessite_drop(inner) {
+                tid = ceci.enregistrer_temp(sl, inner.cloner())
+            }
+            rendre Val( ty: inner.cloner(), slot: sl, est_pointeur: ❌, var_idx: Aucun, temp_idx: tid )
         }
         si meth == "écrire_à" et est_mut {
             fixe iv = essayer ceci.emettre_expr(args[0].expr, Présent(Ty.TyN64))

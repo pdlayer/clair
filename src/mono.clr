@@ -814,6 +814,26 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                 }
                 _ -> {}
             }
+            selon ceci.mono_trouver_conc_fonc(nom) {
+                Présent(fi) -> {
+                    fixe f = ceci.conc_foncs[fi].cloner()
+                    var modes: Liste[ModePassage] = Liste.nouvelle()
+                    var ptys: Liste[TypeExpr] = Liste.nouvelle()
+                    pour p dans f.params {
+                        modes.pousser(p.mode)
+                        selon p.ty {
+                            Présent(pt) -> ptys.pousser(pt.cloner())
+                            _ -> ptys.pousser(mono_te_prim("libre"))
+                        }
+                    }
+                    fixe ret = selon f.retour {
+                        Présent(rt) -> rt.cloner()
+                        _ -> mono_te_prim("rien")
+                    }
+                    rendre Présent(TypeExpr.TyFoncPtr(f.est_externe_c, modes, ptys, Boîte.nouvelle(ret), emplacement_vide()))
+                }
+                _ -> {}
+            }
             Aucun
         }
         Expr.ExInitStruct(nom, _, _) -> {
@@ -917,6 +937,17 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                 _ -> Aucun
             }
         }
+        Expr.ExAttraper(sub, _, _, _) -> {
+            selon ceci.mono_deduire(sub, Aucun) {
+                Présent(st) -> {
+                    selon mono_extraire_erreur_ok(st) {
+                        Présent(ok) -> rendre Présent(ok)
+                        _ -> rendre Présent(st)
+                    }
+                }
+                _ -> Aucun
+            }
+        }
         Expr.ExEssayer(sub, _) -> {
             selon ceci.mono_deduire(sub, Aucun) {
                 Présent(st) -> {
@@ -983,6 +1014,21 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
             si meth == "cloner" { rendre ceci.mono_deduire(rec, att) }
             si meth == "longueur" { rendre Présent(mono_te_prim("n64")) }
             si meth == "est_vide" { rendre Présent(mono_te_prim("bool")) }
+            si meth == "lire_prendre" ou meth == "lire" {
+                selon ceci.mono_deduire(rec, Aucun) {
+                    Présent(rty) -> {
+                        selon rty {
+                            TypeExpr.TyNomme(rn, rargs, _) -> {
+                                si (rn == "PtrMut" ou rn == "Ptr") et rargs.longueur() == 1 {
+                                    rendre Présent(rargs[0].cloner())
+                                }
+                            }
+                            _ -> {}
+                        }
+                    }
+                    _ -> {}
+                }
+            }
             si meth == "obtenir" {
                 selon ceci.mono_deduire(rec, Aucun) {
                     Présent(rty) -> {
@@ -1019,6 +1065,23 @@ fonc mono_deduire(ceci: Mono, e: Expr, att: ~TypeExpr) : ~TypeExpr {
                     }
                     si bnom == "Chaîne" et meth == "nouvelle" {
                         rendre Présent(mono_te_prim("Chaîne"))
+                    }
+                    si bnom == "Sys" et meth == "trampoline_fil" {
+                        rendre Présent(mono_te_prim("Adresse"))
+                    }
+                    si bnom == "Adresse" et (meth == "depuis_fonction" ou meth == "depuis_entier" ou meth == "nulle") {
+                        rendre Présent(mono_te_prim("Adresse"))
+                    }
+                    si bnom == "Atomique" {
+                        si meth == "charger" ou meth == "échanger" ou meth == "ajouter" {
+                            rendre Présent(mono_te_prim("n64"))
+                        }
+                        si meth == "comparer_échanger" {
+                            rendre Présent(mono_te_prim("bool"))
+                        }
+                        si meth == "stocker" ou meth == "barrière" ou meth == "pause" {
+                            rendre Présent(mono_te_prim("rien"))
+                        }
                     }
                     selon ceci.mono_trouver_conc_enum(bnom) {
                         Présent(_) -> rendre Présent(mono_te_prim(bnom))

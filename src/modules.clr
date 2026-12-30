@@ -91,7 +91,7 @@ fonc module_ajouter_alias(mut espace: EspaceNoms, cible: ModuleCharge, imp: Impo
                     ⚠️ ErreurCompil.Typage
                 }
             }
-            si contient_chaine(espace.alias,alias) ou contient_chaine(noms_locaux,alias) ou est_nom_type_primitif(alias) ou alias == "Sys" {
+            si contient_chaine(espace.alias,alias) ou contient_chaine(noms_locaux,alias) ou est_nom_type_primitif(alias) ou alias == "Sys" ou alias == "Atomique" {
                 var msg = "alias de facette en conflit : "
                 msg.pousser(alias)
                 signaler_erreur_a(imp.origine,"E0331",msg)

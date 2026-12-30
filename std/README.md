@@ -33,6 +33,7 @@ Le préfixe `std/` désigne le dossier `std` voisin du chemin d'invocation de Cl
 | [`std/reseau/`](reseau/) | [`reseau`](reseau/reseau.clr), [`http`](reseau/http.clr) |
 | [`std/calcul/`](calcul/) | [`maths`](calcul/maths.clr), [`nombres`](calcul/nombres.clr) |
 | [`std/securite/`](securite/) | [`crypto`](securite/crypto.clr), [`aleatoire`](securite/aleatoire.clr), [`crypto_fichier`](securite/crypto_fichier.clr) (facultatif) |
+| [`std/concurrence/`](concurrence/) | [`atomique`](concurrence/atomique.clr), [`verrou`](concurrence/verrou.clr), [`canal`](concurrence/canal.clr), [`fil`](concurrence/fil.clr) (facultatif via `std/concurrence.clr`) |
 | [`std/posix/`](posix/) | [`comptes`](posix/comptes.clr), [`descripteurs`](posix/descripteurs.clr), [`processus`](posix/processus.clr), [`pty`](posix/pty.clr), [`signaux`](posix/signaux.clr) (Linux LP64, facultatifs) |
 | [`std/auth/`](auth/) | [`pam_linux`](auth/pam_linux.clr), [`shadow_linux`](auth/shadow_linux.clr), [`xcrypt_linux`](auth/xcrypt_linux.clr), [`bsd_openbsd`](auth/bsd_openbsd.clr) (facultatifs, voir les ABI ci-dessous) |
 
@@ -295,6 +296,19 @@ place sans redimensionner la liste, via un appel C externe adapté à la
 cible. Il n'efface ni le contenu retiré de la liste, ni ses anciennes
 allocations, ni les autres copies (chaînes, registres, pile, etc.).
 Cet utilitaire ne garantit pas à lui seul la confidentialité du secret.
+
+## Concurrence native (`std/concurrence.clr`, facultatif)
+
+L'import explicite `importer "std/concurrence.clr"` (non inclus dans `std/std.clr` afin d'éviter de lier `libpthread` dans les programmes mono-fils) fournit des primitives matérielles et des conteneurs sûrs partagés par comptage de références atomique (`partager` / `libérer`). Les opérations atomiques brutes (`Atomique.{charger,stocker,échanger,ajouter,comparer_échanger,barrière,pause}`) exigent un bloc `non_sûr` (`E0270`) et des accents stricts (`E0010`).
+
+| Module | Types et fonctions principaux |
+| --- | --- |
+| `std/concurrence/atomique.clr` | `AtomiqueN64` (`atomique_n64`, `partager`, `charger`, `stocker`, `échanger`, `ajouter`, `soustraire`, `comparer_échanger`, `libérer`), `AtomiqueBool`. |
+| `std/concurrence/verrou.clr` | `Verrou` (`verrou_nouveau`, `partager`, `verrouiller`, `essayer_verrouiller`, `déverrouiller`, `libérer`), `Mutuel[T]` (`mutuel_nouveau`, `mutuel_partager`, `mutuel_lire`, `mutuel_remplacer`, `mutuel_essayer_remplacer` retournant `~T` avec `⏳` si occupé, `mutuel_appliquer`, `mutuel_libérer`). |
+| `std/concurrence/canal.clr` | `Canal[T]` MPMC borné ou non borné (`canal_nouveau`, `canal_borné`, `canal_partager`, `canal_envoyer`, `canal_essayer_envoyer` retournant `tri`, `canal_recevoir`, `canal_essayer_recevoir` retournant `Présent`/`⏳`/`Aucun`, `canal_fermer`, `canal_est_fermé`, `canal_longueur`, `canal_libérer`). |
+| `std/concurrence/fil.clr` | `Fil[R]` (`fil_lancer`, `fil_joindre`, `fil_essayer_joindre` retournant `Présent`/`⏳`/`Aucun`, `fil_céder`), `GroupeAttente` (`groupe_attente_nouveau`, `ajouter`, `terminer`, `attendre`, `partager`, `libérer`), `Barrière` (`barrière_nouvelle`, `attendre`, `partager`, `libérer`). |
+
+Sous-couche système : `std/os/{macos,linux,android,freebsd,netbsd,openbsd}/fil.clr` (`pthread`, `sched_yield`) et `std/os/windows/fil.clr` (`CreateThread`, `SRWLOCK`, `CONDITION_VARIABLE`).
 
 ## Vérifications supplémentaires
 

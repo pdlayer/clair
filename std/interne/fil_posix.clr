@@ -1,0 +1,105 @@
+externe "C" {
+    fonc std_fil_calloc(n: n64, taille: n64) : Adresse comme "calloc"
+    fonc std_fil_free(p: Adresse) comme "free"
+}
+
+externe "C" depuis "pthread" {
+    fonc std_pthread_create(tid: PtrMut[n64], attr: Adresse, start: Adresse, arg: Adresse) : e32 comme "pthread_create"
+    fonc std_pthread_join(tid: n64, retval: Adresse) : e32 comme "pthread_join"
+    fonc std_sched_yield() : e32 comme "sched_yield"
+    fonc std_pthread_mutex_init(m: Adresse, attr: Adresse) : e32 comme "pthread_mutex_init"
+    fonc std_pthread_mutex_destroy(m: Adresse) : e32 comme "pthread_mutex_destroy"
+    fonc std_pthread_mutex_lock(m: Adresse) : e32 comme "pthread_mutex_lock"
+    fonc std_pthread_mutex_trylock(m: Adresse) : e32 comme "pthread_mutex_trylock"
+    fonc std_pthread_mutex_unlock(m: Adresse) : e32 comme "pthread_mutex_unlock"
+    fonc std_pthread_cond_init(c: Adresse, attr: Adresse) : e32 comme "pthread_cond_init"
+    fonc std_pthread_cond_destroy(c: Adresse) : e32 comme "pthread_cond_destroy"
+    fonc std_pthread_cond_wait(c: Adresse, m: Adresse) : e32 comme "pthread_cond_wait"
+    fonc std_pthread_cond_signal(c: Adresse) : e32 comme "pthread_cond_signal"
+    fonc std_pthread_cond_broadcast(c: Adresse) : e32 comme "pthread_cond_broadcast"
+}
+
+fonc std_os_fil_lancer(trampoline: Adresse, ctx: Adresse) : ~Adresse {
+    var tid: n64 = 0
+    fixe rc = non_sûr {
+        std_pthread_create(PtrMut.depuis(mut tid), Adresse.nulle(), trampoline, ctx)
+    }
+    si rc != 0 { rendre Aucun }
+    Présent(non_sûr { Adresse.depuis_entier(tid) })
+}
+
+fonc std_os_fil_joindre(h: Adresse) : bool {
+    fixe rc = non_sûr { std_pthread_join(h.comme_entier(), Adresse.nulle()) }
+    rc == 0
+}
+
+fonc std_os_fil_ceder() {
+    fixe _ = non_sûr { std_sched_yield() }
+}
+
+fonc std_os_verrou_creer() : Adresse {
+    non_sûr {
+        fixe p = std_fil_calloc(1, 128)
+        si p.est_nulle() { panique("allocation de verrou échouée") }
+        si std_pthread_mutex_init(p, Adresse.nulle()) != 0 {
+            std_fil_free(p)
+            panique("initialisation de verrou échouée")
+        }
+        p
+    }
+}
+
+fonc std_os_verrou_verrouiller(m: Adresse) {
+    fixe _ = non_sûr { std_pthread_mutex_lock(m) }
+}
+
+fonc std_os_verrou_essayer(m: Adresse) : bool {
+    fixe rc = non_sûr { std_pthread_mutex_trylock(m) }
+    rc == 0
+}
+
+fonc std_os_verrou_deverrouiller(m: Adresse) {
+    fixe _ = non_sûr { std_pthread_mutex_unlock(m) }
+}
+
+fonc std_os_verrou_detruire(m: Adresse) {
+    non_sûr {
+        si non m.est_nulle() {
+            fixe _ = std_pthread_mutex_destroy(m)
+            std_fil_free(m)
+        }
+    }
+}
+
+fonc std_os_cond_creer() : Adresse {
+    non_sûr {
+        fixe p = std_fil_calloc(1, 128)
+        si p.est_nulle() { panique("allocation de condition échouée") }
+        si std_pthread_cond_init(p, Adresse.nulle()) != 0 {
+            std_fil_free(p)
+            panique("initialisation de condition échouée")
+        }
+        p
+    }
+}
+
+fonc std_os_cond_attendre(c: Adresse, m: Adresse) {
+    fixe _ = non_sûr { std_pthread_cond_wait(c, m) }
+}
+
+fonc std_os_cond_signaler(c: Adresse) {
+    fixe _ = non_sûr { std_pthread_cond_signal(c) }
+}
+
+fonc std_os_cond_diffuser(c: Adresse) {
+    fixe _ = non_sûr { std_pthread_cond_broadcast(c) }
+}
+
+fonc std_os_cond_detruire(c: Adresse) {
+    non_sûr {
+        si non c.est_nulle() {
+            fixe _ = std_pthread_cond_destroy(c)
+            std_fil_free(c)
+        }
+    }
+}

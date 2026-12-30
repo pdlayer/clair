@@ -1,0 +1,296 @@
+((( Canal multi-producteurs / multi-consommateurs borné ou non borné avec `⏳`. )))
+
+importer "std/concurrence/verrou.clr"
+
+((( En-tête interne d'un canal (offsets octets) :
+    0  mutex      (Adresse)
+    8  non_vide   (Adresse)
+    16 non_plein  (Adresse)
+    24 tampon     (Adresse)
+    32 cap        (n64)
+    40 tete       (n64)
+    48 len        (n64)
+    56 borne      (n64 : 1 = borné, 0 = non borné)
+    64 ferme      (n64 : 1 = fermé, 0 = ouvert)
+    72 refs       (n64) )))
+copie forme Canal[T] {
+    etat: Adresse
+}
+
+fonc std_canal_lire_u64(base: Adresse, off: n64) : n64 {
+    non_sûr {
+        fixe p: PtrMut[n64] = base.décaler_octets(off) comme PtrMut[n64]
+        p.lire()
+    }
+}
+
+fonc std_canal_ecrire_u64(base: Adresse, off: n64, val: n64) {
+    non_sûr {
+        fixe p: PtrMut[n64] = base.décaler_octets(off) comme PtrMut[n64]
+        p.écrire(val)
+    }
+}
+
+fonc std_canal_creer[T](cap_init: n64, est_borne: bool) : Canal[T] {
+    non_sûr {
+        fixe cap: n64 = si cap_init == 0 { 1 } sinon { cap_init }
+        fixe esz = taille_de(T)
+        fixe esz_eff: n64 = si esz == 0 { 1 } sinon { esz }
+        fixe st = std_fil_calloc(1, 80)
+        si st.est_nulle() { panique("allocation de Canal échouée") }
+        fixe buf = std_fil_calloc(cap, esz_eff)
+        si buf.est_nulle() {
+            std_fil_free(st)
+            panique("allocation du tampon de Canal échouée")
+        }
+        std_canal_ecrire_u64(st, 0, std_os_verrou_creer().comme_entier())
+        std_canal_ecrire_u64(st, 8, std_os_cond_creer().comme_entier())
+        std_canal_ecrire_u64(st, 16, std_os_cond_creer().comme_entier())
+        std_canal_ecrire_u64(st, 24, buf.comme_entier())
+        std_canal_ecrire_u64(st, 32, cap)
+        std_canal_ecrire_u64(st, 40, 0)
+        std_canal_ecrire_u64(st, 48, 0)
+        std_canal_ecrire_u64(st, 56, si est_borne { 1 } sinon { 0 })
+        std_canal_ecrire_u64(st, 64, 0)
+        fixe pr: PtrMut[n64] = st.décaler_octets(72) comme PtrMut[n64]
+        Atomique.stocker(pr, 1)
+        Canal[T](etat: st)
+    }
+}
+
+((( Crée un canal non borné à croissance dynamique. )))
+fonc canal_nouveau[T]() : Canal[T] {
+    std_canal_creer[T](16, ❌)
+}
+
+((( Crée un canal borné de capacité `cap` (>= 1). )))
+fonc canal_borné[T](cap: n64) : Canal[T] {
+    std_canal_creer[T](cap, ✅)
+}
+
+fonc canal_partager[T](c: Canal[T]) : Canal[T] {
+    non_sûr {
+        fixe pr: PtrMut[n64] = c.etat.décaler_octets(72) comme PtrMut[n64]
+        fixe _ = Atomique.ajouter(pr, 1)
+    }
+    Canal[T](etat: c.etat)
+}
+
+fonc std_canal_agrandir[T](st: Adresse) {
+    non_sûr {
+        fixe buf = Adresse.depuis_entier(std_canal_lire_u64(st, 24))
+        fixe cap = std_canal_lire_u64(st, 32)
+        fixe tete = std_canal_lire_u64(st, 40)
+        fixe len = std_canal_lire_u64(st, 48)
+        fixe nouv_cap = cap * 2
+        fixe esz = taille_de(T)
+        fixe esz_eff: n64 = si esz == 0 { 1 } sinon { esz }
+        fixe nouv_buf = std_fil_calloc(nouv_cap, esz_eff)
+        si nouv_buf.est_nulle() { panique("réallocation du tampon de Canal échouée") }
+        pour i dans 0..len {
+            fixe src_idx = (tete + i) % cap
+            fixe psrc: PtrMut[T] = buf.décaler_octets(src_idx * esz_eff) comme PtrMut[T]
+            fixe pdst: PtrMut[T] = nouv_buf.décaler_octets(i * esz_eff) comme PtrMut[T]
+            fixe elem: T = psrc.lire_prendre()
+            pdst.écrire_déplacer(elem)
+        }
+        std_fil_free(buf)
+        std_canal_ecrire_u64(st, 24, nouv_buf.comme_entier())
+        std_canal_ecrire_u64(st, 32, nouv_cap)
+        std_canal_ecrire_u64(st, 40, 0)
+    }
+}
+
+((( Envoie `val` dans le canal. Renvoie `faux` si le canal est fermé (et détruit `val`). )))
+fonc canal_envoyer[T](c: Canal[T], prendre val: T) : bool {
+    fixe st = c.etat
+    fixe mu = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 0)) }
+    fixe cv_vide = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 8)) }
+    fixe cv_plein = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 16)) }
+    std_os_verrou_verrouiller(mu)
+    tant std_canal_lire_u64(st, 64) == 0 et std_canal_lire_u64(st, 56) != 0 et std_canal_lire_u64(st, 48) >= std_canal_lire_u64(st, 32) {
+        std_os_cond_attendre(cv_plein, mu)
+    }
+    si std_canal_lire_u64(st, 64) != 0 {
+        std_os_verrou_deverrouiller(mu)
+        rendre ❌
+    }
+    si std_canal_lire_u64(st, 56) == 0 et std_canal_lire_u64(st, 48) >= std_canal_lire_u64(st, 32) {
+        std_canal_agrandir[T](st)
+    }
+    non_sûr {
+        fixe buf = Adresse.depuis_entier(std_canal_lire_u64(st, 24))
+        fixe cap = std_canal_lire_u64(st, 32)
+        fixe tete = std_canal_lire_u64(st, 40)
+        fixe len = std_canal_lire_u64(st, 48)
+        fixe queue = (tete + len) % cap
+        fixe esz = taille_de(T)
+        fixe esz_eff: n64 = si esz == 0 { 1 } sinon { esz }
+        fixe pdst: PtrMut[T] = buf.décaler_octets(queue * esz_eff) comme PtrMut[T]
+        pdst.écrire_déplacer(val)
+        std_canal_ecrire_u64(st, 48, len + 1)
+    }
+    std_os_cond_signaler(cv_vide)
+    std_os_verrou_deverrouiller(mu)
+    ✅
+}
+
+((( Tente d'envoyer sans bloquer : `✅` envoyé, `❓` plein et ouvert, `❌` fermé. )))
+fonc canal_essayer_envoyer[T](c: Canal[T], prendre val: T) : tri {
+    fixe st = c.etat
+    fixe mu = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 0)) }
+    fixe cv_vide = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 8)) }
+    si non std_os_verrou_essayer(mu) {
+        rendre ❓
+    }
+    si std_canal_lire_u64(st, 64) != 0 {
+        std_os_verrou_deverrouiller(mu)
+        rendre ❌
+    }
+    si std_canal_lire_u64(st, 56) != 0 et std_canal_lire_u64(st, 48) >= std_canal_lire_u64(st, 32) {
+        std_os_verrou_deverrouiller(mu)
+        rendre ❓
+    }
+    si std_canal_lire_u64(st, 56) == 0 et std_canal_lire_u64(st, 48) >= std_canal_lire_u64(st, 32) {
+        std_canal_agrandir[T](st)
+    }
+    non_sûr {
+        fixe buf = Adresse.depuis_entier(std_canal_lire_u64(st, 24))
+        fixe cap = std_canal_lire_u64(st, 32)
+        fixe tete = std_canal_lire_u64(st, 40)
+        fixe len = std_canal_lire_u64(st, 48)
+        fixe queue = (tete + len) % cap
+        fixe esz = taille_de(T)
+        fixe esz_eff: n64 = si esz == 0 { 1 } sinon { esz }
+        fixe pdst: PtrMut[T] = buf.décaler_octets(queue * esz_eff) comme PtrMut[T]
+        pdst.écrire_déplacer(val)
+        std_canal_ecrire_u64(st, 48, len + 1)
+    }
+    std_os_cond_signaler(cv_vide)
+    std_os_verrou_deverrouiller(mu)
+    ✅
+}
+
+((( Reçoit la prochaine valeur ou `Aucun` si le canal est fermé et vide. )))
+fonc canal_recevoir[T](c: Canal[T]) : ~T {
+    fixe st = c.etat
+    fixe mu = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 0)) }
+    fixe cv_vide = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 8)) }
+    fixe cv_plein = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 16)) }
+    std_os_verrou_verrouiller(mu)
+    tant std_canal_lire_u64(st, 48) == 0 et std_canal_lire_u64(st, 64) == 0 {
+        std_os_cond_attendre(cv_vide, mu)
+    }
+    si std_canal_lire_u64(st, 48) == 0 {
+        std_os_verrou_deverrouiller(mu)
+        rendre Aucun
+    }
+    fixe elem: T = non_sûr {
+        fixe buf = Adresse.depuis_entier(std_canal_lire_u64(st, 24))
+        fixe cap = std_canal_lire_u64(st, 32)
+        fixe tete = std_canal_lire_u64(st, 40)
+        fixe len = std_canal_lire_u64(st, 48)
+        fixe esz = taille_de(T)
+        fixe esz_eff: n64 = si esz == 0 { 1 } sinon { esz }
+        fixe psrc: PtrMut[T] = buf.décaler_octets(tete * esz_eff) comme PtrMut[T]
+        fixe v: T = psrc.lire_prendre()
+        std_canal_ecrire_u64(st, 40, (tete + 1) % cap)
+        std_canal_ecrire_u64(st, 48, len - 1)
+        v
+    }
+    std_os_cond_signaler(cv_plein)
+    std_os_verrou_deverrouiller(mu)
+    Présent(elem)
+}
+
+((( Reçoit sans bloquer : `Présent(v)`, `⏳` si vide et ouvert (ou verrou occupé), `Aucun` si fermé et vide. )))
+fonc canal_essayer_recevoir[T](c: Canal[T]) : ~T {
+    fixe st = c.etat
+    fixe mu = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 0)) }
+    fixe cv_plein = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 16)) }
+    si non std_os_verrou_essayer(mu) {
+        rendre ⏳
+    }
+    si std_canal_lire_u64(st, 48) == 0 {
+        fixe est_ferme = std_canal_lire_u64(st, 64) != 0
+        std_os_verrou_deverrouiller(mu)
+        si est_ferme { rendre Aucun }
+        rendre ⏳
+    }
+    fixe elem: T = non_sûr {
+        fixe buf = Adresse.depuis_entier(std_canal_lire_u64(st, 24))
+        fixe cap = std_canal_lire_u64(st, 32)
+        fixe tete = std_canal_lire_u64(st, 40)
+        fixe len = std_canal_lire_u64(st, 48)
+        fixe esz = taille_de(T)
+        fixe esz_eff: n64 = si esz == 0 { 1 } sinon { esz }
+        fixe psrc: PtrMut[T] = buf.décaler_octets(tete * esz_eff) comme PtrMut[T]
+        fixe v: T = psrc.lire_prendre()
+        std_canal_ecrire_u64(st, 40, (tete + 1) % cap)
+        std_canal_ecrire_u64(st, 48, len - 1)
+        v
+    }
+    std_os_cond_signaler(cv_plein)
+    std_os_verrou_deverrouiller(mu)
+    Présent(elem)
+}
+
+fonc canal_fermer[T](c: Canal[T]) {
+    fixe st = c.etat
+    fixe mu = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 0)) }
+    fixe cv_vide = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 8)) }
+    fixe cv_plein = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 16)) }
+    std_os_verrou_verrouiller(mu)
+    std_canal_ecrire_u64(st, 64, 1)
+    std_os_cond_diffuser(cv_vide)
+    std_os_cond_diffuser(cv_plein)
+    std_os_verrou_deverrouiller(mu)
+}
+
+fonc canal_est_fermé[T](c: Canal[T]) : bool {
+    fixe st = c.etat
+    fixe mu = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 0)) }
+    std_os_verrou_verrouiller(mu)
+    fixe res = std_canal_lire_u64(st, 64) != 0
+    std_os_verrou_deverrouiller(mu)
+    res
+}
+
+fonc canal_longueur[T](c: Canal[T]) : n64 {
+    fixe st = c.etat
+    fixe mu = non_sûr { Adresse.depuis_entier(std_canal_lire_u64(st, 0)) }
+    std_os_verrou_verrouiller(mu)
+    fixe res = std_canal_lire_u64(st, 48)
+    std_os_verrou_deverrouiller(mu)
+    res
+}
+
+((( Libère la référence détenue ; vide et libère le canal au dernier détenteur. )))
+fonc canal_libérer[T](c: Canal[T]) {
+    fixe st = c.etat
+    non_sûr {
+        si st.est_nulle() { rendre }
+        fixe pr: PtrMut[n64] = st.décaler_octets(72) comme PtrMut[n64]
+        si Atomique.ajouter(pr, 0xFFFFFFFFFFFFFFFF) == 1 {
+            fixe mu = Adresse.depuis_entier(std_canal_lire_u64(st, 0))
+            fixe cv_vide = Adresse.depuis_entier(std_canal_lire_u64(st, 8))
+            fixe cv_plein = Adresse.depuis_entier(std_canal_lire_u64(st, 16))
+            fixe buf = Adresse.depuis_entier(std_canal_lire_u64(st, 24))
+            fixe cap = std_canal_lire_u64(st, 32)
+            fixe tete = std_canal_lire_u64(st, 40)
+            fixe len = std_canal_lire_u64(st, 48)
+            fixe esz = taille_de(T)
+            fixe esz_eff: n64 = si esz == 0 { 1 } sinon { esz }
+            pour i dans 0..len {
+                fixe idx = (tete + i) % cap
+                fixe psrc: PtrMut[T] = buf.décaler_octets(idx * esz_eff) comme PtrMut[T]
+                fixe _: T = psrc.lire_prendre()
+            }
+            std_fil_free(buf)
+            std_os_cond_detruire(cv_vide)
+            std_os_cond_detruire(cv_plein)
+            std_os_verrou_detruire(mu)
+            std_fil_free(st)
+        }
+    }
+}

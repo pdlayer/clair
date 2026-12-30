@@ -1,0 +1,7 @@
+fonc principal() : e64 {
+    var x: n64 = 0
+    non_sûr {
+        fixe _ = Atomique.echanger(PtrMut.depuis(mut x), 1)
+    }
+    0
+}

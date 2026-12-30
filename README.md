@@ -137,7 +137,7 @@ L'aide CLI s'affiche sans arguments (`./build/s3/clair`).
 
 Importer la [bibliothèque standard](std/README.md) avec `importer "std/std.clr"` ou choisir les modules utiles.
 
-Les modules sont classés par domaine : [texte](std/texte/), [fichiers](std/fichiers/), [système](std/systeme/), [données](std/donnees/), [réseau](std/reseau/), [calcul](std/calcul/) et [sécurité](std/securite/). Par exemple, `importer "std/fichiers/chemin.clr"` charge les opérations de chemin POSIX et Windows. Les anciens imports plats comme `std/chemin.clr` restent compatibles. La liaison à zlib (`std/donnees/zlib.clr`) reste facultative.
+Les modules sont classés par domaine : [texte](std/texte/), [fichiers](std/fichiers/), [système](std/systeme/), [données](std/donnees/), [réseau](std/reseau/), [calcul](std/calcul/), [sécurité](std/securite/) et [concurrence](std/concurrence/). Par exemple, `importer "std/fichiers/chemin.clr"` charge les opérations de chemin POSIX et Windows. Les anciens imports plats comme `std/chemin.clr` restent compatibles. La liaison à zlib (`std/donnees/zlib.clr`) et la concurrence native (`std/concurrence.clr` : `AtomiqueN64`, `Verrou`, `Mutuel[T]`, `Canal[T]` avec sémantique ternaire `⏳`, `Fil[R]`, `GroupeAttente`, `Barrière`) restent facultatives afin de ne pas alourdir les binaires mono-fils.
 
 Garder le dossier `std` à côté de l’exécutable Clair ou passer `--std <dossier>` à `compiler` et `vérifier` (avec `build/s3/clair`, utiliser `--std std` depuis la racine). Dans un import, `{os}` est remplacé par `macos`, `linux`, `android`, `freebsd`, `netbsd`, `openbsd` ou `windows` selon la cible. Par exemple, `importer "std/os/{os}/materiel.clr"` charge uniquement l'implémentation correspondant à `--cible`.
 

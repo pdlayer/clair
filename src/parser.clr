@@ -584,6 +584,9 @@ fonc peut_commencer_args_type(ceci: Parseur) : bool {
     si prof != 0 ou non premier_vu { rendre ❌ }
     si i >= n { rendre ❌ }
     fixe apres = ceci.tokens[i].kind
+    si a_virgule {
+        rendre ✅
+    }
     si apres != TokKind.ParenG et apres != TokKind.Point {
         rendre ❌
     }

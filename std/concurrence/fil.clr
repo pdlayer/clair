@@ -1,0 +1,270 @@
+((( Fils natifs, groupe d'attente et barrière de synchronisation. )))
+
+importer "std/concurrence/verrou.clr"
+
+erreur ErreurFil {
+    CreationImpossible
+    DejaJoint
+    JointureEchouee
+}
+
+((( Poignée sur un fil natif produisant une valeur de type `R`. )))
+copie forme Fil[R] {
+    handle: Adresse
+    tache: Adresse
+    res_ptr: Adresse
+    fini: Adresse
+    joint: bool
+}
+
+fonc std_fil_executer[A, R](ctx: Adresse) : n64 {
+    non_sûr {
+        fixe pf: PtrMut[fonc(prendre A) : R] = ctx.décaler_octets(16) comme PtrMut[fonc(prendre A) : R]
+        fixe pa_addr: PtrMut[n64] = ctx.décaler_octets(24) comme PtrMut[n64]
+        fixe pr_addr: PtrMut[n64] = ctx.décaler_octets(32) comme PtrMut[n64]
+        fixe pfini: PtrMut[n64] = ctx.décaler_octets(40) comme PtrMut[n64]
+        fixe pa: PtrMut[A] = Adresse.depuis_entier(pa_addr.lire()) comme PtrMut[A]
+        fixe pr: PtrMut[R] = Adresse.depuis_entier(pr_addr.lire()) comme PtrMut[R]
+        fixe f: fonc(prendre A) : R = pf.lire()
+        fixe arg: A = pa.lire_prendre()
+        fixe res: R = f(prendre arg)
+        pr.écrire_déplacer(res)
+        std_fil_free(Adresse.depuis_entier(pa_addr.lire()))
+        Atomique.stocker(pfini, 1)
+    }
+    0
+}
+
+((( Lance un nouveau fil exécutant `f(arg)`. )))
+fonc fil_lancer[A, R](f: fonc(prendre A) : R, prendre arg: A) : ErreurFil!Fil[R] {
+    non_sûr {
+        fixe sz_a = taille_de(A)
+        fixe sz_a_eff: n64 = si sz_a == 0 { 1 } sinon { sz_a }
+        fixe sz_r = taille_de(R)
+        fixe sz_r_eff: n64 = si sz_r == 0 { 1 } sinon { sz_r }
+        fixe ctx = std_fil_calloc(1, 64)
+        fixe ap = std_fil_calloc(1, sz_a_eff)
+        fixe rp = std_fil_calloc(1, sz_r_eff)
+        si ctx.est_nulle() ou ap.est_nulle() ou rp.est_nulle() {
+            si non ctx.est_nulle() { std_fil_free(ctx) }
+            si non ap.est_nulle() { std_fil_free(ap) }
+            si non rp.est_nulle() { std_fil_free(rp) }
+            ⚠️ ErreurFil.CreationImpossible
+        }
+        fixe pw: PtrMut[n64] = ctx comme PtrMut[n64]
+        fixe pself: PtrMut[n64] = ctx.décaler_octets(8) comme PtrMut[n64]
+        fixe pf: PtrMut[fonc(prendre A) : R] = ctx.décaler_octets(16) comme PtrMut[fonc(prendre A) : R]
+        fixe pa_addr: PtrMut[n64] = ctx.décaler_octets(24) comme PtrMut[n64]
+        fixe pr_addr: PtrMut[n64] = ctx.décaler_octets(32) comme PtrMut[n64]
+        fixe pfini: PtrMut[n64] = ctx.décaler_octets(40) comme PtrMut[n64]
+        fixe pa: PtrMut[A] = ap comme PtrMut[A]
+        pa.écrire_déplacer(arg)
+        pw.écrire(Adresse.depuis_fonction(std_fil_executer[A, R]).comme_entier())
+        pself.écrire(ctx.comme_entier())
+        pf.écrire(f)
+        pa_addr.écrire(ap.comme_entier())
+        pr_addr.écrire(rp.comme_entier())
+        Atomique.stocker(pfini, 0)
+        selon std_os_fil_lancer(Sys.trampoline_fil(), ctx) {
+            Présent(h) -> {
+                rendre Fil[R](
+                    handle: h,
+                    tache: ctx,
+                    res_ptr: rp,
+                    fini: ctx.décaler_octets(40),
+                    joint: ❌
+                )
+            }
+            _ -> {
+                fixe _: A = pa.lire_prendre()
+                std_fil_free(ap)
+                std_fil_free(rp)
+                std_fil_free(ctx)
+                ⚠️ ErreurFil.CreationImpossible
+            }
+        }
+    }
+}
+
+((( Attend la fin du fil et récupère son résultat. )))
+fonc fil_joindre[R](mut fil: Fil[R]) : ErreurFil!R {
+    si fil.joint { ⚠️ ErreurFil.DejaJoint }
+    fil.joint = ✅
+    si non std_os_fil_joindre(fil.handle) {
+        ⚠️ ErreurFil.JointureEchouee
+    }
+    fixe res: R = non_sûr {
+        fixe pr: PtrMut[R] = fil.res_ptr comme PtrMut[R]
+        fixe r: R = pr.lire_prendre()
+        std_fil_free(fil.res_ptr)
+        std_fil_free(fil.tache)
+        r
+    }
+    res
+}
+
+((( Tente de joindre sans bloquer : `Présent(r)` si terminé, `⏳` si actif, `Aucun` si déjà joint. )))
+fonc fil_essayer_joindre[R](mut fil: Fil[R]) : ~R {
+    si fil.joint { rendre Aucun }
+    fixe est_fini = non_sûr {
+        fixe pfini: PtrMut[n64] = fil.fini comme PtrMut[n64]
+        Atomique.charger(pfini) != 0
+    }
+    si non est_fini { rendre ⏳ }
+    fixe r = fil_joindre(mut fil) attraper _ { rendre Aucun }
+    Présent(r)
+}
+
+((( Cède volontairement le processeur à un autre fil prêt. )))
+fonc fil_céder() {
+    std_os_fil_ceder()
+}
+
+((( Compteur de synchronisation permettant d'attendre la fin de `n` tâches. )))
+copie forme GroupeAttente {
+    etat: Adresse
+}
+
+fonc std_ga_u64(base: Adresse, off: n64) : n64 {
+    non_sûr {
+        fixe p: PtrMut[n64] = base.décaler_octets(off) comme PtrMut[n64]
+        p.lire()
+    }
+}
+
+fonc std_ga_ecrire_u64(base: Adresse, off: n64, val: n64) {
+    non_sûr {
+        fixe p: PtrMut[n64] = base.décaler_octets(off) comme PtrMut[n64]
+        p.écrire(val)
+    }
+}
+
+fonc groupe_attente_nouveau() : GroupeAttente {
+    non_sûr {
+        fixe st = std_fil_calloc(1, 32)
+        si st.est_nulle() { panique("allocation de GroupeAttente échouée") }
+        std_ga_ecrire_u64(st, 0, std_os_verrou_creer().comme_entier())
+        std_ga_ecrire_u64(st, 8, std_os_cond_creer().comme_entier())
+        std_ga_ecrire_u64(st, 16, 0)
+        fixe pr: PtrMut[n64] = st.décaler_octets(24) comme PtrMut[n64]
+        Atomique.stocker(pr, 1)
+        GroupeAttente(etat: st)
+    }
+}
+
+fonc partager(ceci: GroupeAttente) : GroupeAttente {
+    non_sûr {
+        fixe pr: PtrMut[n64] = ceci.etat.décaler_octets(24) comme PtrMut[n64]
+        fixe _ = Atomique.ajouter(pr, 1)
+    }
+    GroupeAttente(etat: ceci.etat)
+}
+
+fonc ajouter(ceci: GroupeAttente, delta: n64) {
+    fixe mu = non_sûr { Adresse.depuis_entier(std_ga_u64(ceci.etat, 0)) }
+    std_os_verrou_verrouiller(mu)
+    std_ga_ecrire_u64(ceci.etat, 16, std_ga_u64(ceci.etat, 16) + delta)
+    std_os_verrou_deverrouiller(mu)
+}
+
+fonc terminer(ceci: GroupeAttente) {
+    fixe mu = non_sûr { Adresse.depuis_entier(std_ga_u64(ceci.etat, 0)) }
+    fixe cv = non_sûr { Adresse.depuis_entier(std_ga_u64(ceci.etat, 8)) }
+    std_os_verrou_verrouiller(mu)
+    fixe rest = std_ga_u64(ceci.etat, 16)
+    si rest == 0 {
+        std_os_verrou_deverrouiller(mu)
+        panique("GroupeAttente.terminer() appelé plus de fois que ajouter()")
+    }
+    std_ga_ecrire_u64(ceci.etat, 16, rest - 1)
+    si rest == 1 {
+        std_os_cond_diffuser(cv)
+    }
+    std_os_verrou_deverrouiller(mu)
+}
+
+fonc attendre(ceci: GroupeAttente) {
+    fixe mu = non_sûr { Adresse.depuis_entier(std_ga_u64(ceci.etat, 0)) }
+    fixe cv = non_sûr { Adresse.depuis_entier(std_ga_u64(ceci.etat, 8)) }
+    std_os_verrou_verrouiller(mu)
+    tant std_ga_u64(ceci.etat, 16) > 0 {
+        std_os_cond_attendre(cv, mu)
+    }
+    std_os_verrou_deverrouiller(mu)
+}
+
+fonc libérer(ceci: GroupeAttente) {
+    non_sûr {
+        si ceci.etat.est_nulle() { rendre }
+        fixe pr: PtrMut[n64] = ceci.etat.décaler_octets(24) comme PtrMut[n64]
+        si Atomique.ajouter(pr, 0xFFFFFFFFFFFFFFFF) == 1 {
+            std_os_cond_detruire(Adresse.depuis_entier(std_ga_u64(ceci.etat, 8)))
+            std_os_verrou_detruire(Adresse.depuis_entier(std_ga_u64(ceci.etat, 0)))
+            std_fil_free(ceci.etat)
+        }
+    }
+}
+
+((( Barrière réutilisable synchronisant exactement `n` fils. )))
+copie forme Barrière {
+    etat: Adresse
+}
+
+fonc barrière_nouvelle(n: n64) : Barrière {
+    si n == 0 { panique("Barrière exige au moins 1 fil") }
+    non_sûr {
+        fixe st = std_fil_calloc(1, 48)
+        si st.est_nulle() { panique("allocation de Barrière échouée") }
+        std_ga_ecrire_u64(st, 0, std_os_verrou_creer().comme_entier())
+        std_ga_ecrire_u64(st, 8, std_os_cond_creer().comme_entier())
+        std_ga_ecrire_u64(st, 16, n)
+        std_ga_ecrire_u64(st, 24, 0)
+        std_ga_ecrire_u64(st, 32, 0)
+        fixe pr: PtrMut[n64] = st.décaler_octets(40) comme PtrMut[n64]
+        Atomique.stocker(pr, 1)
+        Barrière(etat: st)
+    }
+}
+
+fonc partager(ceci: Barrière) : Barrière {
+    non_sûr {
+        fixe pr: PtrMut[n64] = ceci.etat.décaler_octets(40) comme PtrMut[n64]
+        fixe _ = Atomique.ajouter(pr, 1)
+    }
+    Barrière(etat: ceci.etat)
+}
+
+((( Attend tous les fils du cycle ; renvoie `vrai` exactement pour un fil meneur. )))
+fonc attendre(ceci: Barrière) : bool {
+    fixe mu = non_sûr { Adresse.depuis_entier(std_ga_u64(ceci.etat, 0)) }
+    fixe cv = non_sûr { Adresse.depuis_entier(std_ga_u64(ceci.etat, 8)) }
+    std_os_verrou_verrouiller(mu)
+    fixe total = std_ga_u64(ceci.etat, 16)
+    fixe gen = std_ga_u64(ceci.etat, 32)
+    fixe vus = std_ga_u64(ceci.etat, 24) + 1
+    si vus >= total {
+        std_ga_ecrire_u64(ceci.etat, 24, 0)
+        std_ga_ecrire_u64(ceci.etat, 32, gen + 1)
+        std_os_cond_diffuser(cv)
+        std_os_verrou_deverrouiller(mu)
+        rendre ✅
+    }
+    std_ga_ecrire_u64(ceci.etat, 24, vus)
+    tant std_ga_u64(ceci.etat, 32) == gen {
+        std_os_cond_attendre(cv, mu)
+    }
+    std_os_verrou_deverrouiller(mu)
+    ❌
+}
+
+fonc libérer(ceci: Barrière) {
+    non_sûr {
+        si ceci.etat.est_nulle() { rendre }
+        fixe pr: PtrMut[n64] = ceci.etat.décaler_octets(40) comme PtrMut[n64]
+        si Atomique.ajouter(pr, 0xFFFFFFFFFFFFFFFF) == 1 {
+            std_os_cond_detruire(Adresse.depuis_entier(std_ga_u64(ceci.etat, 8)))
+            std_os_verrou_detruire(Adresse.depuis_entier(std_ga_u64(ceci.etat, 0)))
+            std_fil_free(ceci.etat)
+        }
+    }
+}

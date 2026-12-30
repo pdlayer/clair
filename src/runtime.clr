@@ -262,6 +262,10 @@ fonc emettre_main_et_runtime(
     enc.definir_fonction("__clair_alloc")
     enc.push(RBP())
     enc.mov_rr(RBP(), RSP())
+    si verifier_memoire {
+        enc.push(R12())
+        enc.push(R13())
+    }
     fixe l_nz = enc.nouveau_label("alloc_nz")
     enc.test_rr(RDI(), RDI())
     enc.jcc(CC_NE(), l_nz)
@@ -269,10 +273,13 @@ fonc emettre_main_et_runtime(
     enc.definir_label(l_nz)
     emettre_appel_os(mut enc, SYM_MALLOC(), 1)
     si verifier_memoire {
-        enc.lea_rip_data(RCX(), off_alloc)
-        enc.mov_rm64(RDX(), RCX(), 0)
-        enc.add_ri32(RDX(), 1)
-        enc.mov_mr64(RCX(), 0, RDX())
+        enc.mov_rr(R12(), RAX())
+        enc.lea_rip_data(RDI(), off_alloc)
+        enc.mov_ri64(RSI(), 1)
+        enc.call_label("__clair_atomique_ajouter")
+        enc.mov_rr(RAX(), R12())
+        enc.pop(R13())
+        enc.pop(R12())
     }
     enc.pop(RBP())
     enc.ret()
@@ -285,10 +292,15 @@ fonc emettre_main_et_runtime(
     enc.test_rr(RDI(), RDI())
     enc.jcc(CC_E(), l_fn)
     si verifier_memoire {
-        enc.lea_rip_data(RCX(), off_free)
-        enc.mov_rm64(RDX(), RCX(), 0)
-        enc.add_ri32(RDX(), 1)
-        enc.mov_mr64(RCX(), 0, RDX())
+        enc.push(R12())
+        enc.push(R13())
+        enc.mov_rr(R12(), RDI())
+        enc.lea_rip_data(RDI(), off_free)
+        enc.mov_ri64(RSI(), 1)
+        enc.call_label("__clair_atomique_ajouter")
+        enc.mov_rr(RDI(), R12())
+        enc.pop(R13())
+        enc.pop(R12())
     }
     emettre_appel_os(mut enc, SYM_FREE(), 1)
     enc.definir_label(l_fn)
@@ -380,6 +392,9 @@ fonc emettre_main_et_runtime(
     emettre_belnap_helpers(mut enc)
     emettre_flou_helpers(mut enc)
     emettre_octonion_helpers(mut enc)
+
+    ((( 11. Atomiques matérielles et trampoline de fil )))
+    emettre_atomiques_et_fil(mut enc)
 
     RuntimeOffsets(
         off_alloc_count: off_alloc,
@@ -861,10 +876,10 @@ fonc emettre_chaine_helpers(mut enc: Encodeur) {
     enc.definir_label(l_cd_cr)
     enc.mov_rm64(R12(), RDI(), 0)
     enc.sub_ri32(R12(), 8)
-    enc.mov_rm64(RAX(), R12(), 0)
-    enc.sub_ri32(RAX(), 1)
-    enc.mov_mr64(R12(), 0, RAX())
-    enc.test_rr(RAX(), RAX())
+    enc.mov_rr(RDI(), R12())
+    enc.mov_ri64(RSI(), 0xFFFFFFFFFFFFFFFF)
+    enc.call_label("__clair_atomique_ajouter")
+    enc.cmp_ri32(RAX(), 1)
     enc.jcc(CC_NE(), l_cd_fin)
     enc.mov_rr(RDI(), R12())
     enc.call_label("__clair_free")
@@ -911,11 +926,10 @@ fonc emettre_chaine_helpers(mut enc: Encodeur) {
     enc.call_label("__clair_memcpy")
     enc.jmp(l_cg_fin)
     enc.definir_label(l_cg_cr)
-    enc.mov_rm64(RCX(), R13(), 0)
-    enc.sub_ri32(RCX(), 8)
-    enc.mov_rm64(RDX(), RCX(), 0)
-    enc.add_ri32(RDX(), 1)
-    enc.mov_mr64(RCX(), 0, RDX())
+    enc.mov_rm64(RDI(), R13(), 0)
+    enc.sub_ri32(RDI(), 8)
+    enc.mov_ri64(RSI(), 1)
+    enc.call_label("__clair_atomique_ajouter")
     enc.mov_rm64(RAX(), R13(), 0)
     enc.mov_mr64(R12(), 0, RAX())
     enc.mov_rm64(RAX(), R13(), 8)
@@ -983,11 +997,10 @@ fonc emettre_chaine_helpers(mut enc: Encodeur) {
     enc.call_label("__clair_free")
     enc.jmp(l_pc_fin)
     enc.definir_label(l_pc_cr)
-    enc.mov_rm64(RCX(), R13(), 0)
-    enc.sub_ri32(RCX(), 8)
-    enc.mov_rm64(RDX(), RCX(), 0)
-    enc.add_ri32(RDX(), 1)
-    enc.mov_mr64(RCX(), 0, RDX())
+    enc.mov_rm64(RDI(), R13(), 0)
+    enc.sub_ri32(RDI(), 8)
+    enc.mov_ri64(RSI(), 1)
+    enc.call_label("__clair_atomique_ajouter")
     enc.mov_rm64(RAX(), R13(), 0)
     enc.mov_mr64(R12(), 0, RAX())
     enc.mov_rm64(RAX(), R13(), 8)
@@ -2804,4 +2817,152 @@ fonc emettre_octonion_helpers(mut enc: Encodeur) {
     enc.pop(R12())
     enc.pop(RBP())
     enc.ret()
+}
+
+fonc emettre_atomiques_et_fil(mut enc: Encodeur) {
+    ((( __clair_atomique_charger(rdi = ptr) -> rax )))
+    enc.definir_fonction("__clair_atomique_charger")
+    si cible_arm(enc.cible) {
+        enc.code.u32(0xC8DFFC08) ((( ldar x8, [x0] )))
+        enc.ret()
+    } sinon {
+        enc.mov_rm64(RAX(), RDI(), 0)
+        enc.ret()
+    }
+
+    ((( __clair_atomique_stocker(rdi = ptr, rsi = val) )))
+    enc.definir_fonction("__clair_atomique_stocker")
+    si cible_arm(enc.cible) {
+        enc.code.u32(0xC89FFC01) ((( stlr x1, [x0] )))
+        enc.ret()
+    } sinon {
+        enc.mov_rr(RAX(), RSI())
+        enc.code.u8(0x48)
+        enc.code.u8(0x87)
+        enc.code.u8(0x07) ((( xchg [rdi], rax )))
+        enc.ret()
+    }
+
+    ((( __clair_atomique_echanger(rdi = ptr, rsi = val) -> rax )))
+    enc.definir_fonction("__clair_atomique_echanger")
+    si cible_arm(enc.cible) {
+        enc.code.u32(0xC85FFC08) ((( ldaxr x8, [x0] )))
+        enc.code.u32(0xC811FC01) ((( stlxr w17, x1, [x0] )))
+        enc.code.u32(0x35FFFFD1) ((( cbnz w17, -8 )))
+        enc.ret()
+    } sinon {
+        enc.mov_rr(RAX(), RSI())
+        enc.code.u8(0x48)
+        enc.code.u8(0x87)
+        enc.code.u8(0x07) ((( xchg [rdi], rax )))
+        enc.ret()
+    }
+
+    ((( __clair_atomique_ajouter(rdi = ptr, rsi = delta) -> rax = ancienne valeur )))
+    enc.definir_fonction("__clair_atomique_ajouter")
+    si cible_arm(enc.cible) {
+        enc.code.u32(0xC85FFC08) ((( ldaxr x8, [x0] )))
+        enc.code.u32(0x8B010110) ((( add x16, x8, x1 )))
+        enc.code.u32(0xC811FC10) ((( stlxr w17, x16, [x0] )))
+        enc.code.u32(0x35FFFFB1) ((( cbnz w17, -12 )))
+        enc.ret()
+    } sinon {
+        enc.mov_rr(RAX(), RSI())
+        enc.code.u8(0xF0)
+        enc.code.u8(0x48)
+        enc.code.u8(0x0F)
+        enc.code.u8(0xC1)
+        enc.code.u8(0x07) ((( lock xadd [rdi], rax )))
+        enc.ret()
+    }
+
+    ((( __clair_atomique_cas(rdi = ptr, rsi = attendu, rdx = nouveau) -> rax = 1/0 )))
+    enc.definir_fonction("__clair_atomique_cas")
+    si cible_arm(enc.cible) {
+        enc.code.u32(0xC85FFC10) ((( ldaxr x16, [x0] )))
+        enc.code.u32(0xEB01021F) ((( cmp x16, x1 )))
+        enc.code.u32(0x540000A1) ((( b.ne +20 (fail) )))
+        enc.code.u32(0xC811FC02) ((( stlxr w17, x2, [x0] )))
+        enc.code.u32(0x35FFFF91) ((( cbnz w17, -16 (loop) )))
+        enc.code.u32(0xD2800028) ((( movz x8, #1 )))
+        enc.code.u32(0x14000003) ((( b +12 (done) )))
+        enc.code.u32(0xD5033F5F) ((( clrex )))
+        enc.code.u32(0xD2800008) ((( movz x8, #0 )))
+        enc.ret()
+    } sinon {
+        enc.mov_rr(RAX(), RSI())
+        enc.code.u8(0xF0)
+        enc.code.u8(0x48)
+        enc.code.u8(0x0F)
+        enc.code.u8(0xB1)
+        enc.code.u8(0x17) ((( lock cmpxchg [rdi], rdx )))
+        enc.code.u8(0x0F)
+        enc.code.u8(0x94)
+        enc.code.u8(0xC0) ((( sete al )))
+        enc.code.u8(0x48)
+        enc.code.u8(0x0F)
+        enc.code.u8(0xB6)
+        enc.code.u8(0xC0) ((( movzx rax, al )))
+        enc.ret()
+    }
+
+    ((( __clair_atomique_barriere() )))
+    enc.definir_fonction("__clair_atomique_barriere")
+    si cible_arm(enc.cible) {
+        enc.code.u32(0xD5033BBF) ((( dmb ish )))
+        enc.ret()
+    } sinon {
+        enc.code.u8(0x0F)
+        enc.code.u8(0xAE)
+        enc.code.u8(0xF0) ((( mfence )))
+        enc.ret()
+    }
+
+    ((( __clair_atomique_pause() )))
+    enc.definir_fonction("__clair_atomique_pause")
+    si cible_arm(enc.cible) {
+        enc.code.u32(0xD503203F) ((( yield )))
+        enc.ret()
+    } sinon {
+        enc.code.u8(0xF3)
+        enc.code.u8(0x90) ((( pause )))
+        enc.ret()
+    }
+
+    ((( __clair_fil_trampoline(c_arg = *{ fn_addr, arg_addr }) -> 0 )))
+    enc.definir_fonction("__clair_fil_trampoline")
+    si cible_arm(enc.cible) {
+        enc.push(RBP())
+        enc.mov_rr(RBP(), RSP())
+        enc.code.u32(0xF9400010) ((( ldr x16, [x0] )))
+        enc.code.u32(0xF9400400) ((( ldr x0, [x0, #8] )))
+        enc.code.u32(0xD63F0200) ((( blr x16 )))
+        enc.code.u32(0xD2800008) ((( movz x8, #0 )))
+        enc.pop(RBP())
+        enc.ret()
+    } sinon si enc.cible == Cible.WindowsX64 {
+        enc.push(RBP())
+        enc.mov_rr(RBP(), RSP())
+        enc.push(RDI())
+        enc.push(RSI())
+        enc.sub_ri32(RSP(), 32)
+        enc.mov_rm64(RAX(), RCX(), 0)
+        enc.mov_rm64(RDI(), RCX(), 8)
+        enc.call_reg(RAX())
+        enc.xor_rr(RAX(), RAX())
+        enc.add_ri32(RSP(), 32)
+        enc.pop(RSI())
+        enc.pop(RDI())
+        enc.pop(RBP())
+        enc.ret()
+    } sinon {
+        enc.push(RBP())
+        enc.mov_rr(RBP(), RSP())
+        enc.mov_rm64(RAX(), RDI(), 0)
+        enc.mov_rm64(RDI(), RDI(), 8)
+        enc.call_reg(RAX())
+        enc.xor_rr(RAX(), RAX())
+        enc.pop(RBP())
+        enc.ret()
+    }
 }

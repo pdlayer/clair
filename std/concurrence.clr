@@ -1,0 +1,4 @@
+importer "std/concurrence/atomique.clr"
+importer "std/concurrence/verrou.clr"
+importer "std/concurrence/canal.clr"
+importer "std/concurrence/fil.clr"

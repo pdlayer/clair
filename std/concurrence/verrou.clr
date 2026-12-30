@@ -1,0 +1,161 @@
+((( Verrou exclusif OS et conteneur protégé générique `Mutuel[T]`. )))
+
+importer "std/concurrence/atomique.clr"
+
+((( Verrou exclusif partagé entre fils par comptage atomique de références. )))
+copie forme Verrou {
+    ptr: Adresse
+}
+
+fonc verrou_nouveau() : Verrou {
+    non_sûr {
+        fixe p = std_fil_calloc(1, 16)
+        si p.est_nulle() { panique("allocation de Verrou échouée") }
+        fixe pm: PtrMut[n64] = p comme PtrMut[n64]
+        fixe pr: PtrMut[n64] = p.décaler_octets(8) comme PtrMut[n64]
+        Atomique.stocker(pm, std_os_verrou_creer().comme_entier())
+        Atomique.stocker(pr, 1)
+        Verrou(ptr: p)
+    }
+}
+
+fonc std_verrou_handle(v: Verrou) : Adresse {
+    non_sûr {
+        fixe pm: PtrMut[n64] = v.ptr comme PtrMut[n64]
+        Adresse.depuis_entier(Atomique.charger(pm))
+    }
+}
+
+fonc partager(ceci: Verrou) : Verrou {
+    non_sûr {
+        fixe pr: PtrMut[n64] = ceci.ptr.décaler_octets(8) comme PtrMut[n64]
+        fixe _ = Atomique.ajouter(pr, 1)
+    }
+    Verrou(ptr: ceci.ptr)
+}
+
+fonc verrouiller(ceci: Verrou) {
+    std_os_verrou_verrouiller(std_verrou_handle(ceci))
+}
+
+fonc essayer_verrouiller(ceci: Verrou) : bool {
+    std_os_verrou_essayer(std_verrou_handle(ceci))
+}
+
+fonc déverrouiller(ceci: Verrou) {
+    std_os_verrou_deverrouiller(std_verrou_handle(ceci))
+}
+
+fonc libérer(ceci: Verrou) {
+    non_sûr {
+        si ceci.ptr.est_nulle() { rendre }
+        fixe pr: PtrMut[n64] = ceci.ptr.décaler_octets(8) comme PtrMut[n64]
+        si Atomique.ajouter(pr, 0xFFFFFFFFFFFFFFFF) == 1 {
+            std_os_verrou_detruire(std_verrou_handle(ceci))
+            std_fil_free(ceci.ptr)
+        }
+    }
+}
+
+((( Valeur possédée protégée par un verrou exclusif et partagée entre fils. )))
+copie forme Mutuel[T] {
+    verrou: Verrou
+    refs: AtomiqueN64
+    donnees: Adresse
+}
+
+fonc mutuel_nouveau[T](prendre val: T) : Mutuel[T] {
+    non_sûr {
+        fixe sz = taille_de(T)
+        fixe sz_eff: n64 = si sz == 0 { 1 } sinon { sz }
+        fixe dp = std_fil_calloc(1, sz_eff)
+        si dp.est_nulle() { panique("allocation de Mutuel échouée") }
+        fixe pd: PtrMut[T] = dp comme PtrMut[T]
+        pd.écrire_déplacer(val)
+        Mutuel[T](
+            verrou: verrou_nouveau(),
+            refs: atomique_n64(1),
+            donnees: dp
+        )
+    }
+}
+
+fonc mutuel_partager[T](m: Mutuel[T]) : Mutuel[T] {
+    fixe _ = m.refs.ajouter(1)
+    Mutuel[T](
+        verrou: m.verrou.partager(),
+        refs: m.refs.partager(),
+        donnees: m.donnees
+    )
+}
+
+((( Retourne un clone de la valeur protégée. )))
+fonc mutuel_lire[T](m: Mutuel[T]) : T {
+    m.verrou.verrouiller()
+    fixe copie_val: T = non_sûr {
+        fixe pd: PtrMut[T] = m.donnees comme PtrMut[T]
+        fixe v: T = pd.lire_prendre()
+        fixe c: T = v.cloner()
+        pd.écrire_déplacer(v)
+        c
+    }
+    m.verrou.déverrouiller()
+    copie_val
+}
+
+((( Remplace la valeur protégée et renvoie l'ancienne valeur. )))
+fonc mutuel_remplacer[T](m: Mutuel[T], prendre val: T) : T {
+    m.verrou.verrouiller()
+    fixe ancien: T = non_sûr {
+        fixe pd: PtrMut[T] = m.donnees comme PtrMut[T]
+        fixe a: T = pd.lire_prendre()
+        pd.écrire_déplacer(val)
+        a
+    }
+    m.verrou.déverrouiller()
+    ancien
+}
+
+((( Tente de remplacer la valeur sans bloquer : renvoie `⏳` si le verrou est déjà pris. )))
+fonc mutuel_essayer_remplacer[T](m: Mutuel[T], prendre val: T) : ~T {
+    si non m.verrou.essayer_verrouiller() {
+        rendre ⏳
+    }
+    fixe ancien: T = non_sûr {
+        fixe pd: PtrMut[T] = m.donnees comme PtrMut[T]
+        fixe a: T = pd.lire_prendre()
+        pd.écrire_déplacer(val)
+        a
+    }
+    m.verrou.déverrouiller()
+    Présent(ancien)
+}
+
+((( Applique `f` exclusivement sur la valeur protégée et renvoie son résultat. )))
+fonc mutuel_appliquer[T, R](m: Mutuel[T], f: fonc(mut T) : R) : R {
+    m.verrou.verrouiller()
+    var v: T = non_sûr {
+        fixe pd: PtrMut[T] = m.donnees comme PtrMut[T]
+        pd.lire_prendre()
+    }
+    fixe res: R = f(mut v)
+    non_sûr {
+        fixe pd: PtrMut[T] = m.donnees comme PtrMut[T]
+        pd.écrire_déplacer(v)
+    }
+    m.verrou.déverrouiller()
+    res
+}
+
+((( Libère la référence détenue ; détruit la valeur stockée au dernier détenteur. )))
+fonc mutuel_libérer[T](m: Mutuel[T]) {
+    si m.refs.soustraire(1) == 1 {
+        non_sûr {
+            fixe pd: PtrMut[T] = m.donnees comme PtrMut[T]
+            fixe _: T = pd.lire_prendre()
+            std_fil_free(m.donnees)
+        }
+    }
+    m.refs.libérer()
+    m.verrou.libérer()
+}
