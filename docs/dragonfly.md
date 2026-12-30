@@ -34,7 +34,10 @@ mkdir -p build/dragonfly-native
 ./build/dragonfly-native/sys
 CLAIR="$PWD/clair-dragonfly" sh tests/bsd/io.sh
 CLAIR="$PWD/clair-dragonfly" sh tests/dragonfly_posix/native.sh
-make bootstrap BOOTSTRAP="$PWD/clair-dragonfly"
+./clair-dragonfly compiler src/principal.clr -o build/dragonfly-native/s1
+./build/dragonfly-native/s1 compiler src/principal.clr -o build/dragonfly-native/s2
+./build/dragonfly-native/s2 compiler src/principal.clr -o build/dragonfly-native/s3
+cmp build/dragonfly-native/s2 build/dragonfly-native/s3
 ```
 
 La sortie de `sys` doit être `dragonfly` puis `x86_64`. Le test I/O
