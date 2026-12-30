@@ -10,7 +10,7 @@ from pathlib import Path
 compiler = Path(sys.argv[1]).resolve()
 source = Path(__file__).with_name("elf.clr").resolve()
 targets = ("x86_64-linux", "aarch64-linux", "x86_64-android", "aarch64-android",
-           "x86_64-freebsd", "aarch64-freebsd", "x86_64-netbsd", "x86_64-openbsd")
+           "x86_64-freebsd", "aarch64-freebsd", "x86_64-netbsd", "x86_64-openbsd", "x86_64-dragonfly")
 
 
 def build(src, out, target, so):

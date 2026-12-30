@@ -25,8 +25,8 @@ cases = [
     (Path("tests/compile_fail/sans_allocation_indirect_E0307.clr"), "appel indirect"),
     (Path("tests/compile_fail/sans_allocation_ffi_E0307.clr"), "appel externe"),
 ]
-for system in ("macos", "linux", "windows", "android", "freebsd", "netbsd", "openbsd"):
-    arches = ("x86_64",) if system in ("netbsd", "openbsd") else ("x86_64", "aarch64")
+for system in ("macos", "linux", "windows", "android", "freebsd", "netbsd", "openbsd", "dragonfly"):
+    arches = ("x86_64",) if system in ("netbsd", "openbsd", "dragonfly") else ("x86_64", "aarch64")
     for arch in arches:
         target = arch + "-" + system
         # Deux appels successifs partagent la pile. Sur Win64, la sonde de

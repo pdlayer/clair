@@ -32,6 +32,7 @@ def elf(data, library):
         if arm:
             assert all(p[7] >= 16384 for p in phdrs if p[0] == 1)
     bsd = {
+        "dragonfly": (b"DragonFly", 600403, b"libc.so.8", b"/libexec/ld-elf.so.2"),
         "freebsd": (b"FreeBSD", 1400000, b"libc.so.7", b"/libexec/ld-elf.so.1"),
         "netbsd": (b"NetBSD", 1000000000, b"libc.so.12", b"/libexec/ld.elf_so"),
         "openbsd": (b"OpenBSD", 0, b"libc.so.104.0", b"/usr/libexec/ld.so"),
@@ -39,10 +40,27 @@ def elf(data, library):
     if os in bsd:
         name, version, libc, loader = bsd[os]
         assert data[7] == (9 if os == "freebsd" else 0)
-        note = struct.pack("<III8sI", len(name)+1, 4, 1, name, version)
-        assert any(p[0] == 4 and data[p[2]:p[2]+p[5]] == note for p in phdrs)
+        notes = []
+        for p in phdrs:
+            if p[0] != 4:  # PT_NOTE: records are independently padded to 4 bytes
+                continue
+            off, end = p[2], p[2] + p[5]
+            while off < end:
+                assert off + 12 <= end
+                namesz, descsz, typ = struct.unpack_from("<III", data, off)
+                off += 12
+                vendor = data[off:off+namesz]
+                off += (namesz + 3) & ~3
+                desc = data[off:off+descsz]
+                off += (descsz + 3) & ~3
+                assert off <= end
+                notes.append((vendor, typ, desc))
+        assert (name+b"\0", 1, struct.pack("<I", version)) in notes, notes
+        if os == "dragonfly" and not library:
+            assert (b"DragonFly\0", 0x20, bytes(4)) in notes, notes
         assert libc+b"\0" in data and b"libc.so.6\0" not in data
-        assert (b"_csu_finish\0" if os == "openbsd" else b"environ\0") in data
+        if os != "dragonfly" or not library:
+            assert (b"_csu_finish\0" if os == "openbsd" else b"environ\0") in data
     else:
         loader = b"/system/bin/linker64" if os == "android" else b"/lib/ld-linux-aarch64.so.1"
     assert sum(p[0] == 3 for p in phdrs) == int(not library)
@@ -51,6 +69,20 @@ def elf(data, library):
         assert any(p[0] == 3 and data[p[2]:p[2]+p[5]] == interp for p in phdrs)
         assert any(p[0] == 1 and p[1] == 5 and p[3] <= entry < p[3]+p[5] for p in phdrs)
     secs = [struct.unpack_from("<II4QIIQQ", data, shoff + i * 64) for i in range(shnum)]
+    if os == "dragonfly" and not library:
+        dynsym = next(s for s in secs if s[1] == 11)
+        strings = secs[dynsym[6]][4]
+        symbols = {}
+        for name, info, vis, sec, addr, size in struct.iter_unpack(
+                "<IBBHQQ", data[dynsym[4]:dynsym[4]+dynsym[5]]):
+            start = strings + name
+            symbols[data[start:data.index(b"\0", start)]] = (info, sec, addr, size)
+        for name in (b"_init_tls", b"_rtld_call_init", b"atexit"):
+            assert symbols[name][:2] == (0x12, 0), name  # undefined global function
+        for name in (b"environ", b"__progname"):
+            info, sec, addr, size = symbols[name]
+            assert info == 0x11 and size == 8 and sec != 0  # defined global object
+            assert secs[sec][2] & 1 and secs[sec][3] <= addr <= secs[sec][3] + secs[sec][5] - 8
     dynamic = next(s for s in secs if s[1] == 6)
     strings = secs[dynamic[6]][4]
     needed = set()
@@ -145,7 +177,7 @@ std = compile_target("tests/std/main.clr", "std-"+os)
 check(std, False)
 if check is elf:
     zlib = compile_target("tests/e2e/std_json_zlib.clr", "zlib-"+target)
-    expected_z = {"freebsd": b"libz.so.6", "openbsd": b"libz.so.7.2",
+    expected_z = {"dragonfly": b"libz.so.3", "freebsd": b"libz.so.6", "openbsd": b"libz.so.7.2",
                   "android": b"libz.so"}.get(os, b"libz.so.1")
     assert expected_z in elf(zlib, False)
 if os == "netbsd":

@@ -9,6 +9,8 @@ root = Path(__file__).resolve().parents[2]
 compiler = Path(sys.argv[1]).resolve()
 common = ["tests/bsd/processus_io.clr", "tests/std/journal/syslog.clr", "tests/bsd/imports_posix.clr"]
 fixtures = {
+    "dragonfly": ["tests/bsd/freebsd_metadonnees.clr", "tests/bsd/freebsd_comptes.clr",
+                  "tests/dragonfly_std/systeme.clr", *common],
     "linux": ["tests/posix/metadonnees.clr", *common],
     "freebsd": ["tests/bsd/freebsd_metadonnees.clr", "tests/bsd/freebsd_comptes.clr", *common],
     "netbsd": ["tests/posix/metadonnees.clr", "tests/bsd/netbsd_comptes.clr", *common],
@@ -18,7 +20,7 @@ fixtures = {
 with tempfile.TemporaryDirectory() as tmp:
     n = 0
     for system, sources in fixtures.items():
-        arches = ["x86_64"] if system in ("netbsd", "openbsd") else ["x86_64", "aarch64"]
+        arches = ["x86_64"] if system in ("netbsd", "openbsd", "dragonfly") else ["x86_64", "aarch64"]
         for arch in arches:
             target = f"{arch}-{system}"
             for src in sources:
