@@ -1,6 +1,6 @@
 #!/bin/sh
 # Suite de tests du compilateur Clair auto-hébergé.
-# Utilise uniquement le compilateur Clair auto-hébergé (par défaut ./clair).
+# Utilise uniquement le compilateur Clair auto-hébergé (par défaut build/s3/clair).
 
 set -u
 
@@ -8,7 +8,7 @@ RACINE=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$RACINE" || exit 1
 
 if [ -z "${CLAIR:-}" ]; then
-    CLAIR="$RACINE/clair"
+    CLAIR="$RACINE/build/s3/clair"
 fi
 case "$CLAIR" in
     /*) ;;
@@ -16,7 +16,7 @@ case "$CLAIR" in
 esac
 
 if [ ! -x "$CLAIR" ]; then
-    echo "Compilateur introuvable ou non exécutable : $CLAIR" >&2
+    echo "Compilateur introuvable ou non exécutable : $CLAIR (utiliser make bootstrap ou définir CLAIR)" >&2
     exit 1
 fi
 

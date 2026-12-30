@@ -62,11 +62,17 @@ jobs:
           echo "Bootstrap SHA-256: $SHA"
           grep -q "$SHA" README.md
 
+      - name: Bootstrap natif sur macOS x86_64 (point fixe)
+        run: |
+          make bootstrap BOOTSTRAP=./clair
+          cmp -s build/s2/clair build/s3/clair
+          codesign --verify --strict build/s3/clair
+
       - name: Exécuter la suite complète (make test)
-        run: make test
+        run: make test CLAIR=./build/s3/clair
 
       - name: Exécuter le fuzzer natif (make fuzz)
-        run: make fuzz FUZZ_ITERS="${FUZZ_ITERS_DEFAULT}"
+        run: make fuzz CLAIR=./build/s3/clair FUZZ_ITERS="${FUZZ_ITERS_DEFAULT}"
 
   linux-x86_64:
     name: Linux x86_64 (bootstrap, syscalls, fuzz)
@@ -113,6 +119,11 @@ jobs:
           ./build/s3/clair compiler examples/calculatrice.clr --std std -o build/calculatrice --vérifier-mémoire
           ./build/calculatrice > build/calculatrice.out
           diff -u tests/e2e/exemple_calculatrice.stdout build/calculatrice.out
+
+      - name: Vérifier les diagnostics et les facettes
+        run: |
+          python3 tests/diagnostics.py ./build/s3/clair
+          python3 tests/facettes.py ./build/s3/clair
 
       - name: Installer les dépendances des tests d'authentification
         run: |
@@ -183,6 +194,11 @@ jobs:
           ./build/calculatrice > build/calculatrice.out
           diff -u tests/e2e/exemple_calculatrice.stdout build/calculatrice.out
 
+      - name: Vérifier les diagnostics et les facettes
+        run: |
+          python3 tests/diagnostics.py ./build/s3/clair
+          python3 tests/facettes.py ./build/s3/clair
+
       - name: Installer les dépendances des tests d'authentification
         run: |
           sudo apt-get update
@@ -238,6 +254,11 @@ jobs:
           ./build/s3/clair compiler examples/calculatrice.clr --std std -o build/calculatrice --vérifier-mémoire
           ./build/calculatrice > build/calculatrice.out
           diff -u tests/e2e/exemple_calculatrice.stdout build/calculatrice.out
+
+      - name: Vérifier les diagnostics et les facettes
+        run: |
+          python3 tests/diagnostics.py ./build/s3/clair
+          python3 tests/facettes.py ./build/s3/clair
 
       - name: Exécuter le fuzzer natif sur Apple Silicon
         run: |
