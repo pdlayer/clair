@@ -71,7 +71,6 @@ copie choix TokKind {
     DeuxPoints
     PointVirgule
     Arobase
-    Visage
     Fleche
     Tilde
     Exclam
@@ -325,17 +324,9 @@ fonc lexer_source(src: Chaîne, fichier: Chaîne) : ErreurCompil!Liste[Token] {
             continuer
         }
 
-        ((( Contexte ASCII réservé à @(x_y). Les attributs @nom restent distincts. )))
         si b == 64 et pos + 1 < n et src.octet(pos + 1) == 40 {
-            si pos + 5 >= n ou src.octet(pos + 3) != 95 ou src.octet(pos + 5) != 41 ou
-               src.octet(pos + 2) > 127 ou src.octet(pos + 4) > 127 {
-                signaler_erreur_a(origine, "E0110", "visage ASCII attendu, par exemple @(o_O) ou @(T_T)")
-                ⚠️ ErreurCompil.Lexicale
-            }
-            🔍.pousser(Token(kind: TokKind.Visage, texte: src.tranche(pos + 2, pos + 5),
-                entier: 0, span: span_nouveau(pos, pos + 6)))
-            pos += 6
-            continuer
+            signaler_erreur_a(origine, "E0110", "syntaxe postfixe supprimée ; utiliser essayer, attraper ou selon")
+            ⚠️ ErreurCompil.Lexicale
         }
 
         si b == 40 et est_ouverture_comm(src, pos) {

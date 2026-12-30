@@ -15,8 +15,8 @@ importer "std/posix/processus.clr"
 fonc principal() : e64 {
     fixe args: Liste[Chaîne] = ["printf", "%s", "a b; *"]
     fixe env: Liste[Chaîne] = ["LANG=C"]
-    var image = posix_préparer_image(args, env) @(^_^)
-    fixe chemin = posix_préparer_chemin("/usr/bin/printf") @(^_^)
+    var image = posix_préparer_image(args, env) attraper _ { panique("image invalide") }
+    fixe chemin = posix_préparer_chemin("/usr/bin/printf") attraper _ { panique("chemin invalide") }
     fixe pid = posix_fourcher()
     si pid < 0 { rendre 1 }
     si pid == 0 {

@@ -110,7 +110,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in concurrence generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in concurrence enveloppes_explicites enveloppes_explicites_memoire generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out" || { rc=$?; echo "--- partial output of ${t} ---"; cat "build/${t}.out" || true; exit $rc; }
@@ -184,7 +184,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in concurrence generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in concurrence enveloppes_explicites enveloppes_explicites_memoire generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out" || { rc=$?; echo "--- partial output of ${t} ---"; cat "build/${t}.out" || true; exit $rc; }
@@ -245,7 +245,7 @@ jobs:
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
-          for t in concurrence generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
+          for t in concurrence enveloppes_explicites enveloppes_explicites_memoire generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
             "./build/${t}" > "build/${t}.out" || { rc=$?; echo "--- partial output of ${t} ---"; cat "build/${t}.out" || true; exit $rc; }
@@ -311,6 +311,8 @@ jobs:
           $utf8 = [System.Text.UTF8Encoding]::new($false)
           $tests = @(
             @{ src = "tests/e2e/concurrence.clr"; expected = "tests/e2e/concurrence.stdout"; name = "concurrence" },
+            @{ src = "tests/e2e/enveloppes_explicites.clr"; expected = "tests/e2e/enveloppes_explicites.stdout"; name = "enveloppes_explicites" },
+            @{ src = "tests/e2e/enveloppes_explicites_memoire.clr"; expected = "tests/e2e/enveloppes_explicites_memoire.stdout"; name = "enveloppes_explicites_memoire" },
             @{ src = "tests/e2e/generiques.clr"; expected = "tests/e2e/generiques.stdout"; name = "generiques" },
             @{ src = "tests/e2e/std_maths_pur.clr"; expected = "tests/e2e/std_maths_pur.stdout"; name = "std_maths_pur" },
             @{ src = "tests/e2e/std_crypto_complet.clr"; expected = "tests/e2e/std_crypto_complet.stdout"; name = "std_crypto_complet" },

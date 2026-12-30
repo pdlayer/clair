@@ -1,0 +1,4 @@
+fonc principal() : e64 {
+    fixe x: ~e64 = Attente
+    selon x { Présent(v) -> v, Aucun -> panique("assertion de succès violée : Aucun"), Attente -> panique("assertion de succès violée : Attente") }
+}

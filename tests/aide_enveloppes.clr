@@ -1,0 +1,29 @@
+((( Utilitaires de tests ordinaires, sans syntaxe spéciale. )))
+fonc test_exiger_option[T](x: ~T) : T {
+    selon x {
+        Présent(v) -> v
+        Aucun -> panique("assertion de succès violée : Aucun")
+        Attente -> panique("assertion de succès violée : Attente")
+    }
+}
+
+fonc test_état_résultat[T](x: !T) : tri {
+    fixe _ = x attraper _ { rendre faux }
+    vrai
+}
+
+fonc test_état_absorbé[T](x: ~T) : tri {
+    selon x {
+        Présent(_) -> vrai
+        _ -> faux
+    }
+}
+
+fonc test_exiger_résultat[T](x: !T) : T {
+    x attraper _ { panique("assertion de succès violée : erreur") }
+}
+
+fonc test_absorber_résultat[T](x: !T) : ~T {
+    fixe valeur = x attraper _ { rendre Aucun }
+    Présent(valeur)
+}

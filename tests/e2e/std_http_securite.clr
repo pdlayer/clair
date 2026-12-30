@@ -1,8 +1,9 @@
+importer "../aide_enveloppes.clr"
 importer "std/encodage.clr"
 importer "std/http.clr"
 
 fonc est_erreur_http(r: ErreurHttp!Chaîne) : bool {
-    r @(-_-) @(o_O) == ❌
+    test_état_résultat(r) == ❌
 }
 
 fonc principal() : e64 {
@@ -25,22 +26,22 @@ fonc principal() : e64 {
 
     ((( 2. Anti-smuggling et syntaxe stricte des réponses )))
     fixe smuggle_cl_te = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n4\r\ntest\r\n0\r\n\r\n"
-    afficher(analyser_reponse_http(smuggle_cl_te) @(-_-) @(o_O))
+    afficher(test_état_résultat(analyser_reponse_http(smuggle_cl_te)))
 
     fixe smuggle_dup_cl = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 4\r\n\r\ntest"
-    afficher(analyser_reponse_http(smuggle_dup_cl) @(-_-) @(o_O))
+    afficher(test_état_résultat(analyser_reponse_http(smuggle_dup_cl)))
 
     fixe space_before_colon = "HTTP/1.1 200 OK\r\nContent-Length : 4\r\n\r\ntest"
-    afficher(analyser_reponse_http(space_before_colon) @(-_-) @(o_O))
+    afficher(test_état_résultat(analyser_reponse_http(space_before_colon)))
 
     fixe bad_cl = "HTTP/1.1 200 OK\r\nContent-Length: abc\r\n\r\n"
-    afficher(analyser_reponse_http(bad_cl) @(-_-) @(o_O))
+    afficher(test_état_résultat(analyser_reponse_http(bad_cl)))
 
     fixe bare_lf = "HTTP/1.1 200 OK\nContent-Length: 0\r\n\r\n"
-    afficher(analyser_reponse_http(bare_lf) @(-_-) @(o_O))
+    afficher(test_état_résultat(analyser_reponse_http(bare_lf)))
 
     fixe bad_status = "HTTP/1.1 99 Low\r\nContent-Length: 0\r\n\r\n"
-    afficher(analyser_reponse_http(bad_status) @(-_-) @(o_O))
+    afficher(test_état_résultat(analyser_reponse_http(bad_status)))
 
     fixe truncated = "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc"
     selon analyser_reponse_http(truncated) {
@@ -74,14 +75,14 @@ fonc principal() : e64 {
     }
 
     ((( 5. Validation stricte des requêtes HTTP/1.1 )))
-    afficher(analyser_requete_http("GET / HTTP/1.1\r\n\r\n") @(-_-) @(o_O))
-    fixe req_ok = analyser_requete_http("GET /ok HTTP/1.1\r\nHost: clair.dev\r\n\r\n") @(^_^)
+    afficher(test_état_résultat(analyser_requete_http("GET / HTTP/1.1\r\n\r\n")))
+    fixe req_ok = (analyser_requete_http("GET /ok HTTP/1.1\r\nHost: clair.dev\r\n\r\n") attraper _ { panique("assertion de succès violée") })
     afficher(req_ok.chemin)
 
     ((( 6. Durcissement d'analyser_url )))
-    afficher(analyser_url("http://a.com@evil.com/") @(-_-) @(o_O))
-    afficher(analyser_url("http://clair.dev/a\r\nb") @(-_-) @(o_O))
-    afficher(analyser_url("http://clair.dev/a b") @(-_-) @(o_O))
-    afficher(analyser_url("http://[::1]:8080/ok") @(^_^).hôte)
+    afficher(test_état_résultat(analyser_url("http://a.com@evil.com/")))
+    afficher(test_état_résultat(analyser_url("http://clair.dev/a\r\nb")))
+    afficher(test_état_résultat(analyser_url("http://clair.dev/a b")))
+    afficher((analyser_url("http://[::1]:8080/ok") attraper _ { panique("assertion de succès violée") }).hôte)
     0
 }

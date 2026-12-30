@@ -1,4 +1,0 @@
-fonc principal() : e64 {
-    fixe x: ~e64 = Aucun
-    x @(>_<)("valeur introuvable")
-}

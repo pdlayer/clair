@@ -36,9 +36,9 @@ fonc principal() : e64 {
     ((( 5. HKDF-SHA256 (RFC 5869 Test Case 1) )))
     var ikm: Liste[n8] = Liste.nouvelle()
     pour _ dans 0..22 { ikm.pousser(0x0b) }
-    fixe salt = hex_décoder("000102030405060708090a0b0c") @(^_^)
-    fixe info = hex_décoder("f0f1f2f3f4f5f6f7f8f9") @(^_^)
-    fixe okm = hkdf_sha256(salt, ikm, info, 42) @(^_^)
+    fixe salt = (hex_décoder("000102030405060708090a0b0c") attraper _ { panique("assertion de succès violée") })
+    fixe info = (hex_décoder("f0f1f2f3f4f5f6f7f8f9") attraper _ { panique("assertion de succès violée") })
+    fixe okm = (hkdf_sha256(salt, ikm, info, 42) attraper _ { panique("assertion de succès violée") })
     afficher(hex_encoder(okm))
     selon hkdf_sha256(salt, ikm, info, 8161) {
         ErreurCrypto.ParametreInvalide -> afficher("hkdf_limite")
@@ -46,11 +46,11 @@ fonc principal() : e64 {
     }
 
     ((( 6. PBKDF2-HMAC-SHA256 )))
-    fixe dk = pbkdf2_hmac_sha256(vers_octets("password"), vers_octets("salt"), 1, 32) @(^_^)
+    fixe dk = (pbkdf2_hmac_sha256(vers_octets("password"), vers_octets("salt"), 1, 32) attraper _ { panique("assertion de succès violée") })
     afficher(hex_encoder(dk))
 
     ((( 7. Poly1305 (RFC 8439 §2.5.2) )))
-    fixe pk_l = hex_décoder("85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b") @(^_^)
+    fixe pk_l = (hex_décoder("85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b") attraper _ { panique("assertion de succès violée") })
     var pk: [n8; 32] = [0; 32]
     pour i dans 0..32 { pk[i] = pk_l[i] }
     fixe ptag_arr = poly1305(pk, vers_octets("Cryptographic Forum Research Group"))
@@ -59,19 +59,19 @@ fonc principal() : e64 {
     afficher(hex_encoder(ptag))
 
     ((( 8. ChaCha20-Poly1305 AEAD (RFC 8439 §2.8.2) )))
-    fixe ck_l = hex_décoder("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f") @(^_^)
+    fixe ck_l = (hex_décoder("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f") attraper _ { panique("assertion de succès violée") })
     var ck: [n8; 32] = [0; 32]
     pour i dans 0..32 { ck[i] = ck_l[i] }
-    fixe nn_l = hex_décoder("070000004041424344454647") @(^_^)
+    fixe nn_l = (hex_décoder("070000004041424344454647") attraper _ { panique("assertion de succès violée") })
     var nn: [n8; 12] = [0; 12]
     pour i dans 0..12 { nn[i] = nn_l[i] }
-    fixe aad = hex_décoder("50515253c0c1c2c3c4c5c6c7") @(^_^)
+    fixe aad = (hex_décoder("50515253c0c1c2c3c4c5c6c7") attraper _ { panique("assertion de succès violée") })
     fixe clair = vers_octets("Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.")
     var ct_tag = chacha20_poly1305_chiffrer(ck, nn, aad, clair)
     var tag_out: Liste[n8] = Liste.nouvelle()
     pour i dans (ct_tag.longueur() - 16)..ct_tag.longueur() { tag_out.pousser(ct_tag[i]) }
     afficher(hex_encoder(tag_out))
-    fixe dec = chacha20_poly1305_dechiffrer(ck, nn, aad, ct_tag) @(^_^)
+    fixe dec = (chacha20_poly1305_dechiffrer(ck, nn, aad, ct_tag) attraper _ { panique("assertion de succès violée") })
     afficher(comparer_temps_constant(dec, clair))
 
     ct_tag[0] = ct_tag[0] ^ 1

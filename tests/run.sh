@@ -124,12 +124,13 @@ for f in tests/e2e/*.clr; do
         echouer "$f : fichier de sortie attendue manquant"
         continue
     fi
-    if ! "$CLAIR" compiler "$source" --std "$RACINE/std" -o "$TMP/e2e.bin" --vérifier-mémoire "$@" >"$TMP/compilation.txt" 2>&1; then
+    binaire="$TMP/e2e_$N_E2E.bin"
+    if ! "$CLAIR" compiler "$source" --std "$RACINE/std" -o "$binaire" --vérifier-mémoire "$@" >"$TMP/compilation.txt" 2>&1; then
         premier=$(head -n 1 "$TMP/compilation.txt")
         echouer "$f : échec de compilation : $premier"
         continue
     fi
-    "$TMP/e2e.bin" >"$TMP/stdout.txt" 2>"$TMP/stderr.txt"
+    "$binaire" >"$TMP/stdout.txt" 2>"$TMP/stderr.txt"
     rc=$?
     if [ "$rc" -ne 0 ]; then
         echouer "$f : code de retour $rc (attendu 0)"
@@ -147,12 +148,13 @@ echo "e2e : $N_E2E cas"
 N_PAN=0
 for f in tests/paniques/*.clr; do
     N_PAN=$((N_PAN + 1))
-    if ! "$CLAIR" compiler "$f" -o "$TMP/panique.bin" >"$TMP/compilation.txt" 2>&1; then
+    binaire="$TMP/panique_$N_PAN.bin"
+    if ! "$CLAIR" compiler "$f" -o "$binaire" >"$TMP/compilation.txt" 2>&1; then
         premier=$(head -n 1 "$TMP/compilation.txt")
         echouer "$f : échec de compilation : $premier"
         continue
     fi
-    "$TMP/panique.bin" >"$TMP/stdout.txt" 2>"$TMP/stderr.txt"
+    "$binaire" >"$TMP/stdout.txt" 2>"$TMP/stderr.txt"
     rc=$?
     if [ "$rc" -ne 101 ]; then
         echouer "$f : code de retour $rc (attendu 101)"

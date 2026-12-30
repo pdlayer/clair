@@ -1,0 +1,54 @@
+importer "../aide_enveloppes.clr"
+
+erreur E { Non }
+fonc texte(ok: bool) : E!Chaîne {
+    var s = "Cl"
+    s.pousser("air")
+    si non ok { échouer E.Non }
+    s
+}
+fonc option(ok: bool) : ~Chaîne {
+    var s = "Cl"
+    s.pousser("air")
+    si non ok { rendre Attente }
+    Présent(s)
+}
+fonc test(ok: bool) : E!n64 {
+    fixe avant = test_exiger_résultat(texte(vrai))
+    fixe s = essayer texte(ok)
+    avant.longueur() + s.longueur()
+}
+fonc extraire_deux_fois(r: E!Chaîne) : E!n64 {
+    fixe a = essayer r
+    fixe b = essayer r
+    a.longueur() + b.longueur()
+}
+fonc lire(v: ~Chaîne) : Chaîne { test_exiger_option(v) }
+fonc principal() : e64 {
+    fixe s = texte(vrai)
+    afficher(test_état_résultat(s))
+    afficher(test_exiger_résultat(s))
+    afficher((s attraper _ { panique("absent") }))
+    afficher(test_état_résultat(texte(vrai)))
+    afficher(test_absorber_résultat(texte(faux)).état())
+    afficher(test_exiger_option(test_absorber_résultat(texte(vrai))).longueur())
+    afficher(test_exiger_résultat(test(vrai)))
+    afficher(test(faux) attraper _ { 0 })
+    fixe a = option(vrai)
+    afficher(lire(a))
+    afficher(test_exiger_option(a))
+    afficher(test_état_absorbé(option(faux)))
+    afficher(test_exiger_option(option(vrai)))
+    fixe imbrique = Présent(texte(vrai))
+    selon imbrique {
+        Présent(r) -> afficher(r attraper _ { panique("erreur imbriquée") })
+        _ -> panique("option imbriquée absente")
+    }
+    selon imbrique {
+        Présent(r) -> afficher(r attraper _ { panique("erreur imbriquée") })
+        _ -> panique("option imbriquée absente")
+    }
+    afficher(extraire_deux_fois(s) attraper _ { 0 })
+    afficher(extraire_deux_fois(texte(faux)) attraper _ { 0 })
+    0
+}

@@ -191,7 +191,7 @@ fonc principal() : e64 {
     ((( 4. Canal non borné MPMC + sémantique ternaire ⏳ )))
     fixe c_num: Canal[e64] = canal_nouveau()
     fixe e1 = canal_essayer_recevoir(c_num)
-    afficher(e1 @(o_O))
+    afficher(e1.état())
     var fc1 = fil_lancer(tache_consommateur_entier, canal_partager(c_num)) attraper _ { panique("cons1") }
     var fc2 = fil_lancer(tache_consommateur_entier, canal_partager(c_num)) attraper _ { panique("cons2") }
     var fp1 = fil_lancer(tache_producteur_entier, canal_partager(c_num)) attraper _ { panique("prod1") }
@@ -203,7 +203,7 @@ fonc principal() : e64 {
     fixe s2 = fil_joindre(mut fc2) attraper _ { panique("join cons2") }
     afficher(s1 + s2)
     fixe e2 = canal_essayer_recevoir(c_num)
-    afficher(e2 @(o_O))
+    afficher(e2.état())
     canal_libérer(c_num)
 
     ((( 5. Canal borné (cap = 2) avec Chaînes possédées )))
@@ -288,6 +288,6 @@ fonc principal() : e64 {
     }
     afficher(res_ej)
     fixe ej_apres = fil_essayer_joindre(mut f_ej)
-    afficher(ej_apres @(o_O))
+    afficher(ej_apres.état())
     0
 }

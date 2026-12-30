@@ -2433,7 +2433,6 @@ fonc expr_utilise_var(e: Expr, nom: Chaîne) : bool {
         Expr.ExUniteLit(sub, _, _) -> expr_utilise_var(sub, nom)
         Expr.ExBinaire(_, g, d, _) -> expr_utilise_var(g, nom) ou expr_utilise_var(d, nom)
         Expr.ExComme(sub, _, _) -> expr_utilise_var(sub, nom)
-        Expr.ExVisage(sub, _, _) -> expr_utilise_var(sub, nom)
         Expr.ExEssayer(sub, _) -> expr_utilise_var(sub, nom)
         Expr.ExEchouer(sub, _) -> expr_utilise_var(sub, nom)
         Expr.ExPanique(sub, _) -> expr_utilise_var(sub, nom)
@@ -2529,7 +2528,6 @@ fonc expr_mute_ou_deplace_var(e: Expr, nom: Chaîne) : bool {
         Expr.ExUnaire(_, sub, _) -> expr_mute_ou_deplace_var(sub, nom)
         Expr.ExBinaire(_, g, d, _) -> expr_mute_ou_deplace_var(g, nom) ou expr_mute_ou_deplace_var(d, nom)
         Expr.ExComme(sub, _, _) -> expr_mute_ou_deplace_var(sub, nom)
-        Expr.ExVisage(sub, _, _) -> expr_mute_ou_deplace_var(sub, nom)
         Expr.ExEssayer(sub, _) -> expr_mute_ou_deplace_var(sub, nom)
         Expr.ExAttraper(sub, _, corps, _) -> expr_mute_ou_deplace_var(sub, nom) ou bloc_mute_var_apres(corps, 0, nom)
         Expr.ExInitStruct(_, champs, _) -> {
@@ -2651,7 +2649,6 @@ fonc expr_echappe_var(reg: Registre, e: Expr, nom: Chaîne) : bool {
     selon e {
         Expr.ExRendre(opt, _) -> selon opt { Présent(v) -> expr_utilise_var(v, nom), _ -> ❌ }
         Expr.ExRompre(opt, _) -> selon opt { Présent(v) -> expr_utilise_var(v, nom), _ -> ❌ }
-        Expr.ExVisage(sub, v, _) -> v.absence != Reaction.Observer et expr_utilise_var(sub, nom)
         Expr.ExPresent(sub, _) -> expr_utilise_var(sub, nom)
         Expr.ExInitStruct(_, champs, _) -> {
             pour c dans champs {
@@ -3067,62 +3064,6 @@ fonc deviner_ty_appel(ceci: Verificateur, reg: Registre, fe: Expr, args: Liste[A
         _ -> Ty.TyE64        }
 }
 
-fonc type_source_visage(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
-    selon e {
-        Expr.ExAucun(_) -> Ty.TyTernaire(Boîte.nouvelle(Ty.TyE64))
-        Expr.ExAttente(_) -> Ty.TyTernaire(Boîte.nouvelle(Ty.TyE64))
-        _ -> ceci.deviner_ty(reg, e)
-    }
-}
-
-fonc type_visage(t: Ty, v: Visage) : Ty {
-    si v.absence == Reaction.Observer { rendre Ty.TyTri }
-    fixe charge = selon t {
-        Ty.TyUnionErreur(_, ok) -> deref_ty(ok)
-        Ty.TyTernaire(inner) -> deref_ty(inner)
-        _ -> Ty.TyRien
-    }
-    si visage_option(v) { rendre Ty.TyTernaire(Boîte.nouvelle(charge)) }
-    charge
-}
-
-fonc verifier_visage(t: Ty, v: Visage, retour: Ty) : ErreurCompil!rien {
-    fixe propage = v.absence == Reaction.Propager ou v.attente == Reaction.Propager
-    selon t {
-        Ty.TyTernaire(_) -> {
-            si non propage { rendre }
-            selon retour {
-                Ty.TyTernaire(_) -> rendre
-                _ -> {}
-            }
-        }
-        Ty.TyUnionErreur(source, _) -> {
-            si v.absence != v.attente {
-                signaler_erreur("E0310", "un visage asymétrique exige ~T pour distinguer Aucun et Attente")
-                ⚠️ ErreurCompil.Typage
-            }
-            si non propage { rendre }
-            selon retour {
-                Ty.TyUnionErreur(dest, _) -> selon dest {
-                    Aucun -> rendre
-                    Présent(d) -> selon source {
-                        Présent(s) -> { si d == s { rendre } }
-                        _ -> {}
-                    }
-                    _ -> {}
-                }
-                _ -> {}
-            }
-        }
-        _ -> {
-            signaler_erreur("E0310", "un visage exige une valeur ~T ou E!T")
-            ⚠️ ErreurCompil.Typage
-        }
-    }
-    signaler_erreur("E0311", "propagation impossible, la fonction doit renvoyer ~T ou une union d’erreur compatible avec la source")
-    ⚠️ ErreurCompil.Typage
-}
-
 fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
     selon e {
         Expr.ExEntier(_, _) -> Ty.TyE64
@@ -3174,7 +3115,6 @@ fonc deviner_ty(ceci: Verificateur, reg: Registre, e: Expr) : Ty {
         }
         Expr.ExChaine(_, _) -> Ty.TyChaine
         Expr.ExPresent(sub, _) -> Ty.TyTernaire(Boîte.nouvelle(ceci.deviner_ty(reg, sub)))
-        Expr.ExVisage(sub, v, _) -> type_visage(ceci.type_source_visage(reg, sub), v)
         Expr.ExEssayer(sub, _) -> selon ceci.deviner_ty(reg, sub) {
             Ty.TyUnionErreur(_, ok) -> deref_ty(ok)
             _ -> Ty.TyE64
@@ -3439,21 +3379,6 @@ fonc verifier_attendu_enveloppe(ceci: Verificateur, reg: Registre, att: Ty, e: E
 
 fonc verifier_attendu_enveloppe_interne(ceci: Verificateur, reg: Registre, att: Ty, e: Expr) : ErreurCompil!rien {
     si ty_egaux(att, Ty.TyLibre) { rendre }
-    selon e {
-        Expr.ExVisage(_, _, _) -> {
-            fixe obtenu = ceci.deviner_ty(reg, e)
-            si non ty_egaux(att, obtenu) et non ty_egaux(att, Ty.TyRien) {
-                var msg = "résultat du visage incompatible, attendu "
-                msg.pousser(ty_vers_chaine(att))
-                msg.pousser(", obtenu ")
-                msg.pousser(ty_vers_chaine(obtenu))
-                signaler_erreur("E0312", msg)
-                ⚠️ ErreurCompil.Typage
-            }
-            rendre
-        }
-        _ -> {}
-    }
     selon att {
         Ty.TyTableau(t_el, n_el) -> {
             selon e {
@@ -3773,10 +3698,7 @@ fonc verifier_exhaustivite_selon(ceci: Verificateur, reg: Registre, cible_ty: Ty
 fonc verifier_retour_finale(ceci: Verificateur, reg: Registre, ret_ty: Ty, b: Bloc) : ErreurCompil!rien {
     fixe att = type_attendu_retour(ret_ty)
     selon b.finale {
-        Présent(fin) -> selon deref_expr(fin) {
-            Expr.ExVisage(_, _, _) -> {} ((( Vérifié avant la fermeture du bloc. )))
-            _ -> essayer ceci.verifier_attendu_enveloppe(reg, att, fin)
-        }
+        Présent(fin) -> essayer ceci.verifier_attendu_enveloppe(reg, att, fin)
         _ -> {}
     }
 }
@@ -4123,12 +4045,6 @@ fonc verifier_bloc(mut ceci: Verificateur, reg: Registre, b: Bloc) : ErreurCompi
                     _ -> {}
                 }
                 essayer ceci.verifier_expr_mode(reg, fin, ModeConso.ConsoDonnee)
-                si ceci.scope_prof == 1 {
-                    selon deref_expr(fin) {
-                        Expr.ExVisage(_, _, _) -> essayer ceci.verifier_attendu_enveloppe(reg, type_attendu_retour(ceci.retour_ty), fin)
-                        _ -> {}
-                    }
-                }
                 ceci.dernier_souffle_nom = anc_ds
             }
             ⏳ -> {}
@@ -5365,12 +5281,6 @@ fonc verifier_expr_mode_interne(mut ceci: Verificateur, reg: Registre, e: Expr, 
         }
         Expr.ExAlignDe(te, _) -> {
             fixe _ = essayer reg.resoudre_type(te)
-        }
-        Expr.ExVisage(sub, v, _) -> {
-            fixe t = ceci.type_source_visage(reg, sub)
-            essayer verifier_visage(t, v, ceci.retour_ty)
-            fixe mode = si v.absence == Reaction.Observer { ModeConso.ConsoLire } sinon { ModeConso.ConsoDonnee }
-            essayer ceci.verifier_expr_mode(reg, sub, mode)
         }
         Expr.ExEssayer(sub, _) -> essayer ceci.verifier_expr(reg, sub, ❌)
         Expr.ExAttraper(sub, _, corps, _) -> {

@@ -1211,46 +1211,11 @@ fonc parse_unaire(mut ceci: Parseur) : ErreurCompil!Expr {
     essayer ceci.parse_postfixe()
 }
 
-fonc parse_oeil(c: n8, gauche: bool, loc: Emplacement) : ErreurCompil!Reaction {
-    si c == 94 { rendre Reaction.Affirmer } ((( ^ )))
-    si c == 45 { rendre Reaction.Ignorer } ((( - )))
-    si c == 84 { rendre Reaction.Propager } ((( T )))
-    si (gauche et c == 62) ou (non gauche et c == 60) { rendre Reaction.Paniquer }
-    signaler_erreur_a(loc, "E0110", "visage inconnu, attendu @(o_O) ou deux yeux parmi ^, -, T et > à gauche, < à droite")
-    ⚠️ ErreurCompil.Syntaxe
-}
-
-fonc parse_visage(mut ceci: Parseur) : ErreurCompil!Visage {
-    fixe loc = ceci.position_actuelle()
-    fixe s = ceci.texte()
-    ceci.avancer()
-    si s == "o_O" {
-        rendre Visage(absence: Reaction.Observer, attente: Reaction.Observer, message: "")
-    }
-    fixe g = essayer parse_oeil(s.octet(0), ✅, loc)
-    fixe d = essayer parse_oeil(s.octet(2), ❌, loc)
-    var msg = ""
-    si (g == Reaction.Paniquer ou d == Reaction.Paniquer) et ceci.kind() == TokKind.ParenG {
-        ceci.avancer()
-        si ceci.kind() != TokKind.Chaine {
-            signaler_erreur_a(ceci.position_actuelle(), "E0110", "le message de panique d’un visage doit être une chaîne littérale")
-            ⚠️ ErreurCompil.Syntaxe
-        }
-        msg = ceci.texte()
-        ceci.avancer()
-        essayer ceci.attendre(TokKind.ParenD, "')' après le message de panique")
-    }
-    Visage(absence: g, attente: d, message: msg)
-}
-
 fonc parse_postfixe(mut ceci: Parseur) : ErreurCompil!Expr {
     fixe origine = ceci.position_actuelle()
     var expr = essayer ceci.parse_primaire()
     boucle {
-        si ceci.kind() == TokKind.Visage {
-            fixe v = essayer ceci.parse_visage()
-            expr = Expr.ExVisage(Boîte.nouvelle(expr), v, origine)
-        } sinon si ceci.kind() == TokKind.ParenG {
+        si ceci.kind() == TokKind.ParenG {
             fixe args = essayer ceci.parse_args()
             expr = Expr.ExAppel(Boîte.nouvelle(expr), args, origine)
         } sinon si ceci.kind() == TokKind.Point {

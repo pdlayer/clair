@@ -1,4 +1,0 @@
-fonc principal() : e64 {
-    fixe x: ~e64 = Attente
-    x @(^_^)
-}

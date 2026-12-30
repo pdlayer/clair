@@ -1,0 +1,4 @@
+fonc principal() : e64 {
+    fixe x: ~e64 = Aucun
+    selon x { Présent(v) -> v, _ -> panique("valeur introuvable") }
+}

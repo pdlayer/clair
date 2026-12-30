@@ -10,8 +10,8 @@ fonc scénario(pty: bool) : e64 {
     fixe mode = si pty { "pty" } sinon { "pipe" }
     fixe args: Liste[Chaîne] = ["nom choisi", " ;$(exit 77) *", "", mode]
     fixe env: Liste[Chaîne] = ["CLAIR=val=eur"]
-    var image = posix_préparer_image(args, env) @(^_^)
-    fixe chemin = posix_préparer_chemin("./enfant") @(^_^)
+    var image = (posix_préparer_image(args, env) attraper _ { panique("assertion de succès violée") })
+    fixe chemin = (posix_préparer_chemin("./enfant") attraper _ { panique("assertion de succès violée") })
     var paire = PaireFdPosix(premier: -1, second: -1)
     var fd: e32 = -1
     si pty {
@@ -79,8 +79,8 @@ fonc erreurs() : e64 {
         ErreurImagePosix.ArgumentsInvalides -> {}
         _ -> rendre 33
     }
-    var im = posix_préparer_image(args, vide) @(^_^)
-    fixe absent = posix_préparer_chemin("./absence") @(^_^)
+    var im = (posix_préparer_image(args, vide) attraper _ { panique("assertion de succès violée") })
+    fixe absent = (posix_préparer_chemin("./absence") attraper _ { panique("assertion de succès violée") })
     si posix_exécuter_image(absent, mut im) != -2 { rendre 34 }
     si posix_exécuter_fd(-1, mut im) != -9 { rendre 35 }
     si posix_dupliquer(-1, 1) != -9 { rendre 36 }
