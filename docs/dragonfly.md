@@ -34,6 +34,10 @@ mkdir -p build/dragonfly-native
 ./build/dragonfly-native/sys
 CLAIR="$PWD/clair-dragonfly" sh tests/bsd/io.sh
 CLAIR="$PWD/clair-dragonfly" sh tests/dragonfly_posix/native.sh
+cc -std=gnu11 -Wall -Wextra -Werror tests/dragonfly_std/abi.c -o build/dragonfly-native/abi
+./build/dragonfly-native/abi
+./clair-dragonfly compiler tests/dragonfly_std/systeme.clr --std std --vérifier-mémoire -o build/dragonfly-native/systeme
+./build/dragonfly-native/systeme
 ./clair-dragonfly compiler src/principal.clr -o build/dragonfly-native/s1
 ./build/dragonfly-native/s1 compiler src/principal.clr -o build/dragonfly-native/s2
 ./build/dragonfly-native/s2 compiler src/principal.clr -o build/dragonfly-native/s3

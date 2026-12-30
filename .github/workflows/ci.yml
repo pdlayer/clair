@@ -122,6 +122,7 @@ jobs:
           mkdir -p build/dragonfly
           python3 tests/targets.py ./build/s3/clair build/dragonfly x86_64-dragonfly
           ./build/s3/clair compiler src/principal.clr --cible x86_64-dragonfly -o build/dragonfly/clair
+          ./build/s3/clair compiler tests/dragonfly_std/systeme.clr --std std --cible x86_64-dragonfly --vérifier-mémoire -o build/dragonfly/systeme
           readelf -W -l -n -d build/dragonfly/clair
 
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
