@@ -1,0 +1,85 @@
+((( File de priorité par tas binaire. avant(a, b) signifie que a sort avant b ;
+    il doit définir un ordre strict et rester inchangé. À priorité égale,
+    l'ordre de retrait n'est pas garanti. Ne pas modifier les champs à la main. )))
+forme Tas[T] {
+    éléments: Liste[T]
+    avant: fonc(T, T) : bool
+}
+
+fonc tas_nouveau[T](avant: fonc(T, T) : bool) : Tas[T] {
+    fixe xs: Liste[T] = Liste.nouvelle()
+    Tas(éléments: xs, avant: avant)
+}
+
+fonc tas_longueur[T](tas: Tas[T]) : n64 { tas.éléments.longueur() }
+fonc tas_est_vide[T](tas: Tas[T]) : bool { tas_longueur(tas) == 0 }
+
+((( Copie indépendante du premier élément ; Aucun si le tas est vide. )))
+fonc tas_sommet[T](tas: Tas[T]) : ~T {
+    si tas_est_vide(tas) { rendre Aucun }
+    Présent(tas.éléments[0].cloner())
+}
+
+((( Le pivot descend dans un trou : une copie de l'enfant par niveau, sans
+    échanger deux charges utiles à chaque étape. )))
+fonc std_tas_descendre[T](mut tas: Tas[T], racine: n64) {
+    fixe n = tas_longueur(tas)
+    var i = racine
+    fixe avant = tas.avant
+    si i >= n / 2 { rendre }
+    fixe pivot = tas.éléments[i].cloner()
+    tant i < n / 2 {
+        var enfant = i * 2 + 1
+        si enfant + 1 < n et avant(tas.éléments[enfant + 1], tas.éléments[enfant]) {
+            enfant += 1
+        }
+        si non avant(tas.éléments[enfant], pivot) { rompre }
+        tas.éléments[i] = tas.éléments[enfant].cloner()
+        i = enfant
+    }
+    si i != racine { tas.éléments[i] = pivot }
+}
+
+((( Construction de bas en haut : O(n) comparaisons. Préserve la source. )))
+fonc tas_depuis_liste[T](xs: Liste[T], avant: fonc(T, T) : bool) : Tas[T] {
+    var tas = Tas(éléments: xs.cloner(), avant: avant)
+    var i = xs.longueur() / 2
+    tant i > 0 {
+        i -= 1
+        std_tas_descendre(mut tas, i)
+    }
+    tas
+}
+
+((( Insertion : O(log n) comparaisons. )))
+fonc tas_insérer[T](mut tas: Tas[T], x: T) {
+    var i = tas_longueur(tas)
+    fixe avant = tas.avant
+    si i == 0 ou non avant(x, tas.éléments[(i - 1) / 2]) {
+        tas.éléments.pousser(x)
+        rendre
+    }
+    ((( Le premier parent est copié dans la nouvelle case de fin. )))
+    i = (i - 1) / 2
+    tas.éléments.pousser(tas.éléments[i].cloner())
+    tant i > 0 {
+        fixe parent = (i - 1) / 2
+        si non avant(x, tas.éléments[parent]) { rompre }
+        tas.éléments[i] = tas.éléments[parent].cloner()
+        i = parent
+    }
+    tas.éléments[i] = x
+}
+
+((( Retire la priorité de tête, ou Aucun : O(log n) comparaisons. )))
+fonc tas_extraire[T](mut tas: Tas[T]) : ~T {
+    si tas_longueur(tas) <= 1 { rendre tas.éléments.retirer() }
+    fixe tête = tas.éléments[0].cloner()
+    fixe dernier = tas.éléments.retirer()
+    selon prendre dernier {
+        Présent(x) -> { tas.éléments[0] = x }
+        _ -> {}
+    }
+    std_tas_descendre(mut tas, 0)
+    Présent(tête)
+}

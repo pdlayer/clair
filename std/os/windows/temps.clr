@@ -16,3 +16,7 @@ fonc depuis_démarrage() : ~n64 {
     fixe ms = non_sûr { std_win_tick64() }
     Présent(ms / 1000)
 }
+
+fonc std_temps_monotone_ms() : ~n64 {
+    Présent(non_sûr { std_win_tick64() })
+}

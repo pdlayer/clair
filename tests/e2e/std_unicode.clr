@@ -1,0 +1,75 @@
+importer "std/unicode.clr"
+
+fonc vérifier_unicode(condition: bool, détail: Chaîne) {
+    si non condition { panique(détail) }
+}
+
+fonc échec_lecture(s: Chaîne, mut pos: n64, attendu: ErreurUnicode) : bool {
+    fixe _ = utf8_suivant(s, mut pos) attraper e { rendre e == attendu }
+    faux
+}
+
+fonc échec_tranche(s: Chaîne, a: n64, b: n64, attendu: ErreurUnicode) : bool {
+    fixe _ = utf8_tranche(s, a, b) attraper e { rendre e == attendu }
+    faux
+}
+
+fonc échec_ajout(mut s: Chaîne, valeur: n32) : bool {
+    utf8_ajouter(mut s, valeur) attraper e { rendre e == ErreurUnicode.ScalaireInvalide }
+    faux
+}
+
+fonc principal() : e64 {
+    fixe valeurs: Liste[n32] = [0, 0x7F, 0x80, 0x7FF, 0x800, 0xD7FF, 0xE000, 0xFEFF, 0xFFFF, 0x10000, 0x10FFFF]
+    fixe attendu = "\x00\x7f\xc2\x80\xdf\xbf\xe0\xa0\x80\xed\x9f\xbf\xee\x80\x80\xef\xbb\xbf\xef\xbf\xbf\xf0\x90\x80\x80\xf4\x8f\xbf\xbf"
+    var chaîne = Chaîne.nouvelle()
+    pour n dans valeurs {
+        utf8_ajouter(mut chaîne, n) attraper _ { panique("encodage") }
+    }
+    vérifier_unicode(chaîne == attendu, "octets encodés")
+    var pos: n64 = 0
+    pour n dans valeurs {
+        fixe décodé = utf8_suivant(attendu, mut pos) attraper _ { panique("décodage") }
+        vérifier_unicode(décodé == n, "scalaire décodé")
+    }
+    vérifier_unicode(pos == attendu.longueur(), "position finale")
+    vérifier_unicode(utf8_valide(attendu) et utf8_valide(""), "validation")
+    vérifier_unicode((utf8_longueur(attendu) attraper _ { panique("longueur") }) == valeurs.longueur(), "nombre de scalaires")
+    vérifier_unicode(échec_lecture(attendu, mut pos, ErreurUnicode.IndiceHorsLimites) et pos == attendu.longueur(), "fin exacte")
+    pos = 3
+    vérifier_unicode(échec_lecture(attendu, mut pos, ErreurUnicode.SéquenceInvalide) et pos == 3, "dans un scalaire")
+    pos = 0xFFFFFFFFFFFFFFFF
+    vérifier_unicode(échec_lecture(attendu, mut pos, ErreurUnicode.IndiceHorsLimites) et pos == 0xFFFFFFFFFFFFFFFF, "hors limites")
+    fixe interdits: Liste[n32] = [0xD800, 0xDFFF, 0x110000, 0xFFFFFFFF]
+    pour n dans interdits {
+        vérifier_unicode(échec_ajout(mut chaîne, n) et chaîne == attendu, "ajout atomique")
+    }
+    fixe mauvais: Liste[Chaîne] = ["\x80", "\xbf", "\xc0\x80", "\xc1\xbf", "\xc2", "\xc2A", "\xe2", "\xe2\x82", "\xe2A\xac", "\xe2\x82A", "\xe0\x9f\xbf", "\xed\xa0\x80", "\xed\xbf\xbf", "\xf0\x8f\xbf\xbf", "\xf0", "\xf0\x90", "\xf0\x90\x80", "\xf0\x90\x80A", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80", "\xf8", "\xff"]
+    pour m dans mauvais {
+        var entrée = Chaîne.nouvelle()
+        entrée.pousser("é")
+        entrée.pousser(m)
+        var p: n64 = 2
+        vérifier_unicode(échec_lecture(entrée, mut p, ErreurUnicode.SéquenceInvalide) et p == 2, "lecture atomique")
+        vérifier_unicode(non utf8_valide(entrée), "séquence acceptée")
+        selon utf8_première_erreur(entrée) {
+            Présent(i) -> vérifier_unicode(i == 2, "position erreur")
+            _ -> panique("erreur non détectée")
+        }
+        vérifier_unicode(échec_tranche(entrée, 0, 1, ErreurUnicode.SéquenceInvalide), "suffixe invalide")
+        fixe longueur = utf8_longueur(entrée) attraper _ { 0 }
+        vérifier_unicode(longueur == 0, "longueur accepte erreur")
+    }
+    fixe texte = "Ae\xcc\x81界🦖"
+    vérifier_unicode((utf8_longueur(texte) attraper _ { panique("longueur mixte") }) == 5, "scalaire != graphème")
+    vérifier_unicode((utf8_tranche(texte, 1, 4) attraper _ { panique("tranche") }) == "e\xcc\x81界", "tranche mixte")
+    vérifier_unicode((utf8_tranche(texte, 4, 5) attraper _ { panique("dernier") }) == "🦖", "dernier scalaire")
+    vérifier_unicode((utf8_tranche(texte, 2, 2) attraper _ { panique("tranche interne") }) == "", "tranche vide interne")
+    vérifier_unicode((utf8_tranche(texte, 0, 5) attraper _ { panique("tranche entière") }) == texte, "chaîne entière")
+    vérifier_unicode((utf8_tranche(texte, 5, 5) attraper _ { panique("tranche fin") }) == "", "tranche en fin")
+    vérifier_unicode((utf8_tranche("", 0, 0) attraper _ { panique("tranche vide") }) == "", "chaîne vide")
+    vérifier_unicode(échec_tranche(texte, 2, 1, ErreurUnicode.IndiceHorsLimites), "indices inversés")
+    vérifier_unicode(échec_tranche(texte, 0, 0xFFFFFFFFFFFFFFFF, ErreurUnicode.IndiceHorsLimites), "fin hors limites")
+    afficher("utf8 ok")
+    0
+}

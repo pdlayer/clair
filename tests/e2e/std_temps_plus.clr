@@ -1,0 +1,58 @@
+importer "std/date.clr"
+importer "std/temps.clr"
+
+fonc principal() : e64 {
+    fixe début = instant_monotone() attraper _ { rendre 1 }
+    fixe fin = instant_monotone() attraper _ { rendre 2 }
+    fixe delta = millisecondes_écoulées(début, fin) attraper _ { rendre 3 }
+    fixe même = échéance_après(début, delta) attraper _ { rendre 4 }
+    si même.millisecondes != fin.millisecondes { rendre 5 }
+
+    fixe a = InstantMonotone(millisecondes: 10)
+    fixe b = échéance_après(a, 2) attraper _ { rendre 6 }
+    si millisecondes_restantes(a, b) != 2 ou millisecondes_restantes(b, b) != 0 ou millisecondes_restantes(b, a) != 0 { rendre 7 }
+    selon millisecondes_écoulées(b, a) { ErreurHorloge.OrdreInversé -> {} _ -> rendre 8 }
+    fixe maximum: n64 = 0xffffffffffffffff
+    fixe dernier = échéance_après(a, maximum - 10) attraper _ { rendre 9 }
+    selon échéance_après(dernier, 1) { ErreurHorloge.Dépassement -> {} _ -> rendre 10 }
+    afficher("horloge ok")
+
+    fixe y = date_depuis_ordinal(2000, 60) attraper _ { rendre 11 }
+    afficher(formater_date(y))
+    fixe f = date_depuis_ordinal(1900, 60) attraper _ { rendre 12 }
+    afficher(formater_date(f))
+    pour i dans 1..367 {
+        fixe d = date_depuis_ordinal(2024, i) attraper _ { rendre 13 }
+        fixe n = jour_ordinal(d) attraper _ { rendre 14 }
+        si n != i { rendre 15 }
+    }
+    selon date_depuis_ordinal(2023, 366) { ErreurCalendrier.DateInvalide -> {} _ -> rendre 16 }
+    selon date_depuis_ordinal(2024, 0) { ErreurCalendrier.DateInvalide -> {} _ -> rendre 17 }
+    afficher("ordinal ok")
+
+    fixe haut: e64 = 9223372036854775807
+    fixe bas: e64 = (0 - haut) - 1
+    var dmin = date_depuis_unix(bas)
+    var dmax = date_depuis_unix(haut)
+    fixe tmin = vers_unix_vérifié(dmin) attraper _ { rendre 18 }
+    fixe tmax = vers_unix_vérifié(dmax) attraper _ { rendre 19 }
+    si tmin != bas ou tmax != haut { rendre 20 }
+    selon ajouter_secondes_vérifié(dmax, 1) { ErreurCalendrier.HorsPlage -> {} _ -> rendre 21 }
+    selon ajouter_secondes_vérifié(dmin, -1) { ErreurCalendrier.HorsPlage -> {} _ -> rendre 22 }
+    fixe epoch = date_depuis_unix(0)
+    fixe neg = ajouter_secondes_vérifié(epoch, bas) attraper _ { rendre 23 }
+    si vers_unix(neg) != bas { rendre 24 }
+    dmin.seconde -= 1
+    dmax.seconde += 1
+    selon vers_unix_vérifié(dmin) { ErreurCalendrier.HorsPlage -> {} _ -> rendre 25 }
+    selon vers_unix_vérifié(dmax) { ErreurCalendrier.HorsPlage -> {} _ -> rendre 26 }
+    dmax.année = haut
+    selon vers_unix_vérifié(dmax) { ErreurCalendrier.HorsPlage -> {} _ -> rendre 27 }
+    dmin.année = bas
+    selon vers_unix_vérifié(dmin) { ErreurCalendrier.HorsPlage -> {} _ -> rendre 28 }
+    dmin.seconde = 60
+    selon vers_unix_vérifié(dmin) { ErreurCalendrier.DateInvalide -> {} _ -> rendre 29 }
+    selon jour_ordinal(dmin) { ErreurCalendrier.DateInvalide -> {} _ -> rendre 30 }
+    afficher("unix ok")
+    0
+}

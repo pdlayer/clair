@@ -18,7 +18,7 @@ fonc principal() : e64 {
 }
 ```
 
-Le raccourci `importer "std/std.clr"` charge les modules usuels, sans entraîner de dépendance à zlib, Linux-PAM ou libxcrypt. Les interfaces POSIX de bas niveau, les modules d'authentification et le hachage de fichiers restent à importer explicitement. Comme les autres imports Clair, ces déclarations partagent la portée globale. Les noms préfixés par `std_` sont réservés aux détails d'implémentation.
+Le raccourci `importer "std/std.clr"` charge les modules usuels, sans entraîner de dépendance à zlib, Linux-PAM ou libxcrypt. Les interfaces POSIX de bas niveau (dont métadonnées et syslog), les modules d'authentification et le hachage de fichiers restent à importer explicitement. Comme les autres imports Clair, ces déclarations partagent la portée globale. Les noms préfixés par `std_` sont réservés aux détails d'implémentation.
 
 Le préfixe `std/` désigne le dossier `std` voisin du chemin d'invocation de Clair. Pour un binaire déplacé, un lien symbolique ou une commande sans chemin dans le PATH, préciser `--std /chemin/vers/std` avec `compiler` ou `vérifier`. Un import local dans un dossier du même nom s'écrit `importer "./std/local.clr"`.
 
@@ -26,15 +26,15 @@ Le préfixe `std/` désigne le dossier `std` voisin du chemin d'invocation de Cl
 
 | Domaine | Modules (`.clr`) |
 | --- | --- |
-| [`std/texte/`](texte/) | [`texte`](texte/texte.clr), [`octets`](texte/octets.clr), [`motif`](texte/motif.clr), [`encodage`](texte/encodage.clr) |
-| [`std/fichiers/`](fichiers/) | [`chemin`](fichiers/chemin.clr), [`fichier`](fichiers/fichier.clr), [`dossier`](fichiers/dossier.clr) |
-| [`std/systeme/`](systeme/) | [`systeme`](systeme/systeme.clr), [`cli`](systeme/cli.clr), [`environnement`](systeme/environnement.clr), [`identite`](systeme/identite.clr), [`materiel`](systeme/materiel.clr), [`processus`](systeme/processus.clr), [`terminal`](systeme/terminal.clr), [`temps`](systeme/temps.clr), [`date`](systeme/date.clr) |
-| [`std/donnees/`](donnees/) | [`liste`](donnees/liste.clr), [`file`](donnees/file.clr), [`table`](donnees/table.clr), [`csv`](donnees/csv.clr), [`json`](donnees/json.clr), [`toml`](donnees/toml.clr), [`zlib`](donnees/zlib.clr) |
+| [`std/texte/`](texte/) | [`texte`](texte/texte.clr), [`octets`](texte/octets.clr), [`motif`](texte/motif.clr), [`encodage`](texte/encodage.clr), [`unicode`](texte/unicode.clr) |
+| [`std/fichiers/`](fichiers/) | [`chemin`](fichiers/chemin.clr), [`fichier`](fichiers/fichier.clr), [`dossier`](fichiers/dossier.clr), [`lecture_bornee`](fichiers/lecture_bornee.clr) |
+| [`std/systeme/`](systeme/) | [`systeme`](systeme/systeme.clr), [`cli`](systeme/cli.clr), [`environnement`](systeme/environnement.clr), [`identite`](systeme/identite.clr), [`materiel`](systeme/materiel.clr), [`processus`](systeme/processus.clr), [`terminal`](systeme/terminal.clr), [`temps`](systeme/temps.clr), [`date`](systeme/date.clr), [`journal`](systeme/journal.clr) |
+| [`std/donnees/`](donnees/) | [`liste`](donnees/liste.clr), [`file`](donnees/file.clr), [`table`](donnees/table.clr), [`csv`](donnees/csv.clr), [`json`](donnees/json.clr), [`toml`](donnees/toml.clr), [`zlib`](donnees/zlib.clr), [`tas`](donnees/tas.clr), [`recherche`](donnees/recherche.clr) |
 | [`std/reseau/`](reseau/) | [`reseau`](reseau/reseau.clr), [`http`](reseau/http.clr) |
 | [`std/calcul/`](calcul/) | [`maths`](calcul/maths.clr), [`nombres`](calcul/nombres.clr) |
 | [`std/securite/`](securite/) | [`crypto`](securite/crypto.clr), [`aleatoire`](securite/aleatoire.clr), [`crypto_fichier`](securite/crypto_fichier.clr) (facultatif) |
 | [`std/concurrence/`](concurrence/) | [`atomique`](concurrence/atomique.clr), [`verrou`](concurrence/verrou.clr), [`canal`](concurrence/canal.clr), [`fil`](concurrence/fil.clr) (facultatif via `std/concurrence.clr`) |
-| [`std/posix/`](posix/) | [`comptes`](posix/comptes.clr), [`descripteurs`](posix/descripteurs.clr), [`processus`](posix/processus.clr), [`pty`](posix/pty.clr), [`signaux`](posix/signaux.clr) (Linux LP64, facultatifs) |
+| [`std/posix/`](posix/) | [`comptes`](posix/comptes.clr), [`descripteurs`](posix/descripteurs.clr), [`processus`](posix/processus.clr), [`pty`](posix/pty.clr), [`signaux`](posix/signaux.clr), [`metadonnees`](posix/metadonnees.clr), [`syslog`](posix/syslog.clr), [`io`](posix/io.clr) (facultatifs, voir matrice des cibles) |
 | [`std/auth/`](auth/) | [`pam_linux`](auth/pam_linux.clr), [`shadow_linux`](auth/shadow_linux.clr), [`xcrypt_linux`](auth/xcrypt_linux.clr), [`bsd_openbsd`](auth/bsd_openbsd.clr) (facultatifs, voir les ABI ci-dessous) |
 
 Les anciens chemins plats restent utilisables : `importer "std/fichier.clr"` importe désormais `std/fichiers/fichier.clr`. On peut mélanger les deux formes, y compris avec `std/std.clr`, sans déclarations en double. Pour un nouveau module, importer directement son chemin de domaine. `std/donnees/zlib.clr` reste facultatif.
@@ -56,6 +56,10 @@ Le module `std/texte/octets.clr` fournit `contient_octet` et est inclus dans `st
 | `s.lignes()` | Découpe sur LF ou CRLF, sans ligne supplémentaire après un LF final |
 | `s.imprimable()` | Retire les contrôles ASCII 0–31 et 127 |
 
+## Unicode strict (`std/texte/unicode.clr`)
+
+`utf8_valide`, `utf8_première_erreur`, `utf8_suivant` (curseur en octets), `utf8_ajouter`, `utf8_longueur` et `utf8_tranche`. Décodage strict des valeurs scalaires ; les erreurs ne déplacent pas le curseur ni ne modifient la destination. Les opérations par scalaire ne comptent pas les graphèmes et n'effectuent pas de normalisation. Voir [Unicode](../docs/unicode.md).
+
 ## Nombres (`std/calcul/nombres.clr`)
 
 | Appel | Résultat |
@@ -69,41 +73,53 @@ Le module `std/texte/octets.clr` fournit `contient_octet` et est inclus dans `st
 - `séparateur_chemin()` (`\` sous Windows, `/` sinon), `est_absolu(chemin)`, `joindre_chemin(a, b)`, `dossier_parent(chemin)`, `nom_fichier(chemin)`, `extension(chemin)` (`~Chaîne`).
 - Prend en charge les chemins POSIX (`/usr/bin`) et Windows (séparateur `\`, chemins mixtes `/`/`\`, lecteurs `C:\` / `C:/` / `C:rel`, chemins UNC `\\serveur\partage`), en préservant la racine lors des appels à `dossier_parent` et `nom_fichier`.
 
+## Lectures bornées
+
+`std/fichiers/lecture_bornee.clr` fournit `lire_fichier_limité(chemin, limite)` (tout le fichier ou erreur explicite de dépassement) et `lire_préfixe_fichier(chemin, limite)` (au plus la limite en octets). Les données sont binaires, sans seek, et l'ouverture est unique. Le module explicite `std/posix/metadonnees.clr` fournit type, taille, permissions et mtime en lecture seule, avec ou sans suivre le dernier lien symbolique. Voir [lectures et métadonnées](fichiers/LECTURES-ET-METADONNEES.md) pour les contrats et plateformes.
+
 ## Système
 
 | Import | Contrat |
 | --- | --- |
 | `std/systeme/environnement.clr` | `variable(nom)` renvoie un `~Chaîne`. Une variable vide reste présente. `environnement(nom, defaut)` fournit une valeur de repli. |
 | `std/systeme/terminal.clr` | `est_terminal(fd)`, `taille_terminal(fd)` (`~TailleTerminal` via `TIOCGWINSZ`), `activer_mode_brut(fd)` / `restaurer_terminal(fd, etat)` (`termios`), `lire_touche(fd)`, `installer_signal(sig, gestionnaire)` (`SIGINT`/`SIGTERM`/`SIGWINCH`), `dormir_ms(ms)` (`nanosleep`), `écrire_stdout(donnees)` (boucle `write`). |
+| `std/systeme/journal.clr` | `journal_formater`, `journal_actif`, `journal_écrire` : journal à niveaux, champs échappés et choix stdout/stderr. Voir [journal et terminal](../docs/journal.md). |
 | `std/systeme/identite.clr` | `systeme()` fournit les champs `hote`, `noyau` et `machine` de `uname`. |
 | `std/systeme/materiel.clr` | `processeur()` (`~Chaîne`), `mémoire_totale()` (`~n64` en octets), `coeurs_cpu()` (`~n64`), `disque(chemin)` (`~Disque` avec `total` et `disponible` en octets via `statvfs`). |
-| `std/systeme/temps.clr` | `secondes_unix()` et `depuis_démarrage()` renvoient des secondes entières en `~n64`. |
+| `std/systeme/temps.clr` | `secondes_unix()` et `depuis_démarrage()` renvoient des secondes entières en `~n64`. `instant_monotone()`, `millisecondes_écoulées`, `échéance_après`, `millisecondes_restantes` : horloge monotone en millisecondes, échéances et calculs vérifiés. |
 
 Le module `std/systeme/systeme.clr` (également `std/systeme.clr`) regroupe le texte, l’environnement, le terminal et l’identité. Les sources sous `interne/` et `os/` sont des détails d’implémentation.
 
 Les modules de temps, matériel, terminal et dossiers sélectionnent leurs sources avec `{os}` selon la cible de compilation (`x86_64-macos`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos`, `aarch64-android`, `aarch64-windows`, `x86_64-freebsd`, `aarch64-freebsd`, `x86_64-android`, `x86_64-netbsd`, `x86_64-openbsd`, `x86_64-windows`). Sur macOS, ils utilisent `sysctlbyname`, `statvfs`, `opendir`/`readdir` (suffixe `$INODE64` sur Intel) et l’horloge système. Sous Linux et Android, ils interrogent `/proc/cpuinfo`, `/proc/meminfo`, `statvfs`, `opendir`/`readdir` et `CLOCK_BOOTTIME`. Sous FreeBSD, ils utilisent `sysctlbyname` (`hw.model`, `hw.physmem`, `hw.ncpu`), `statvfs`, `opendir`/`readdir` et `CLOCK_UPTIME`. Sous NetBSD et OpenBSD, ils utilisent `sysctl` avec `CTL_HW`, `statvfs` et `CLOCK_MONOTONIC`. Sous Windows, ils appellent directement `kernel32.dll`, `advapi32.dll` et la bibliothèque C (`msvcrt.dll` sur x86_64, `ucrtbase.dll` sur ARM64) (`GetSystemInfo`, `GlobalMemoryStatusEx`, `RegGetValueA`, `GetDiskFreeSpaceExA`, `FindFirstFileA`, `GetTickCount64`, console Win32). Si une mesure est indisponible, la fonction renvoie `Aucun`.
 
-## Interfaces POSIX de bas niveau (`std/posix/`, Linux uniquement)
+## Interfaces POSIX de bas niveau (`std/posix/`)
 
-Ces imports explicites ciblent Linux x86_64/aarch64 (LP64, libc glibc pour les
-appels C). Ils complètent les modules portables de haut niveau, sans ajouter de
-dépendance PAM. Les opérations de bas niveau retournent des valeurs non
-négatives en cas de succès et des codes `-errno` en cas d'échec. Aucune
-implémentation de repli Windows, Android, macOS ou BSD n'est fournie.
+Ces imports explicites complètent les modules portables de haut niveau.
+Les opérations à bas niveau retournent des valeurs non négatives en cas
+de succès ou des codes natifs `-errno` en cas d'échec. Les métadonnées
+emploient une union d'erreur typée. Aucun repli simulé sur Windows ou Android.
 
-| Import | Contrat |
-| --- | --- |
-| `std/posix/comptes.clr` | Identifiants réels/effectifs, recherches NSS réentrantes, groupes supplémentaires, changements d'UID/GID et `posix_errno()`. |
-| `std/posix/descripteurs.clr` | Ouverture relative à un fd avec CLOEXEC/NOFOLLOW, métadonnées `statx`, verrouillage, duplication, lecture et écriture partielle, fermeture. |
-| `std/posix/processus.clr` | `fork`/`waitpid`, sessions et groupes de processus, tubes CLOEXEC, duplication, `poll` ; préparation et exécution directe d'une image avec arguments et environnement explicites. |
-| `std/posix/pty.clr` | Paire maître/esclave Unix98 par `TIOCGPTPEER` (Linux >= 4.13, devpts), terminal de contrôle et dimensions. |
-| `std/posix/signaux.clr` | Masques noyau et réception synchrone par un `signalfd` non bloquant et CLOEXEC. |
+| Import | Linux LP64 | FreeBSD LP64 | NetBSD amd64 | OpenBSD amd64 | Darwin LP64 (macOS) |
+| --- | --- | --- | --- | --- | --- |
+| `std/posix/metadonnees.clr` | statx 4.11+ | stat ABI INO64 (12+) | stat ABI 50 | stat/lstat | stat INODE64 |
+| `std/posix/comptes.clr` | recherches et groupes, API complète | consultations UID/GID et comptes/groupes | consultations et liste des groupes | consultations et liste des groupes | consultations et groupes du processus |
+| `std/posix/io.clr` | lecture/écriture, tube, poll, fermeture | idem | idem | idem | idem |
+| `std/posix/syslog.clr` | journal système | idem | idem | idem | idem |
+| `std/posix/descripteurs.clr`, `processus.clr`, `pty.clr`, `signaux.clr` | spécifique Linux | non disponibles | non disponibles | non disponibles | non disponibles |
 
-Voir le [contrat des comptes et des descripteurs](posix/COMPTES-ET-DESCRIPTEURS.md)
-pour les sorties `mut`, les groupes, les permissions et les précautions
-d'ouverture. Le composant final seul est protégé par O_NOFOLLOW ; ouvrir
-les parents de façon sûre reste nécessaire. Les métadonnées exigent Linux
->= 4.11 (`statx`).
+Le module `io` ne remplace pas `descripteurs` : ses tubes sont bloquants,
+héritables, et les erreurs `-errno` utilisent les numéros natifs, pas
+nécessairement ceux de Linux. Voir [I/O POSIX](../docs/posix/io.md),
+[lectures et métadonnées](fichiers/LECTURES-ET-METADONNEES.md),
+[FreeBSD](posix/freebsd/FREEBSD.md), [NetBSD](posix/netbsd/README.md)
+et [OpenBSD](posix/openbsd/ABI.md) pour les contrats ABI et tests. Sous Darwin, le backend utilise les interfaces libc INODE64 et les consultations passwd/group réentrantes. La liste `getgroups` du processus peut être incomplète lorsque les groupes sont gérés dynamiquement ; ne pas en déduire une autorisation. Les noms de cibles `*-macos` restent inchangés.
+
+Vérification Linux native et compilation croisée des cibles BSD/Darwin.
+Les scripts dans `tests/bsd/` vérifient les ABI avec les en-têtes natives
+et le comportement réel ; l'exécution sur FreeBSD/NetBSD/OpenBSD reste
+à effectuer sur leurs systèmes respectifs. Les scripts macOS sont
+intégrés à la CI. Le [contrat Linux des comptes et des descripteurs](posix/COMPTES-ET-DESCRIPTEURS.md)
+reste applicable à Linux uniquement.
 
 Pour l'exécution directe, préparer les arguments et l'environnement avec
 `posix_préparer_image`, et le chemin avec `posix_préparer_chemin`, avant de
@@ -347,3 +363,16 @@ type CFI ou fortification libc.
 | `std/reseau/http.clr` | RFC 9110 / 9112 (anti-CRLF, anti-smuggling `CL`/`TE`, vérifications `chunked` sans débordement) | `O(n)` | En-têtes `16 Kio` / `64` max., corps `10 Mio` max., délai `10 s` (configurables via `LimitesHttp`). Pas de TLS. |
 | `std/donnees/json.clr`, `std/donnees/toml.clr` | Rejet des entrées malformées ou trop imbriquées | `O(n)` | Profondeur max. `128` (JSON) et `64` (TOML). |
 | `std/securite/crypto.clr` | Vecteurs officiels NIST FIPS 180-4, RFC 2104/4231, RFC 5869, RFC 6070, RFC 8439, Aumasson–Bernstein | Linéaire | HKDF limité à `8 160` octets. Comparaison des tags en temps constant ; code non audité contre les canaux auxiliaires matériels/compilateur. |
+
+
+## Algorithmes et tas génériques
+
+`std/donnees/recherche.clr` : `liste_borne_inférieure`, `liste_borne_supérieure` et `liste_rechercher_triée` opèrent sur une liste pré-triée avec le même comparateur strict ; indices et plage égale en O(log n) comparaisons.
+
+`std/donnees/tas.clr` : file de priorité `Tas[T]`, `tas_nouveau`, `tas_depuis_liste`, `tas_insérer`, `tas_extraire`, `tas_sommet`, `tas_longueur`, `tas_est_vide`. Construction O(n), insertion/extraction O(log n) comparaisons ; ordre strict au choix, égalités non stables, un tas vide renvoie `Aucun`. Le sommet est une copie indépendante, les charges possédées peuvent nécessiter une copie profonde.
+
+## Calendrier et CLI : opérations vérifiées
+
+`jour_ordinal`, `date_depuis_ordinal`, `vers_unix_vérifié` et `ajouter_secondes_vérifié` valident les dates et signalent les dépassements avec `ErreurCalendrier`. Les instants monotones ne se comparent qu'entre lectures d'une même horloge : ne pas les persister ni en déduire un timestamp Unix.
+
+`analyser_cli_préfixe` analyse seulement les options précédant le premier argument positionnel, puis transmet ce dernier et sa suite sans réinterprétation (sous-commandes). `compter_drapeau` compte notamment les options répétées ou groupées, et `vérifier_spec_cli` signale la première définition invalide, réservée ou dupliquée. L'ancien `analyser_cli` accepte toujours les options intercalées.

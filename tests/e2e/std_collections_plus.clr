@@ -1,0 +1,127 @@
+importer "std/donnees/tas.clr"
+importer "std/donnees/recherche.clr"
+
+forme TâchePrioritaire {
+    rang: n64
+    nom: Chaîne
+    données: Liste[n64]
+}
+
+fonc par_rang(a: TâchePrioritaire, b: TâchePrioritaire) : bool { a.rang < b.rang }
+statique mut COMPARAISONS: n64 = 0
+fonc ordre_compté(a: e64, b: e64) : bool {
+    COMPARAISONS += 1
+    a < b
+}
+fonc croissant(a: e64, b: e64) : bool { a < b }
+fonc décroissant(a: e64, b: e64) : bool { a > b }
+
+fonc principal() : e64 {
+    fixe vide: Liste[e64] = Liste.nouvelle()
+    var t = tas_depuis_liste(vide, croissant)
+    si non tas_est_vide(t) ou tas_sommet(t).état() != ❌ ou tas_extraire(mut t).état() != ❌ { rendre 1 }
+    si liste_borne_inférieure(vide, 1, croissant) != 0 ou liste_borne_supérieure(vide, 1, croissant) != 0 { rendre 2 }
+    si liste_rechercher_triée(vide, 1, croissant).état() != ❌ { rendre 3 }
+
+    fixe desc: Liste[e64] = [7, 5, 5, 5, 1]
+    si liste_borne_inférieure(desc, 9, décroissant) != 0 ou liste_borne_supérieure(desc, 9, décroissant) != 0 { rendre 4 }
+    si liste_borne_inférieure(desc, 0, décroissant) != 5 ou liste_borne_supérieure(desc, 0, décroissant) != 5 { rendre 5 }
+    si liste_borne_inférieure(desc, 5, décroissant) != 1 ou liste_borne_supérieure(desc, 5, décroissant) != 4 { rendre 6 }
+    si liste_rechercher_triée(desc, 6, décroissant).état() != ❌ { rendre 7 }
+    selon liste_rechercher_triée(desc, 5, décroissant) {
+        Présent(i) -> si i != 1 { rendre 8 }
+        _ -> rendre 9
+    }
+
+    ((( 257 éléments en ordre permuté, en tas minimal et maximal. )))
+    var source: Liste[e64] = Liste.nouvelle()
+    pour i dans 0..257 {
+        fixe x = ((i * 97) % 257) comme e64
+        source.pousser(x)
+        tas_insérer(mut t, x)
+    }
+    var maximum = tas_depuis_liste(source, décroissant)
+    pour i dans 0..257 {
+        selon tas_extraire(mut t) {
+            Présent(x) -> si x != (i comme e64) { rendre 10 }
+            _ -> rendre 11
+        }
+        selon tas_extraire(mut maximum) {
+            Présent(x) -> si x != 256 - (i comme e64) { rendre 12 }
+            _ -> rendre 13
+        }
+    }
+    pour i dans 0..257 {
+        si source[i] != (((i * 97) % 257) comme e64) { rendre 14 }
+    }
+    si non tas_est_vide(t) ou non tas_est_vide(maximum) { rendre 15 }
+
+    ((( Champs propriétaires : la source, le sommet et le tas sont indépendants. )))
+    var nom = "al"
+    nom.pousser("pha")
+    var travaux: Liste[TâchePrioritaire] = [
+        TâchePrioritaire(rang: 1, nom: nom, données: [10, 11]),
+        TâchePrioritaire(rang: 2, nom: "beta", données: [20]),
+        TâchePrioritaire(rang: 2, nom: "gamma", données: [30])
+    ]
+    fixe clé = TâchePrioritaire(rang: 2, nom: "autre", données: [99])
+    si liste_borne_inférieure(travaux, clé, par_rang) != 1 ou liste_borne_supérieure(travaux, clé, par_rang) != 3 { rendre 16 }
+    var tâches = tas_depuis_liste(travaux, par_rang)
+    travaux[0].nom = "autre"
+    travaux[0].données[0] = 100
+    selon tas_sommet(tâches) {
+        Présent(v) -> {
+            var image = v
+            image.nom.pousser("!")
+            image.données[0] = 0
+        }
+        _ -> rendre 17
+    }
+    fixe clef = tas_sommet(tâches)
+    selon clef {
+        Présent(v) -> si v.nom != "alpha" ou v.données[0] != 10 { rendre 18 }
+        _ -> rendre 19
+    }
+    tas_insérer(mut tâches, TâchePrioritaire(rang: 0, nom: "avant", données: [1]))
+    si tas_longueur(tâches) != 4 { rendre 20 }
+    selon tas_extraire(mut tâches) {
+        Présent(v) -> si v.nom != "avant" { rendre 21 }
+        _ -> rendre 22
+    }
+    selon tas_extraire(mut tâches) {
+        Présent(v) -> si v.nom != "alpha" ou v.données[1] != 11 { rendre 23 }
+        _ -> rendre 24
+    }
+    var somme: n64 = 0
+    pour i dans 0..2 {
+        selon tas_extraire(mut tâches) {
+            Présent(v) -> { somme += v.données[0] }
+            _ -> rendre 25
+        }
+    }
+    si somme != 50 ou non tas_est_vide(tâches) { rendre 26 }
+    var neuf = tas_nouveau[TâchePrioritaire](par_rang)
+    tas_insérer(mut neuf, travaux[0].cloner())
+    si tas_longueur(neuf) != 1 { rendre 27 }
+    ((( Vérifie les bornes de complexité sur des listes assez grandes pour
+        distinguer construction linéaire, recherche dichotomique et parcours. )))
+    var asc: Liste[e64] = Liste.nouvelle()
+    var inverse: Liste[e64] = Liste.nouvelle()
+    pour i dans 0..1023 {
+        asc.pousser(i comme e64)
+        inverse.pousser(1022 - (i comme e64))
+    }
+    COMPARAISONS = 0
+    var bas = tas_depuis_liste(inverse, ordre_compté)
+    si COMPARAISONS > 2046 { rendre 28 }
+    selon tas_sommet(bas) {
+        Présent(v) -> si v != 0 { rendre 29 }
+        _ -> rendre 30
+    }
+    COMPARAISONS = 0
+    si liste_borne_inférieure(asc, 969, ordre_compté) != 969 ou COMPARAISONS > 10 { rendre 31 }
+    COMPARAISONS = 0
+    si liste_borne_supérieure(asc, 53, ordre_compté) != 54 ou COMPARAISONS > 10 { rendre 32 }
+    afficher("collections ordonnées : ok")
+    0
+}

@@ -66,13 +66,13 @@ fonc dormir_ms(ms: n64) {
     }
 }
 
-fonc écrire_stdout(donnees: Liste[n8]) : n64 {
+fonc std_terminal_écrire(fd: e32, donnees: Liste[n8]) : n64 {
     fixe total = donnees.longueur()
     var ecrit: n64 = 0
     tant ecrit < total {
         fixe n = non_sûr {
             fixe p: Ptr[n8] = donnees.comme_ptr().décaler(ecrit)
-            std_write(1, p, total - ecrit)
+            std_write(fd, p, total - ecrit)
         }
         si n <= 0 { rompre }
         ecrit += n comme n64

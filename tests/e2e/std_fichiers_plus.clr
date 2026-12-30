@@ -1,0 +1,52 @@
+importer "std/fichiers/lecture_bornee.clr"
+importer "std/aleatoire.clr"
+
+fonc std_tester_lecture_bornée(nom: Chaîne) : e64 {
+    écrire_fichier(nom, "") attraper _ { rendre 1 }
+    fixe vide = lire_fichier_limité(nom, 0) attraper _ { rendre 2 }
+    si non vide.est_vide() { rendre 3 }
+
+    var données = Chaîne.nouvelle()
+    pour i dans 0..8193 { données.pousser_octet((i % 256) comme n8) }
+    écrire_fichier(nom, données) attraper _ { rendre 4 }
+    fixe zéro = lire_préfixe_fichier(nom, 0) attraper _ { rendre 5 }
+    si non zéro.est_vide() { rendre 6 }
+    selon lire_fichier_limité(nom, 0) {
+        ErreurLectureBornée.LimiteDépassée -> {}
+        _ -> rendre 7
+    }
+    pour n dans 4095..4098 {
+        fixe préfixe = lire_préfixe_fichier(nom, n) attraper _ { rendre 8 }
+        si préfixe != données.tranche(0, n) { rendre 9 }
+    }
+    selon lire_fichier_limité(nom, 8192) {
+        ErreurLectureBornée.LimiteDépassée -> {}
+        _ -> rendre 10
+    }
+    fixe exact = lire_fichier_limité(nom, 8193) attraper _ { rendre 11 }
+    fixe court = lire_préfixe_fichier(nom, 9000) attraper _ { rendre 12 }
+    fixe ample = lire_fichier_limité(nom, 0xffffffffffffffff) attraper _ { rendre 13 }
+    si exact != données ou court != données ou ample != données { rendre 14 }
+    0
+}
+
+fonc principal() : e64 {
+    fixe nom = uuid_v4() attraper _ { rendre 15 }
+    fixe rc = std_tester_lecture_bornée(nom)
+    supprimer_fichier(nom) attraper _ { rendre 16 }
+    si rc != 0 { rendre rc }
+    selon lire_préfixe_fichier(nom, 0) {
+        ErreurLectureBornée.Ouverture -> {}
+        _ -> rendre 17
+    }
+    selon lire_fichier_limité("a\0b", 42) {
+        ErreurLectureBornée.CheminInvalide -> {}
+        _ -> rendre 18
+    }
+    selon lire_fichier_limité("", 0) {
+        ErreurLectureBornée.CheminInvalide -> {}
+        _ -> rendre 19
+    }
+    afficher("lectures bornées : ok")
+    0
+}

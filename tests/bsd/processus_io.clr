@@ -1,0 +1,47 @@
+importer "std/posix/io.clr"
+
+fonc exiger(ok: bool) {
+    si non ok { panique("échec E/S POSIX") }
+}
+
+fonc principal() : e64 {
+    var tube = TubeIO(lecture: -1, écriture: -1)
+    exiger(créer_tube_io(mut tube) == 0)
+    exiger(tube.lecture >= 0 et tube.écriture >= 0 et tube.lecture != tube.écriture)
+    var sondes: Liste[SondageIO] = [
+        SondageIO(fd: tube.lecture, événements: IO_LISIBLE, reçus: 0),
+        SondageIO(fd: tube.écriture, événements: IO_INSCRIPTIBLE, reçus: 0),
+        SondageIO(fd: -1, événements: IO_LISIBLE, reçus: 99)
+    ]
+    exiger(sonder_io(mut sondes, 0) == 1)
+    exiger(sondes[0].reçus == 0 et (sondes[1].reçus & IO_INSCRIPTIBLE) != 0 et sondes[2].reçus == 0)
+    fixe a: Liste[n8] = [44, 65, 0, 66, 255, 44]
+    exiger(écrire_io(tube.écriture, a, 1, 4) == 4)
+    exiger(sonder_io(mut sondes, 1000) == 2)
+    exiger((sondes[0].reçus & IO_LISIBLE) != 0)
+    var b: Liste[n8] = [7, 7, 7, 7, 7, 7]
+    exiger(lire_io(tube.lecture, mut b, 1, 4) == 4)
+    exiger(b[0] == 7 et b[1] == 65 et b[2] == 0 et b[3] == 66 et b[4] == 255 et b[5] == 7)
+    exiger(lire_io(tube.lecture, mut b, 7, 0) == -22)
+    exiger(lire_io(tube.lecture, mut b, 1, 6) == -22)
+    exiger(écrire_io(tube.écriture, a, 7, 0) == -22)
+    exiger(écrire_io(tube.écriture, a, 1, 6) == -22)
+    exiger(lire_io(-1, mut b, 6, 0) == 0)
+    exiger(écrire_io(-1, a, 6, 0) == 0)
+    exiger(lire_io(-1, mut b, 0, 1) == -9)
+    exiger(écrire_io(-1, a, 0, 1) == -9)
+    fixe tout = écrire_tout_io(tube.écriture, a)
+    exiger(tout.octets == 6 et tout.code == 0)
+    fixe mauvais = écrire_tout_io(-1, a)
+    exiger(mauvais.octets == 0 et mauvais.code == -9)
+    exiger(lire_io(tube.lecture, mut b, 0, 6) == 6)
+    exiger(fermer_io(tube.écriture) == 0)
+    exiger(lire_io(tube.lecture, mut b, 0, 6) == 0)
+    exiger(fermer_io(tube.lecture) == 0)
+    exiger(fermer_io(-1) == -9)
+    exiger(sonder_io(mut sondes, -2) == -22)
+    exiger(sonder_io(mut sondes, 0) == 2)
+    exiger((sondes[0].reçus & IO_INVALIDE) != 0 et (sondes[1].reçus & IO_INVALIDE) != 0)
+    afficher("io posix : ok")
+    0
+}

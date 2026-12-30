@@ -1,0 +1,81 @@
+importer "std/cli.clr"
+importer "../aide_enveloppes.clr"
+
+fonc afficher_indice(i: n64, raison: Chaîne) : Chaîne {
+    afficher(i)
+    raison.cloner()
+}
+
+fonc diagnostic(spec: CliSpec) : Chaîne {
+    selon vérifier_spec_cli(spec) {
+        Présent(p) -> {
+            selon p {
+                ProblèmeSpecCli.NomLongInvalide(i) -> afficher_indice(i, "nom")
+                ProblèmeSpecCli.RaccourciInvalide(i) -> afficher_indice(i, "court")
+                ProblèmeSpecCli.NomRéservé(i) -> afficher_indice(i, "réservé")
+                ProblèmeSpecCli.NomLongDupliqué(i) -> afficher_indice(i, "collision longue")
+                ProblèmeSpecCli.RaccourciDupliqué(i) -> afficher_indice(i, "collision courte")
+            }
+        }
+        Aucun -> "ok"
+        Attente -> panique("diagnostic en attente")
+    }
+}
+
+fonc vérifier_définition(nom: Chaîne, court: ~n8) {
+    var spec = cli_spec("outil", "")
+    ajouter_drapeau(mut spec, "débogage", Présent(100), "")
+    ajouter_option(mut spec, nom, court, "")
+    afficher(diagnostic(spec))
+}
+
+fonc principal() : e64 {
+    var spec = cli_spec("outil", "")
+    ajouter_drapeau(mut spec, "bavard", Présent(118), "")
+    ajouter_option(mut spec, "profil", Présent(112), "")
+    afficher(diagnostic(spec))
+    fixe args: Liste[Chaîne] = ["-vvpabc", "--bavard", "--profil=", "export", "-h", "--", "--inconnu", ""]
+    fixe pré = test_exiger_résultat(analyser_cli_préfixe(spec, args))
+    afficher(compter_drapeau(pré, "bavard"))
+    afficher(compter_drapeau(pré, "inconnu"))
+    fixe profils = valeurs_option(pré, "profil")
+    afficher(profils[0])
+    afficher(profils[1].longueur())
+    afficher(pré.positionnels.longueur())
+    pour arg dans pré.positionnels { afficher(arg) }
+    fixe sep = test_exiger_résultat(analyser_cli_préfixe(spec, ["--", "-v", "--"]))
+    afficher(compter_drapeau(sep, "bavard"))
+    afficher(sep.positionnels[0])
+    afficher(sep.positionnels[1])
+    fixe tiret = test_exiger_résultat(analyser_cli_préfixe(spec, ["-p", "--", "-", "-v"]))
+    afficher(test_exiger_option(valeur_option(tiret, "profil")))
+    afficher(tiret.positionnels[0])
+    afficher(tiret.positionnels[1])
+    fixe normal = test_exiger_résultat(analyser_cli(spec, ["export", "-v"]))
+    afficher(compter_drapeau(normal, "bavard"))
+    selon analyser_cli_préfixe(spec, ["-p"]) {
+        ErreurCli.ValeurManquante -> afficher("valeur manquante")
+        _ -> panique("erreur attendue")
+    }
+    selon analyser_cli_préfixe(spec, ["--help"]) {
+        ErreurCli.AideDemandée -> afficher("aide")
+        _ -> panique("aide attendue")
+    }
+    selon analyser_cli_préfixe(spec, ["--inconnu", "export"]) {
+        ErreurCli.OptionInconnue -> afficher("option inconnue")
+        _ -> panique("option inconnue attendue")
+    }
+    fixe vide: Liste[Chaîne] = Liste.nouvelle()
+    fixe res_vide = test_exiger_résultat(analyser_cli_préfixe(spec, vide))
+    afficher(res_vide.positionnels.longueur())
+    vérifier_définition("débogage", Aucun)
+    vérifier_définition("sortie", Présent(100))
+    vérifier_définition("help", Aucun)
+    vérifier_définition("sortie", Présent(104))
+    vérifier_définition("", Aucun)
+    vérifier_définition("a=b", Aucun)
+    vérifier_définition("machine-locale", Présent(255))
+    vérifier_définition("machine-locale", Attente)
+    vérifier_définition("machine-locale", Aucun)
+    0
+}

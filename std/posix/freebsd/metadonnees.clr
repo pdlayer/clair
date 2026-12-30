@@ -1,0 +1,98 @@
+importer "std/texte/octets.clr"
+
+copie choix GenreFichier {
+    Régulier
+    Dossier
+    LienSymbolique
+    Tube
+    Socket
+    PériphériqueCaractère
+    PériphériqueBloc
+    Autre
+}
+
+copie forme MétadonnéesFichier {
+    genre: GenreFichier
+    taille: n64
+    permissions: n16
+    modification_secondes: e64
+    modification_nanosecondes: n32
+}
+
+erreur ErreurMétadonnées {
+    CheminInvalide
+    Introuvable
+    ComposantNonDossier
+    AccèsRefusé
+    BoucleDeLiens
+    NonPrisEnCharge
+    Système
+}
+
+fonc std_genre_fichier(mode: n16) : GenreFichier {
+    selon mode & 0xf000 {
+        0x8000 -> GenreFichier.Régulier
+        0x4000 -> GenreFichier.Dossier
+        0xa000 -> GenreFichier.LienSymbolique
+        0x1000 -> GenreFichier.Tube
+        0xc000 -> GenreFichier.Socket
+        0x2000 -> GenreFichier.PériphériqueCaractère
+        0x6000 -> GenreFichier.PériphériqueBloc
+        _ -> GenreFichier.Autre
+    }
+}
+
+((( ABI FreeBSD 12+ (INO64), LP64 ; voir FREEBSD.md.
+    Résoudre explicitement FBSD_1.5 : une référence ELF non versionnée
+    n'est pas suffisante pour distinguer les symboles de compatibilité. )))
+externe "C" {
+    fonc std_fbsd_dlvsym(h: Adresse, nom: Ptr[n8], version: Ptr[n8]) : Adresse comme "dlvsym"
+    fonc std_fbsd_stat_errno() : Ptr[e32] comme "__error"
+}
+
+fonc std_fbsd_stat(chemin: Chaîne, flags: e32) : ErreurMétadonnées!MétadonnéesFichier {
+    si chemin.est_vide() ou contient_octet(chemin, 0) { échouer ErreurMétadonnées.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    fixe symbole = "fstatat".vers_cstr()
+    fixe version = "FBSD_1.5".vers_cstr()
+    fixe adresse = non_sûr {
+        std_fbsd_dlvsym((-2 comme e64) comme Adresse, symbole.comme_ptr(), version.comme_ptr())
+    }
+    si adresse.est_nulle() { échouer ErreurMétadonnées.NonPrisEnCharge }
+    fixe lire: externe "C" fonc(e32, Ptr[n8], Adresse, e32) : e32 =
+        non_sûr { adresse comme externe "C" fonc(e32, Ptr[n8], Adresse, e32) : e32 }
+
+    ((( struct stat fait 224 octets ; tampon aligné de 256 octets. )))
+    var données: [n64; 32] = [0; 32]
+    var code: e32 = 4
+    tant code == 4 {
+        fixe rc = non_sûr { lire(-100, nom.comme_ptr(), données.comme_ptr_mut().comme_adresse(), flags) }
+        code = si rc != 0 { non_sûr { std_fbsd_stat_errno().lire() } } sinon { 0 }
+        si rc != 0 et code == 0 { échouer ErreurMétadonnées.Système }
+    }
+    si code != 0 {
+        si code == 2 { échouer ErreurMétadonnées.Introuvable }
+        si code == 20 { échouer ErreurMétadonnées.ComposantNonDossier }
+        si code == 1 ou code == 13 { échouer ErreurMétadonnées.AccèsRefusé }
+        si code == 62 { échouer ErreurMétadonnées.BoucleDeLiens }
+        si code == 45 ou code == 78 { échouer ErreurMétadonnées.NonPrisEnCharge }
+        échouer ErreurMétadonnées.Système
+    }
+    ((( st_mode +24, st_mtim +64/+72, st_size +112. )))
+    fixe taille = données[14] comme e64
+    fixe ns = données[9] comme e64
+    si taille < 0 ou ns < 0 ou ns >= 1000000000 { échouer ErreurMétadonnées.NonPrisEnCharge }
+    fixe mode = non_sûr { (données.comme_ptr().comme_adresse() comme Ptr[n16]).lire_à(12) }
+    MétadonnéesFichier(genre: std_genre_fichier(mode), taille: taille comme n64, permissions: mode & 0xfff,
+                      modification_secondes: données[8] comme e64, modification_nanosecondes: ns comme n32)
+}
+
+((( Suit les liens. )))
+fonc métadonnées_fichier(chemin: Chaîne) : ErreurMétadonnées!MétadonnéesFichier {
+    std_fbsd_stat(chemin, 0)
+}
+
+((( Décrit le dernier lien lui-même (AT_SYMLINK_NOFOLLOW). )))
+fonc métadonnées_sans_suivre(chemin: Chaîne) : ErreurMétadonnées!MétadonnéesFichier {
+    std_fbsd_stat(chemin, 0x200)
+}

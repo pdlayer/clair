@@ -1,0 +1,7 @@
+((( OpenBSD include/errno.h : errno est propre au fil via __errno(). )))
+externe "C" {
+    fonc std_posix_errno_location() : Ptr[e32] comme "__errno"
+}
+
+((( À lire immédiatement après un échec libc, dans le même fil. )))
+fonc posix_errno() : e32 { non_sûr { std_posix_errno_location().lire() } }

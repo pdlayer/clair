@@ -5,3 +5,6 @@ externe "C" {
 importer "std/interne/posix_temps.clr"
 
 fonc depuis_démarrage() : ~n64 { std_horloge(3) }
+
+((( Identifiant CLOCK_MONOTONIC dans l’ABI netbsd. )))
+fonc std_temps_monotone_ms() : ~n64 { std_horloge_ms(3) }

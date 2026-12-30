@@ -1,0 +1,12 @@
+importer "std/posix/syslog.clr"
+
+fonc principal() : e64 {
+    fixe vide: Liste[ChampJournal] = Liste.nouvelle()
+    fixe seuil = NiveauJournal.Débogage
+    si journal_syslog(NiveauJournal.Info, seuil, "invisible", vide) != ÉtatSyslog.Filtré { rendre 1 }
+    si journal_syslog(seuil, seuil, "débogage", vide) != ÉtatSyslog.Soumis { rendre 2 }
+    fixe _ = journal_syslog(seuil, NiveauJournal.Info, "%n%s\n", vide)
+    fixe _ = journal_syslog(seuil, NiveauJournal.Avertissement, "", vide)
+    fixe _ = journal_syslog(seuil, NiveauJournal.Erreur, "", vide)
+    0
+}

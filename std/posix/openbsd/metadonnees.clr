@@ -1,0 +1,101 @@
+importer "std/texte/octets.clr"
+importer "std/posix/openbsd/errno.clr"
+
+copie choix GenreFichier {
+    Régulier
+    Dossier
+    LienSymbolique
+    Tube
+    Socket
+    PériphériqueCaractère
+    PériphériqueBloc
+    Autre
+}
+
+copie forme MétadonnéesFichier {
+    genre: GenreFichier
+    taille: n64
+    permissions: n16
+    modification_secondes: e64
+    modification_nanosecondes: n32
+}
+
+erreur ErreurMétadonnées {
+    CheminInvalide
+    Introuvable
+    ComposantNonDossier
+    AccèsRefusé
+    BoucleDeLiens
+    NonPrisEnCharge
+    Système
+}
+
+fonc std_genre_fichier(mode: n16) : GenreFichier {
+    selon mode & 0xf000 {
+        0x8000 -> GenreFichier.Régulier
+        0x4000 -> GenreFichier.Dossier
+        0xa000 -> GenreFichier.LienSymbolique
+        0x1000 -> GenreFichier.Tube
+        0xc000 -> GenreFichier.Socket
+        0x2000 -> GenreFichier.PériphériqueCaractère
+        0x6000 -> GenreFichier.PériphériqueBloc
+        _ -> GenreFichier.Autre
+    }
+}
+
+((( OpenBSD amd64, ABI LP64 : sys/sys/stat.h, sys/sys/_types.h, sys/sys/time.h.
+    struct stat occupe 128 octets, aligné sur 8. On utilise un tableau de mots
+    alignés plutôt que de dépendre du rembourrage des formes Clair. )))
+externe "C" {
+    fonc std_openbsd_stat(nom: Ptr[n8], données: PtrMut[n64]) : e32 comme "stat"
+    fonc std_openbsd_lstat(nom: Ptr[n8], données: PtrMut[n64]) : e32 comme "lstat"
+}
+
+fonc std_lire_stat_openbsd(chemin: Chaîne, suivre: bool) : ErreurMétadonnées!MétadonnéesFichier {
+    si chemin.est_vide() ou contient_octet(chemin, 0) { échouer ErreurMétadonnées.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    var données: [n64; 16] = [0; 16]
+    var code: e32 = 4
+    tant code == 4 {
+        fixe rc = non_sûr {
+            si suivre {
+                std_openbsd_stat(nom.comme_ptr(), données.comme_ptr_mut())
+            } sinon {
+                std_openbsd_lstat(nom.comme_ptr(), données.comme_ptr_mut())
+            }
+        }
+        si rc == 0 {
+            code = 0
+        } sinon {
+            code = posix_errno()
+            si code == 0 { échouer ErreurMétadonnées.Système }
+        }
+    }
+    si code != 0 {
+        si code == 2 { échouer ErreurMétadonnées.Introuvable }
+        si code == 20 { échouer ErreurMétadonnées.ComposantNonDossier }
+        si code == 1 ou code == 13 { échouer ErreurMétadonnées.AccèsRefusé }
+        si code == 62 { échouer ErreurMétadonnées.BoucleDeLiens }
+        si code == 45 ou code == 78 ou code == 91 { échouer ErreurMétadonnées.NonPrisEnCharge }
+        échouer ErreurMétadonnées.Système
+    }
+    ((( st_mode +0 ; st_mtim.tv_sec +48 ; st_mtim.tv_nsec +56 ; st_size +80. )))
+    fixe mode = (données[0] & 0xffff) comme n16
+    fixe taille = données[10] comme e64
+    fixe ns = données[7] comme e64
+    si taille < 0 ou ns < 0 ou ns >= 1000000000 { échouer ErreurMétadonnées.Système }
+    MétadonnéesFichier(genre: std_genre_fichier(mode), taille: taille comme n64,
+        permissions: mode & 0xfff, modification_secondes: données[6] comme e64,
+        modification_nanosecondes: ns comme n32)
+}
+
+((( Suit les liens ; permissions Unix sur 12 bits et mtime Unix. )))
+fonc métadonnées_fichier(chemin: Chaîne) : ErreurMétadonnées!MétadonnéesFichier {
+    std_lire_stat_openbsd(chemin, vrai)
+}
+
+((( Décrit le dernier lien lui-même, même pendant. Un slash final force la
+    résolution comme dossier (règle de chemin du noyau). )))
+fonc métadonnées_sans_suivre(chemin: Chaîne) : ErreurMétadonnées!MétadonnéesFichier {
+    std_lire_stat_openbsd(chemin, faux)
+}

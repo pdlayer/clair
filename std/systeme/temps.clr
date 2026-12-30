@@ -1,3 +1,43 @@
 ((( Horloges système en secondes entières (`secondes_unix`, `depuis_démarrage`). )))
 
 importer "std/os/{os}/temps.clr"
+
+((( Instant local à une même horloge monotone : ne pas persister, ni comparer entre
+    machines ou entre redémarrages. L'origine n'est pas celle des timestamps Unix. )))
+copie forme InstantMonotone {
+    millisecondes: n64
+}
+
+erreur ErreurHorloge {
+    Indisponible
+    OrdreInversé
+    Dépassement
+}
+
+((( Lit l'horloge monotone en millisecondes entières. Deux lectures peuvent être
+    identiques ; résolution effective et comptage de la veille dépendent du système. )))
+fonc instant_monotone() : ErreurHorloge!InstantMonotone {
+    selon std_temps_monotone_ms() {
+        Présent(ms) -> InstantMonotone(millisecondes: ms)
+        _ -> échouer ErreurHorloge.Indisponible
+    }
+}
+
+((( Temps écoulé entre deux lectures de la même horloge ; refuse l'ordre inverse. )))
+fonc millisecondes_écoulées(début: InstantMonotone, fin: InstantMonotone) : ErreurHorloge!n64 {
+    si fin.millisecondes < début.millisecondes { échouer ErreurHorloge.OrdreInversé }
+    fin.millisecondes - début.millisecondes
+}
+
+((( Échéance relative au début fourni, sans rebouclage en cas de dépassement. )))
+fonc échéance_après(début: InstantMonotone, délai_ms: n64) : ErreurHorloge!InstantMonotone {
+    fixe maximum: n64 = 0xffffffffffffffff
+    si délai_ms > maximum - début.millisecondes { échouer ErreurHorloge.Dépassement }
+    InstantMonotone(millisecondes: début.millisecondes + délai_ms)
+}
+
+((( Temps restant jusqu'à l'échéance ; zéro si elle est atteinte ou dépassée. )))
+fonc millisecondes_restantes(maintenant: InstantMonotone, échéance: InstantMonotone) : n64 {
+    si maintenant.millisecondes >= échéance.millisecondes { rendre 0 }
+    échéance.millisecondes - maintenant.millisecondes
+}

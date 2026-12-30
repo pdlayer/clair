@@ -1,0 +1,22 @@
+((( Vérifier que les nouveaux modules peuvent être utilisés ensemble, via
+    l'import général comme via leurs chemins directs. )))
+importer "std/std.clr"
+importer "std/texte/unicode.clr"
+importer "std/journal.clr"
+importer "std/donnees/tas.clr"
+
+fonc avant(a: e64, b: e64) : bool { a < b }
+
+fonc principal() : e64 {
+    fixe n = utf8_longueur("clair") attraper _ { rendre 1 }
+    si n != 5 { rendre 2 }
+    var tas = tas_depuis_liste([3, 1, 2], avant)
+    selon tas_extraire(mut tas) { Présent(x) -> { si x != 1 { rendre 3 } } _ -> rendre 4 }
+    si liste_borne_inférieure([1, 2, 3], 2, avant) != 1 { rendre 5 }
+    fixe champs: Liste[ChampJournal] = Liste.nouvelle()
+    si journal_formater(NiveauJournal.Info, "clair", champs) != "INFO \"clair\"" { rendre 6 }
+    fixe d = date_depuis_ordinal(2024, 60) attraper _ { rendre 7 }
+    si d.mois != 2 ou d.jour != 29 { rendre 8 }
+    afficher("tout est clair")
+    0
+}

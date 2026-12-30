@@ -1,0 +1,31 @@
+((( ABI et constantes de syslog(3) communes aux systèmes pris en charge.
+    Ne pas appeler openlog, closelog ou setlogmask : conserver la configuration
+    choisie par l'application. L'interface C est variadique, notamment pour
+    le passage correct du dernier argument sur Darwin ARM64. )))
+importer "std/systeme/journal.clr"
+
+externe "C" {
+    fonc std_journal_syslog(priorité: e32, format: Ptr[n8], ...) comme "syslog"
+}
+
+copie choix ÉtatSyslog {
+    Filtré
+    Soumis
+}
+
+((( Soumis indique uniquement que la fonction libc a été appelée : son ABI ne
+    rapporte ni la livraison, ni la troncature, ni le filtrage par le système. )))
+fonc journal_syslog(seuil: NiveauJournal, niveau: NiveauJournal, message: Chaîne,
+                   champs: Liste[ChampJournal]) : ÉtatSyslog {
+    si non journal_actif(seuil, niveau) { rendre ÉtatSyslog.Filtré }
+    fixe priorité: e32 = selon niveau {
+        NiveauJournal.Débogage -> 7
+        NiveauJournal.Info -> 6
+        NiveauJournal.Avertissement -> 4
+        NiveauJournal.Erreur -> 3
+    }
+    fixe texte = journal_formater(niveau, message, champs).vers_cstr()
+    fixe format = "%s".vers_cstr()
+    non_sûr { std_journal_syslog(8 | priorité, format.comme_ptr(), texte.comme_ptr()) }
+    ÉtatSyslog.Soumis
+}

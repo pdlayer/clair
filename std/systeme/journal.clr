@@ -1,0 +1,93 @@
+((( Journal de diagnostic à enregistrements monolignes, sans configuration globale. )))
+importer "std/systeme/terminal.clr"
+
+copie choix NiveauJournal {
+    Débogage
+    Info
+    Avertissement
+    Erreur
+}
+
+forme ChampJournal {
+    clé: Chaîne
+    valeur: Chaîne
+}
+
+copie choix CanalJournal {
+    Sortie
+    Diagnostic
+}
+
+copie choix ÉtatJournal {
+    Filtré
+    Écrit
+    Incomplet
+}
+
+fonc std_journal_rang(niveau: NiveauJournal) : n8 {
+    selon niveau {
+        NiveauJournal.Débogage -> 0
+        NiveauJournal.Info -> 1
+        NiveauJournal.Avertissement -> 2
+        NiveauJournal.Erreur -> 3
+    }
+}
+
+fonc journal_actif(seuil: NiveauJournal, niveau: NiveauJournal) : bool {
+    std_journal_rang(niveau) >= std_journal_rang(seuil)
+}
+
+fonc std_journal_citer(mut out: Chaîne, valeur: Chaîne) {
+    fixe hex = "0123456789ABCDEF"
+    out.pousser_octet(34)
+    pour i dans 0..valeur.longueur() {
+        fixe b = valeur.octet(i)
+        si b == 34 ou b == 92 {
+            out.pousser_octet(92)
+            out.pousser_octet(b)
+        } sinon si b >= 32 et b <= 126 {
+            out.pousser_octet(b)
+        } sinon {
+            out.pousser_octet(92)
+            out.pousser_octet(120)
+            out.pousser_octet(hex.octet((b >> 4) comme n64))
+            out.pousser_octet(hex.octet((b & 15) comme n64))
+        }
+    }
+    out.pousser_octet(34)
+}
+
+((( Compose une ligne ASCII sans LF final. Les champs gardent leur ordre et leurs doublons. )))
+fonc journal_formater(niveau: NiveauJournal, message: Chaîne, champs: Liste[ChampJournal]) : Chaîne {
+    var out = Chaîne.nouvelle()
+    selon niveau {
+        NiveauJournal.Débogage -> out.pousser("DEBUG ")
+        NiveauJournal.Info -> out.pousser("INFO ")
+        NiveauJournal.Avertissement -> out.pousser("WARN ")
+        NiveauJournal.Erreur -> out.pousser("ERROR ")
+    }
+    std_journal_citer(mut out, message)
+    pour i dans 0..champs.longueur() {
+        out.pousser_octet(32)
+        std_journal_citer(mut out, champs[i].clé)
+        out.pousser_octet(61)
+        std_journal_citer(mut out, champs[i].valeur)
+    }
+    out
+}
+
+((( N'écrit rien sous le seuil ; sinon écrit une ligne et son LF, sans mise en tampon.
+    Incomplet : une partie de la ligne a pu être écrite, ne pas la rejouer aveuglément. )))
+fonc journal_écrire(canal: CanalJournal, seuil: NiveauJournal, niveau: NiveauJournal,
+                    message: Chaîne, champs: Liste[ChampJournal]) : ÉtatJournal {
+    si non journal_actif(seuil, niveau) { rendre ÉtatJournal.Filtré }
+    fixe ligne = journal_formater(niveau, message, champs)
+    ((( Une seule copie en bloc : le terminateur C devient le séparateur LF. )))
+    var octets = ligne.vers_cstr()
+    octets[ligne.longueur()] = 10
+    fixe n = selon canal {
+        CanalJournal.Sortie -> écrire_stdout(octets)
+        CanalJournal.Diagnostic -> écrire_stderr(octets)
+    }
+    si n == octets.longueur() { ÉtatJournal.Écrit } sinon { ÉtatJournal.Incomplet }
+}

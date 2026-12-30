@@ -1,0 +1,8 @@
+externe "C" {
+    fonc std_io_errno() : Ptr[e32] comme "__errno"
+    fonc std_io_poll(fds: Adresse, nombre: n32, délai: e32) : e32 comme "poll"
+}
+
+fonc std_io_sonder(fds: Adresse, nombre: n32, délai: e32) : e32 {
+    non_sûr { std_io_poll(fds, nombre comme n32, délai) }
+}
