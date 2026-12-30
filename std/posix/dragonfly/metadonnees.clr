@@ -1,0 +1,88 @@
+importer "std/texte/octets.clr"
+
+copie choix GenreFichier {
+    Régulier
+    Dossier
+    LienSymbolique
+    Tube
+    Socket
+    PériphériqueCaractère
+    PériphériqueBloc
+    Autre
+}
+
+copie forme MétadonnéesFichier {
+    genre: GenreFichier
+    taille: n64
+    permissions: n16
+    modification_secondes: e64
+    modification_nanosecondes: n32
+}
+
+erreur ErreurMétadonnées {
+    CheminInvalide
+    Introuvable
+    ComposantNonDossier
+    AccèsRefusé
+    BoucleDeLiens
+    NonPrisEnCharge
+    Système
+}
+
+fonc std_genre_fichier(mode: n16) : GenreFichier {
+    selon mode & 0xf000 {
+        0x8000 -> GenreFichier.Régulier
+        0x4000 -> GenreFichier.Dossier
+        0xa000 -> GenreFichier.LienSymbolique
+        0x1000 -> GenreFichier.Tube
+        0xc000 -> GenreFichier.Socket
+        0x2000 -> GenreFichier.PériphériqueCaractère
+        0x6000 -> GenreFichier.PériphériqueBloc
+        _ -> GenreFichier.Autre
+    }
+}
+
+((( DragonFly 6.4 x86_64 : sys/stat.h, sys/fcntl.h et sys/errno.h.
+    AT_FDCWD = 0xfffafdcd ; errno est TLS, __errno_location est la liaison
+    exportée pour les langages étrangers (et non __error, inline en C). )))
+externe "C" {
+    fonc std_df_fstatat(fd: e32, chemin: Ptr[n8], tampon: PtrMut[n64], flags: e32) : e32 comme "fstatat"
+    fonc std_df_stat_errno() : Ptr[e32] comme "__errno_location"
+}
+
+fonc std_df_stat(chemin: Chaîne, flags: e32) : ErreurMétadonnées!MétadonnéesFichier {
+    si chemin.est_vide() ou contient_octet(chemin, 0) { échouer ErreurMétadonnées.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    var données: [n64; 16] = [0; 16]
+    var code: e32 = 4
+    tant code == 4 {
+        fixe rc = non_sûr { std_df_fstatat(-328243, nom.comme_ptr(), données.comme_ptr_mut(), flags) }
+        code = si rc != 0 { non_sûr { std_df_stat_errno().lire() } } sinon { 0 }
+        si rc != 0 et code == 0 { échouer ErreurMétadonnées.Système }
+    }
+    si code != 0 {
+        si code == 2 { échouer ErreurMétadonnées.Introuvable }
+        si code == 20 { échouer ErreurMétadonnées.ComposantNonDossier }
+        si code == 1 ou code == 13 { échouer ErreurMétadonnées.AccèsRefusé }
+        si code == 62 { échouer ErreurMétadonnées.BoucleDeLiens }
+        si code == 45 ou code == 78 { échouer ErreurMétadonnées.NonPrisEnCharge }
+        échouer ErreurMétadonnées.Système
+    }
+    ((( st_mode +16, st_mtim +48/+56, st_size +80. )))
+    fixe taille = données[10] comme e64
+    fixe ns = données[7] comme e64
+    si taille < 0 ou ns < 0 ou ns >= 1000000000 { échouer ErreurMétadonnées.NonPrisEnCharge }
+    fixe mode = non_sûr { (données.comme_ptr().comme_adresse() comme Ptr[n16]).lire_à(8) }
+    MétadonnéesFichier(genre: std_genre_fichier(mode), taille: taille comme n64, permissions: mode & 0xfff,
+                      modification_secondes: données[6] comme e64, modification_nanosecondes: ns comme n32)
+}
+
+((( Suit les liens. )))
+fonc métadonnées_fichier(chemin: Chaîne) : ErreurMétadonnées!MétadonnéesFichier {
+    std_df_stat(chemin, 0)
+}
+
+((( Décrit le dernier lien lui-même (AT_SYMLINK_NOFOLLOW). )))
+fonc métadonnées_sans_suivre(chemin: Chaîne) : ErreurMétadonnées!MétadonnéesFichier {
+    std_df_stat(chemin, 1)
+}

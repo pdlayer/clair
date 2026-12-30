@@ -1,0 +1,5 @@
+importer "std/posix/interne/comptes_bsd64.clr"
+
+externe "C" {
+    fonc std_posix_errno_location() : Ptr[e32] comme "__errno_location"
+}
