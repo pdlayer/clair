@@ -113,7 +113,7 @@ jobs:
           for t in concurrence generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
-            "./build/${t}" > "build/${t}.out"
+            "./build/${t}" > "build/${t}.out" || { rc=$?; echo "--- partial output of ${t} ---"; cat "build/${t}.out" || true; exit $rc; }
             diff -u "tests/e2e/${t}.stdout" "build/${t}.out"
           done
           ./build/s3/clair compiler examples/calculatrice.clr --std std -o build/calculatrice --vérifier-mémoire
@@ -187,7 +187,7 @@ jobs:
           for t in concurrence generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
-            "./build/${t}" > "build/${t}.out"
+            "./build/${t}" > "build/${t}.out" || { rc=$?; echo "--- partial output of ${t} ---"; cat "build/${t}.out" || true; exit $rc; }
             diff -u "tests/e2e/${t}.stdout" "build/${t}.out"
           done
           ./build/s3/clair compiler examples/calculatrice.clr --std std -o build/calculatrice --vérifier-mémoire
@@ -248,7 +248,7 @@ jobs:
           for t in concurrence generiques std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
             echo "=== $t ==="
             ./build/s3/clair compiler "tests/e2e/${t}.clr" --std std -o "build/${t}" --vérifier-mémoire
-            "./build/${t}" > "build/${t}.out"
+            "./build/${t}" > "build/${t}.out" || { rc=$?; echo "--- partial output of ${t} ---"; cat "build/${t}.out" || true; exit $rc; }
             diff -u "tests/e2e/${t}.stdout" "build/${t}.out"
           done
           ./build/s3/clair compiler examples/calculatrice.clr --std std -o build/calculatrice --vérifier-mémoire
