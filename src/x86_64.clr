@@ -140,6 +140,11 @@ fonc encodeur_nouveau(cible: Cible) : Encodeur {
             "__libc_start_main"
         ]
         iord = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    } sinon si cible == Cible.DragonflyX64 {
+        dy.pousser(libc_bsd(cible))
+        isym = ["malloc", "free", "realloc", "write", "exit", "open", "read", "close", "chmod", "lseek",
+                "_init_tls", "_rtld_call_init", "atexit"]
+        iord = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
     } sinon si cible_bsd(cible) {
         dy.pousser(libc_bsd(cible))
         isym = [

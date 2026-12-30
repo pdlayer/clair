@@ -14,8 +14,8 @@ importer "modules.clr"
 fonc afficher_aide_cli() {
     afficher_erreur("Clair (auto-hébergé en Clair) — compilateur natif x86_64 et AArch64 (Mach-O / ELF64 / PE32+)")
     afficher_erreur("Utilisation :")
-    afficher_erreur("  clair compiler <fichier.clr> [--std <dossier>] [-o <sortie>] [--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-netbsd|x86_64-openbsd|x86_64-windows>] [--vérifier-mémoire] [--dylib|--so|--dll] [--nom-install|--soname <nom>] [-L <dossier>] [-l <bib>]")
-    afficher_erreur("  clair vérifier <fichier.clr> [--std <dossier>] [--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-netbsd|x86_64-openbsd|x86_64-windows>]")
+    afficher_erreur("  clair compiler <fichier.clr> [--std <dossier>] [-o <sortie>] [--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-dragonfly|x86_64-netbsd|x86_64-openbsd|x86_64-windows>] [--vérifier-mémoire] [--dylib|--so|--dll] [--nom-install|--soname <nom>] [-L <dossier>] [-l <bib>]")
+    afficher_erreur("  clair vérifier <fichier.clr> [--std <dossier>] [--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-dragonfly|x86_64-netbsd|x86_64-openbsd|x86_64-windows>]")
 }
 
 fonc parser_cible_cli(nom: Chaîne) : ~Cible {
@@ -24,6 +24,9 @@ fonc parser_cible_cli(nom: Chaîne) : ~Cible {
     }
     si nom == "x86_64-android" ou nom == "android-x64" ou nom == "x86_64-linux-android" {
         rendre Présent(Cible.AndroidX64)
+    }
+    si nom == "x86_64-dragonfly" ou nom == "dragonfly" ou nom == "dragonfly-amd64" {
+        rendre Présent(Cible.DragonflyX64)
     }
     si nom == "x86_64-netbsd" ou nom == "netbsd" ou nom == "netbsd-amd64" {
         rendre Présent(Cible.NetbsdX64)
@@ -190,6 +193,8 @@ fonc principal() : e64 {
         sinon { Cible.MacosArm64 }
     } sinon si os_hote == "linux" {
         Cible.LinuxX64
+    } sinon si os_hote == "dragonfly" {
+        Cible.DragonflyX64
     } sinon si os_hote == "netbsd" {
         Cible.NetbsdX64
     } sinon si os_hote == "openbsd" {
@@ -232,7 +237,7 @@ fonc principal() : e64 {
                                 _ -> {
                                     var err = "Erreur CLI : cible inconnue '"
                                     err.pousser(c)
-                                    err.pousser("' (attendu 'x86_64-macos', 'x86_64-linux', 'x86_64-freebsd', 'x86_64-windows', 'aarch64-linux', 'aarch64-macos', 'aarch64-android', 'aarch64-freebsd', 'x86_64-android', 'x86_64-netbsd', 'x86_64-openbsd' ou 'aarch64-windows')")
+                                    err.pousser("' (attendu 'x86_64-macos', 'x86_64-linux', 'x86_64-freebsd', 'x86_64-windows', 'aarch64-linux', 'aarch64-macos', 'aarch64-android', 'aarch64-freebsd', 'x86_64-android', 'x86_64-dragonfly', 'x86_64-netbsd', 'x86_64-openbsd' ou 'aarch64-windows')")
                                     afficher_erreur(err)
                                     rendre 1
                                 }
@@ -356,6 +361,8 @@ fonc principal() : e64 {
         msg.pousser(n64_vers_chaine(🚀))
         si cible == Cible.FreebsdArm64 {
             msg.pousser(" octets, ELF64 AArch64 FreeBSD)")
+        } sinon si cible == Cible.DragonflyX64 {
+            msg.pousser(si est_dylib { " octets, ELF64 x86_64 DragonFly BSD so)" } sinon { " octets, ELF64 x86_64 DragonFly BSD)" })
         } sinon si cible == Cible.NetbsdX64 {
             msg.pousser(" octets, ELF64 x86_64 NetBSD)")
         } sinon si cible == Cible.OpenbsdX64 {

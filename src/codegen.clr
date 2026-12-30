@@ -246,7 +246,11 @@ fonc resoudre_chemin_bib(cible: Cible, nom: Chaîne, dirs: Liste[Chaîne]) : Cha
     }
     si cible_bsd(cible) {
         si nom == "c" ou nom == "libc" ou nom == "dl" { rendre libc_bsd(cible) }
-        si cible == Cible.NetbsdX64 {
+        si cible == Cible.DragonflyX64 {
+            si nom == "m" { rendre "libm.so.4" }
+            si nom == "pthread" { rendre "libpthread.so.0" }
+            si nom == "z" { rendre "libz.so.3" }
+        } sinon si cible == Cible.NetbsdX64 {
             si nom == "m" { rendre "libm.so.0" }
             si nom == "pthread" { rendre "libpthread.so.1" }
             si nom == "z" { rendre "libz.so.1" }
