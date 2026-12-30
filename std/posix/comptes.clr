@@ -1,2 +1,3 @@
-((( Comptes et groupes POSIX : backend libc Linux x86_64/aarch64. )))
+((( Comptes et groupes POSIX : Linux LP64 ; consultations en lecture seule sur
+    FreeBSD, NetBSD, OpenBSD et Darwin (macOS). Voir la matrice de std/README.md. )))
 importer "std/posix/{os}/comptes.clr"

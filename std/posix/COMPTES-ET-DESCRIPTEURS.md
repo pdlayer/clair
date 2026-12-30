@@ -2,7 +2,10 @@
 
 Imports explicites : `std/posix/comptes.clr` et `std/posix/descripteurs.clr`.
 Implémentation Linux LP64 x86_64/aarch64, libc avec NSS pour les comptes.
-Ni ABI Darwin/BSD/Android ni repli sur une disposition de structure supposée.
+Ce document décrit le contrat Linux complet. Les implémentations BSD des
+comptes, limitées aux consultations, sont documentées dans leurs dossiers ;
+les descripteurs Linux restent spécifiques à Linux. Voir la matrice de
+[std/README.md](../README.md). Aucun repli sur une disposition supposée.
 Les fonctions de métadonnées utilisent `statx` (noyau 4.11+). Une interdiction
 seccomp, un noyau trop ancien ou un champ indisponible est une erreur, pas un
 fichier dont les attributs seraient zéro.

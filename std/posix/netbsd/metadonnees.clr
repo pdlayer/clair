@@ -1,0 +1,101 @@
+importer "std/texte/octets.clr"
+((( NetBSD amd64 LP64 : stat.h, types.h, ansi.h, timespec.h.
+    Les symboles actuels sont __stat50 et __lstat50 (time_t 64 bits). )))
+externe "C" {
+    fonc std_netbsd_stat(nom: Ptr[n8], données: PtrMut[n64]) : e32 comme "__stat50"
+    fonc std_netbsd_lstat(nom: Ptr[n8], données: PtrMut[n64]) : e32 comme "__lstat50"
+    fonc std_netbsd_stat_errno() : Ptr[e32] comme "__errno"
+}
+
+copie choix GenreFichier {
+    Régulier
+    Dossier
+    LienSymbolique
+    Tube
+    Socket
+    PériphériqueCaractère
+    PériphériqueBloc
+    Autre
+}
+
+copie forme MétadonnéesFichier {
+    genre: GenreFichier
+    taille: n64
+    permissions: n16
+    modification_secondes: e64
+    modification_nanosecondes: n32
+}
+
+erreur ErreurMétadonnées {
+    CheminInvalide
+    Introuvable
+    ComposantNonDossier
+    AccèsRefusé
+    BoucleDeLiens
+    NonPrisEnCharge
+    Système
+}
+
+fonc std_genre_fichier(mode: n16) : GenreFichier {
+    selon mode & 0xf000 {
+        0x8000 -> GenreFichier.Régulier
+        0x4000 -> GenreFichier.Dossier
+        0xa000 -> GenreFichier.LienSymbolique
+        0x1000 -> GenreFichier.Tube
+        0xc000 -> GenreFichier.Socket
+        0x2000 -> GenreFichier.PériphériqueCaractère
+        0x6000 -> GenreFichier.PériphériqueBloc
+        _ -> GenreFichier.Autre
+    }
+}
+
+fonc std_lire_stat_netbsd(chemin: Chaîne, suivre: bool) : ErreurMétadonnées!MétadonnéesFichier {
+    si chemin.est_vide() ou contient_octet(chemin, 0) { échouer ErreurMétadonnées.CheminInvalide }
+    fixe nom = chemin.vers_cstr()
+    ((( struct stat : 152 octets, alignement 8. Le tampon entier reçoit la
+        structure C ; il ne contient aucune référence gérée par Clair. )))
+    var données: [n64; 19] = [0; 19]
+    var code: e32 = 4
+    tant code == 4 {
+        code = non_sûr {
+            fixe rc = si suivre {
+                std_netbsd_stat(nom.comme_ptr(), données.comme_ptr_mut())
+            } sinon {
+                std_netbsd_lstat(nom.comme_ptr(), données.comme_ptr_mut())
+            }
+            si rc == 0 { 0 } sinon {
+                fixe err = std_netbsd_stat_errno().lire()
+                si err > 0 { err } sinon { 5 }
+            }
+        }
+    }
+    si code != 0 {
+        si code == 2 { échouer ErreurMétadonnées.Introuvable }
+        si code == 20 { échouer ErreurMétadonnées.ComposantNonDossier }
+        si code == 1 ou code == 13 { échouer ErreurMétadonnées.AccèsRefusé }
+        si code == 62 { échouer ErreurMétadonnées.BoucleDeLiens }
+        si code == 45 ou code == 78 ou code == 86 { échouer ErreurMétadonnées.NonPrisEnCharge }
+        échouer ErreurMétadonnées.Système
+    }
+    non_sûr {
+        ((( st_mode +8 (u32), st_mtim +64 (time_t, long), st_size +112. )))
+        fixe mode = ((données.comme_ptr().comme_adresse() comme Ptr[n32]).lire_à(2)) comme n16
+        fixe taille = données[14] comme e64
+        fixe nano = données[9] comme e64
+        si taille < 0 ou nano < 0 ou nano >= 1000000000 { échouer ErreurMétadonnées.Système }
+        MétadonnéesFichier(genre: std_genre_fichier(mode), taille: taille comme n64, permissions: mode & 0xfff,
+                          modification_secondes: données[8] comme e64, modification_nanosecondes: nano comme n32)
+    }
+}
+
+((( Suit les liens ; taille en octets, permissions Unix sur 12 bits et mtime
+    Unix (secondes signées + fraction en nanosecondes). Un seul stat. )))
+fonc métadonnées_fichier(chemin: Chaîne) : ErreurMétadonnées!MétadonnéesFichier {
+    std_lire_stat_netbsd(chemin, ✅)
+}
+
+((( Décrit le dernier lien lui-même, même pendant. Un slash final force la
+    résolution comme dossier (règle de chemin du noyau). )))
+fonc métadonnées_sans_suivre(chemin: Chaîne) : ErreurMétadonnées!MétadonnéesFichier {
+    std_lire_stat_netbsd(chemin, ❌)
+}

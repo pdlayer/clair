@@ -1,0 +1,18 @@
+((( L'import simultané des quatre modules doit fonctionner sur toute cible
+    POSIX prise en charge, sans conflits de symboles libc. )))
+importer "std/posix/comptes.clr"
+importer "std/posix/metadonnees.clr"
+importer "std/posix/io.clr"
+importer "std/posix/syslog.clr"
+
+fonc principal() : e64 {
+    fixe _ = posix_uid()
+    fixe _ = métadonnées_fichier(".")
+    var tube = TubeIO(lecture: -1, écriture: -1)
+    si créer_tube_io(mut tube) != 0 { rendre 1 }
+    fixe _ = fermer_io(tube.lecture)
+    fixe _ = fermer_io(tube.écriture)
+    fixe champs: Liste[ChampJournal] = Liste.nouvelle()
+    fixe _ = journal_syslog(NiveauJournal.Erreur, NiveauJournal.Info, "filtré", champs)
+    0
+}

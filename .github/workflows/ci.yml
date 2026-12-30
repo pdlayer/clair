@@ -71,6 +71,15 @@ jobs:
       - name: Exécuter la suite complète (make test)
         run: make test CLAIR=./build/s3/clair
 
+      - name: Vérifier les métadonnées et les I/O POSIX sur macOS Intel
+        env:
+          CLAIR: ./build/s3/clair
+        run: |
+          tests/bsd/macos_metadonnees.sh
+          tests/bsd/macos_comptes.sh
+          tests/bsd/io.sh
+          python3 tests/std/journal/verifier_syslog.py ./build/s3/clair
+
       - name: Exécuter le fuzzer natif (make fuzz)
         run: make fuzz CLAIR=./build/s3/clair FUZZ_ITERS="${FUZZ_ITERS_DEFAULT}"
 
@@ -138,10 +147,14 @@ jobs:
           tests/posix/run.sh
           tests/posix/processus_linux.sh
           python3 tests/std/journal/verifier.py ./build/s3/clair
+          tests/bsd/io.sh
           tests/auth/run.sh
 
       - name: Vérifier le durcissement des binaires ELF
         run: python3 tests/hardening/check.py ./build/s3/clair
+
+      - name: Compiler les fixtures POSIX/BSD et macOS
+        run: python3 tests/bsd/cross.py ./build/s3/clair
 
       - name: Exécuter le fuzzer natif sur Linux
         run: |
@@ -213,6 +226,7 @@ jobs:
           tests/posix/run.sh
           tests/posix/processus_linux.sh
           python3 tests/std/journal/verifier.py ./build/s3/clair
+          tests/bsd/io.sh
           tests/auth/run.sh
 
       - name: Exécuter le fuzzer natif sur Linux ARM64
@@ -261,6 +275,15 @@ jobs:
         run: |
           python3 tests/diagnostics.py ./build/s3/clair
           python3 tests/facettes.py ./build/s3/clair
+
+      - name: Vérifier les métadonnées et les I/O POSIX sur Apple Silicon
+        env:
+          CLAIR: ./build/s3/clair
+        run: |
+          tests/bsd/macos_metadonnees.sh
+          tests/bsd/macos_comptes.sh
+          tests/bsd/io.sh
+          python3 tests/std/journal/verifier_syslog.py ./build/s3/clair
 
       - name: Exécuter le fuzzer natif sur Apple Silicon
         run: |

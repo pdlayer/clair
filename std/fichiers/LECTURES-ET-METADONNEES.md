@@ -20,8 +20,10 @@ plafond adapté à la mémoire disponible. Les autres erreurs sont
 
 # Inspecter les métadonnées sans ouvrir le fichier
 
-**Linux x86_64 et aarch64, noyau 4.11+** : importer explicitement
-`std/posix/metadonnees.clr`. Pas de backend simulé sur les autres systèmes.
+Importer explicitement `std/posix/metadonnees.clr`. Cibles : Linux LP64
+(statx, noyau 4.11+), FreeBSD 12+ LP64, NetBSD amd64, OpenBSD amd64,
+macOS x86_64/aarch64 (ABI INODE64). Aucun backend Windows ou Android.
+Les tests natifs BSD hors macOS restent à exécuter sur leurs systèmes.
 
 - `métadonnées_fichier(chemin)` suit le lien final.
 - `métadonnées_sans_suivre(chemin)` décrit le lien final, y compris un lien
@@ -35,8 +37,9 @@ fichiers réguliers, dossiers, liens, tubes, sockets, périphériques caractère
 et bloc ; les autres types restent `Autre`. La taille est celle annoncée par
 le système de fichiers, pas un nombre garanti d'octets lisibles.
 
-Un seul appel statx réussi ; les champs obligatoires sont vérifiés dans
-le masque retourné. Les erreurs distinguent notamment les chemins absents,
+Un seul appel système réussi (statx sous Linux, stat/lstat ou fstatat
+selon le backend BSD/Darwin). Sous Linux les champs obligatoires sont vérifiés
+dans le masque retourné. Les erreurs distinguent notamment les chemins absents,
 les composants non dossiers, les boucles de liens, le refus d'accès et
 les champs ou noyaux non pris en charge. Le résultat décrit le chemin
 au moment de l'appel ; il ne garantit pas l'identité d'une ouverture ultérieure.

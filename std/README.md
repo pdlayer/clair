@@ -34,7 +34,7 @@ Le préfixe `std/` désigne le dossier `std` voisin du chemin d'invocation de Cl
 | [`std/calcul/`](calcul/) | [`maths`](calcul/maths.clr), [`nombres`](calcul/nombres.clr) |
 | [`std/securite/`](securite/) | [`crypto`](securite/crypto.clr), [`aleatoire`](securite/aleatoire.clr), [`crypto_fichier`](securite/crypto_fichier.clr) (facultatif) |
 | [`std/concurrence/`](concurrence/) | [`atomique`](concurrence/atomique.clr), [`verrou`](concurrence/verrou.clr), [`canal`](concurrence/canal.clr), [`fil`](concurrence/fil.clr) (facultatif via `std/concurrence.clr`) |
-| [`std/posix/`](posix/) | [`comptes`](posix/comptes.clr), [`descripteurs`](posix/descripteurs.clr), [`processus`](posix/processus.clr), [`pty`](posix/pty.clr), [`signaux`](posix/signaux.clr), [`metadonnees`](posix/metadonnees.clr), [`syslog`](posix/syslog.clr) (Linux LP64, facultatifs) |
+| [`std/posix/`](posix/) | [`comptes`](posix/comptes.clr), [`descripteurs`](posix/descripteurs.clr), [`processus`](posix/processus.clr), [`pty`](posix/pty.clr), [`signaux`](posix/signaux.clr), [`metadonnees`](posix/metadonnees.clr), [`syslog`](posix/syslog.clr), [`io`](posix/io.clr) (facultatifs, voir matrice des cibles) |
 | [`std/auth/`](auth/) | [`pam_linux`](auth/pam_linux.clr), [`shadow_linux`](auth/shadow_linux.clr), [`xcrypt_linux`](auth/xcrypt_linux.clr), [`bsd_openbsd`](auth/bsd_openbsd.clr) (facultatifs, voir les ABI ci-dessous) |
 
 Les anciens chemins plats restent utilisables : `importer "std/fichier.clr"` importe désormais `std/fichiers/fichier.clr`. On peut mélanger les deux formes, y compris avec `std/std.clr`, sans déclarations en double. Pour un nouveau module, importer directement son chemin de domaine. `std/donnees/zlib.clr` reste facultatif.
@@ -75,7 +75,7 @@ Le module `std/texte/octets.clr` fournit `contient_octet` et est inclus dans `st
 
 ## Lectures bornées
 
-`std/fichiers/lecture_bornee.clr` fournit `lire_fichier_limité(chemin, limite)` (tout le fichier ou erreur explicite de dépassement) et `lire_préfixe_fichier(chemin, limite)` (au plus la limite en octets). Les données sont binaires, sans seek, et l'ouverture est unique. Le module explicite Linux `std/posix/metadonnees.clr` fournit type, taille, permissions et mtime en lecture seule, avec ou sans suivre le dernier lien symbolique. Voir [lectures et métadonnées](fichiers/LECTURES-ET-METADONNEES.md) pour les contrats et plateformes.
+`std/fichiers/lecture_bornee.clr` fournit `lire_fichier_limité(chemin, limite)` (tout le fichier ou erreur explicite de dépassement) et `lire_préfixe_fichier(chemin, limite)` (au plus la limite en octets). Les données sont binaires, sans seek, et l'ouverture est unique. Le module explicite `std/posix/metadonnees.clr` fournit type, taille, permissions et mtime en lecture seule, avec ou sans suivre le dernier lien symbolique. Voir [lectures et métadonnées](fichiers/LECTURES-ET-METADONNEES.md) pour les contrats et plateformes.
 
 ## Système
 
@@ -92,27 +92,34 @@ Le module `std/systeme/systeme.clr` (également `std/systeme.clr`) regroupe le t
 
 Les modules de temps, matériel, terminal et dossiers sélectionnent leurs sources avec `{os}` selon la cible de compilation (`x86_64-macos`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos`, `aarch64-android`, `aarch64-windows`, `x86_64-freebsd`, `aarch64-freebsd`, `x86_64-android`, `x86_64-netbsd`, `x86_64-openbsd`, `x86_64-windows`). Sur macOS, ils utilisent `sysctlbyname`, `statvfs`, `opendir`/`readdir` (suffixe `$INODE64` sur Intel) et l’horloge système. Sous Linux et Android, ils interrogent `/proc/cpuinfo`, `/proc/meminfo`, `statvfs`, `opendir`/`readdir` et `CLOCK_BOOTTIME`. Sous FreeBSD, ils utilisent `sysctlbyname` (`hw.model`, `hw.physmem`, `hw.ncpu`), `statvfs`, `opendir`/`readdir` et `CLOCK_UPTIME`. Sous NetBSD et OpenBSD, ils utilisent `sysctl` avec `CTL_HW`, `statvfs` et `CLOCK_MONOTONIC`. Sous Windows, ils appellent directement `kernel32.dll`, `advapi32.dll` et la bibliothèque C (`msvcrt.dll` sur x86_64, `ucrtbase.dll` sur ARM64) (`GetSystemInfo`, `GlobalMemoryStatusEx`, `RegGetValueA`, `GetDiskFreeSpaceExA`, `FindFirstFileA`, `GetTickCount64`, console Win32). Si une mesure est indisponible, la fonction renvoie `Aucun`.
 
-## Interfaces POSIX de bas niveau (`std/posix/`, Linux uniquement)
+## Interfaces POSIX de bas niveau (`std/posix/`)
 
-Ces imports explicites ciblent Linux x86_64/aarch64 (LP64, libc glibc pour les
-appels C). Ils complètent les modules portables de haut niveau, sans ajouter de
-dépendance PAM. Les opérations de bas niveau retournent des valeurs non
-négatives en cas de succès et des codes `-errno` en cas d'échec. Aucune
-implémentation de repli Windows, Android, macOS ou BSD n'est fournie.
+Ces imports explicites complètent les modules portables de haut niveau.
+Les opérations à bas niveau retournent des valeurs non négatives en cas
+de succès ou des codes natifs `-errno` en cas d'échec. Les métadonnées
+emploient une union d'erreur typée. Aucun repli simulé sur Windows ou Android.
 
-| Import | Contrat |
-| --- | --- |
-| `std/posix/comptes.clr` | Identifiants réels/effectifs, recherches NSS réentrantes, groupes supplémentaires, changements d'UID/GID et `posix_errno()`. |
-| `std/posix/descripteurs.clr` | Ouverture relative à un fd avec CLOEXEC/NOFOLLOW, métadonnées `statx`, verrouillage, duplication, lecture et écriture partielle, fermeture. |
-| `std/posix/processus.clr` | `fork`/`waitpid`, sessions et groupes de processus, tubes CLOEXEC, duplication, `poll` ; préparation et exécution directe d'une image avec arguments et environnement explicites. |
-| `std/posix/pty.clr` | Paire maître/esclave Unix98 par `TIOCGPTPEER` (Linux >= 4.13, devpts), terminal de contrôle et dimensions. |
-| `std/posix/signaux.clr` | Masques noyau et réception synchrone par un `signalfd` non bloquant et CLOEXEC. |
+| Import | Linux LP64 | FreeBSD LP64 | NetBSD amd64 | OpenBSD amd64 | Darwin LP64 (macOS) |
+| --- | --- | --- | --- | --- | --- |
+| `std/posix/metadonnees.clr` | statx 4.11+ | stat ABI INO64 (12+) | stat ABI 50 | stat/lstat | stat INODE64 |
+| `std/posix/comptes.clr` | recherches et groupes, API complète | consultations UID/GID et comptes/groupes | consultations et liste des groupes | consultations et liste des groupes | consultations et groupes du processus |
+| `std/posix/io.clr` | lecture/écriture, tube, poll, fermeture | idem | idem | idem | idem |
+| `std/posix/syslog.clr` | journal système | idem | idem | idem | idem |
+| `std/posix/descripteurs.clr`, `processus.clr`, `pty.clr`, `signaux.clr` | spécifique Linux | non disponibles | non disponibles | non disponibles | non disponibles |
 
-Voir le [contrat des comptes et des descripteurs](posix/COMPTES-ET-DESCRIPTEURS.md)
-pour les sorties `mut`, les groupes, les permissions et les précautions
-d'ouverture. Le composant final seul est protégé par O_NOFOLLOW ; ouvrir
-les parents de façon sûre reste nécessaire. Les métadonnées exigent Linux
->= 4.11 (`statx`).
+Le module `io` ne remplace pas `descripteurs` : ses tubes sont bloquants,
+héritables, et les erreurs `-errno` utilisent les numéros natifs, pas
+nécessairement ceux de Linux. Voir [I/O POSIX](../docs/posix/io.md),
+[lectures et métadonnées](fichiers/LECTURES-ET-METADONNEES.md),
+[FreeBSD](posix/freebsd/FREEBSD.md), [NetBSD](posix/netbsd/README.md)
+et [OpenBSD](posix/openbsd/ABI.md) pour les contrats ABI et tests. Sous Darwin, le backend utilise les interfaces libc INODE64 et les consultations passwd/group réentrantes. La liste `getgroups` du processus peut être incomplète lorsque les groupes sont gérés dynamiquement ; ne pas en déduire une autorisation. Les noms de cibles `*-macos` restent inchangés.
+
+Vérification Linux native et compilation croisée des cibles BSD/Darwin.
+Les scripts dans `tests/bsd/` vérifient les ABI avec les en-têtes natives
+et le comportement réel ; l'exécution sur FreeBSD/NetBSD/OpenBSD reste
+à effectuer sur leurs systèmes respectifs. Les scripts macOS sont
+intégrés à la CI. Le [contrat Linux des comptes et des descripteurs](posix/COMPTES-ET-DESCRIPTEURS.md)
+reste applicable à Linux uniquement.
 
 Pour l'exécution directe, préparer les arguments et l'environnement avec
 `posix_préparer_image`, et le chemin avec `posix_préparer_chemin`, avant de

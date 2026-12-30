@@ -1,0 +1,191 @@
+importer "std/octets.clr"
+importer "std/posix/openbsd/errno.clr"
+
+forme PosixCompte {
+    uid: n32
+    gid: n32
+    nom: Chaîne
+    domicile: Chaîne
+    shell: Chaîne
+}
+
+forme PosixGroupe {
+    gid: n32
+    nom: Chaîne
+}
+
+((( ABI LP64 OpenBSD amd64 de include/pwd.h / include/grp.h. Les chaînes C n'échappent pas à la recherche. )))
+copie forme StdPosixPasswd {
+    nom: Adresse
+    secret: Adresse
+    uid: n32
+    gid: n32
+    changement: e64
+    classe: Adresse
+    gecos: Adresse
+    domicile: Adresse
+    shell: Adresse
+    expiration: e64
+}
+
+copie forme StdPosixGroup {
+    nom: Adresse
+    secret: Adresse
+    gid: n32
+    membres: Adresse
+}
+
+externe "C" {
+    fonc std_posix_getuid() : n32 comme "getuid"
+    fonc std_posix_geteuid() : n32 comme "geteuid"
+    fonc std_posix_getgid() : n32 comme "getgid"
+    fonc std_posix_getegid() : n32 comme "getegid"
+    fonc std_posix_getpwnam(nom: Ptr[n8], fiche: PtrMut[StdPosixPasswd], buf: PtrMut[n8], taille: n64, trouve: PtrMut[Adresse]) : e32 comme "getpwnam_r"
+    fonc std_posix_getpwuid(uid: n32, fiche: PtrMut[StdPosixPasswd], buf: PtrMut[n8], taille: n64, trouve: PtrMut[Adresse]) : e32 comme "getpwuid_r"
+    fonc std_posix_getgrnam(nom: Ptr[n8], fiche: PtrMut[StdPosixGroup], buf: PtrMut[n8], taille: n64, trouve: PtrMut[Adresse]) : e32 comme "getgrnam_r"
+    fonc std_posix_getgrgid(gid: n32, fiche: PtrMut[StdPosixGroup], buf: PtrMut[n8], taille: n64, trouve: PtrMut[Adresse]) : e32 comme "getgrgid_r"
+    fonc std_posix_getgroups(n: e32, groupes: PtrMut[n32]) : e32 comme "getgroups"
+    fonc std_posix_getgrouplist(nom: Ptr[n8], principal: n32, groupes: PtrMut[n32], n: PtrMut[e32]) : e32 comme "getgrouplist"
+}
+
+fonc posix_uid() : n32 { non_sûr { std_posix_getuid() } }
+fonc posix_euid() : n32 { non_sûr { std_posix_geteuid() } }
+fonc posix_gid() : n32 { non_sûr { std_posix_getgid() } }
+fonc posix_egid() : n32 { non_sûr { std_posix_getegid() } }
+
+fonc std_posix_nom_valide(nom: Chaîne) : bool {
+    non nom.est_vide() et non contient_octet(nom, 0)
+}
+
+fonc posix_compte_vide() : PosixCompte {
+    PosixCompte(uid: 0, gid: 0, nom: "", domicile: "", shell: "")
+}
+
+fonc posix_groupe_vide() : PosixGroupe {
+    PosixGroupe(gid: 0, nom: "")
+}
+
+fonc std_posix_compte(par_nom: bool, nom: Chaîne, uid: n32, mut sortie: PosixCompte) : e32 {
+    si par_nom et non std_posix_nom_valide(nom) { rendre -22 }
+    fixe cle = nom.vers_cstr()
+    fixe nul = Adresse.nulle()
+    var fiche = StdPosixPasswd(nom: nul, secret: nul, uid: 0, gid: 0, changement: 0, classe: nul, gecos: nul, domicile: nul, shell: nul, expiration: 0)
+    var buf: Liste[n8] = Liste.nouvelle()
+    var taille: n64 = 1024
+    tant taille <= 1048576 {
+        tant buf.longueur() < taille { buf.pousser(0) }
+        var trouve = Adresse.nulle()
+        fixe rc = non_sûr {
+            si par_nom {
+                std_posix_getpwnam(cle.comme_ptr(), PtrMut.depuis(mut fiche), buf.comme_ptr_mut(), taille, PtrMut.depuis(mut trouve))
+            } sinon {
+                std_posix_getpwuid(uid, PtrMut.depuis(mut fiche), buf.comme_ptr_mut(), taille, PtrMut.depuis(mut trouve))
+            }
+        }
+        si rc != 34 {
+            si rc != 0 { rendre -rc }
+            si trouve.est_nulle() { rendre -2 }
+            si fiche.nom.est_nulle() ou fiche.domicile.est_nulle() ou fiche.shell.est_nulle() { rendre -5 }
+            sortie = non_sûr {
+                PosixCompte(uid: fiche.uid, gid: fiche.gid, nom: Chaîne.depuis_cstr(fiche.nom comme Ptr[n8]),
+                    domicile: Chaîne.depuis_cstr(fiche.domicile comme Ptr[n8]), shell: Chaîne.depuis_cstr(fiche.shell comme Ptr[n8]))
+            }
+            rendre 0
+        }
+        taille *= 2
+    }
+    -34
+}
+
+fonc posix_compte_nom(nom: Chaîne, mut sortie: PosixCompte) : e32 {
+    std_posix_compte(✅, nom, 0, mut sortie)
+}
+
+fonc posix_compte_uid(uid: n32, mut sortie: PosixCompte) : e32 {
+    std_posix_compte(❌, "", uid, mut sortie)
+}
+
+fonc std_posix_groupe(par_nom: bool, nom: Chaîne, gid: n32, mut sortie: PosixGroupe) : e32 {
+    si par_nom et non std_posix_nom_valide(nom) { rendre -22 }
+    fixe cle = nom.vers_cstr()
+    fixe nul = Adresse.nulle()
+    var fiche = StdPosixGroup(nom: nul, secret: nul, gid: 0, membres: nul)
+    var buf: Liste[n8] = Liste.nouvelle()
+    var taille: n64 = 1024
+    tant taille <= 1048576 {
+        tant buf.longueur() < taille { buf.pousser(0) }
+        var trouve = Adresse.nulle()
+        fixe rc = non_sûr {
+            si par_nom {
+                std_posix_getgrnam(cle.comme_ptr(), PtrMut.depuis(mut fiche), buf.comme_ptr_mut(), taille, PtrMut.depuis(mut trouve))
+            } sinon {
+                std_posix_getgrgid(gid, PtrMut.depuis(mut fiche), buf.comme_ptr_mut(), taille, PtrMut.depuis(mut trouve))
+            }
+        }
+        si rc != 34 {
+            si rc != 0 { rendre -rc }
+            si trouve.est_nulle() { rendre -2 }
+            si fiche.nom.est_nulle() { rendre -5 }
+            sortie = non_sûr { PosixGroupe(gid: fiche.gid, nom: Chaîne.depuis_cstr(fiche.nom comme Ptr[n8])) }
+            rendre 0
+        }
+        taille *= 2
+    }
+    -34
+}
+
+fonc posix_groupe_nom(nom: Chaîne, mut sortie: PosixGroupe) : e32 {
+    std_posix_groupe(✅, nom, 0, mut sortie)
+}
+
+fonc posix_groupe_gid(gid: n32, mut sortie: PosixGroupe) : e32 {
+    std_posix_groupe(❌, "", gid, mut sortie)
+}
+
+((( Groupes supplémentaires du processus ; ne pas supposer que le gid effectif y figure. )))
+fonc posix_groupes(mut sortie: Liste[n32]) : e32 {
+    pour essai dans 0..4 {
+        fixe n = non_sûr { std_posix_getgroups(0, PtrMut.nul()) }
+        si n < 0 { rendre -posix_errno() }
+        si n > 65536 { rendre -7 }
+        var buf: Liste[n32] = Liste.nouvelle()
+        pour i dans 0..(n comme n64) { buf.pousser(0) }
+        si n == 0 { sortie = buf; rendre 0 }
+        fixe lus = non_sûr { std_posix_getgroups(n, buf.comme_ptr_mut()) }
+        si lus >= 0 {
+            si lus > n { rendre -5 }
+            var resultat: Liste[n32] = Liste.nouvelle()
+            pour i dans 0..(lus comme n64) { resultat.pousser(buf[i]) }
+            sortie = resultat
+            rendre 0
+        }
+        fixe code = posix_errno()
+        si code != 22 { rendre -code }
+    }
+    -35
+}
+
+((( Groupes du compte, gid principal inclus. Vérifier l'existence du compte
+    avec posix_compte_nom en premier : getgrouplist ne la garantit pas.
+    Comme la libc OpenBSD utilise getgrent, sérialiser avec les autres
+    parcours du fichier des groupes. )))
+fonc posix_groupes_compte(nom: Chaîne, principal: n32, mut sortie: Liste[n32]) : e32 {
+    si non std_posix_nom_valide(nom) { rendre -22 }
+    fixe cle = nom.vers_cstr()
+    var taille: e32 = 16
+    var buf: Liste[n32] = Liste.nouvelle()
+    tant taille <= 65536 {
+        tant buf.longueur() < (taille comme n64) { buf.pousser(0) }
+        var n = taille
+        fixe rc = non_sûr { std_posix_getgrouplist(cle.comme_ptr(), principal, buf.comme_ptr_mut(), PtrMut.depuis(mut n)) }
+        si rc >= 0 {
+            si n < 0 ou n > taille { rendre -5 }
+            var resultat: Liste[n32] = Liste.nouvelle()
+            pour i dans 0..(n comme n64) { resultat.pousser(buf[i]) }
+            sortie = resultat
+            rendre 0
+        }
+        si n > taille { taille = n } sinon { taille *= 2 }
+    }
+    -7
+}

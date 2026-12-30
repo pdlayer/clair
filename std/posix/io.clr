@@ -1,0 +1,95 @@
+((( E/S par descripteurs POSIX (Linux, FreeBSD, NetBSD, OpenBSD, macOS).
+    Les fonctions renvoient un résultat >= 0, ou -errno natif. )))
+importer "std/os/{os}/io_posix.clr"
+
+externe "C" {
+    fonc std_io_pipe(fds: PtrMut[e32]) : e32 comme "pipe"
+    fonc std_io_read(fd: e32, buf: PtrMut[n8], taille: n64) : e64 comme "read"
+    fonc std_io_write(fd: e32, buf: Ptr[n8], taille: n64) : e64 comme "write"
+    fonc std_io_close(fd: e32) : e32 comme "close"
+}
+
+fonc std_io_résultat(rc: e64) : e64 {
+    si rc < 0 { rendre 0 - ((non_sûr { std_io_errno().lire() }) comme e64) }
+    rc
+}
+
+copie forme TubeIO { lecture: e32, écriture: e32 }
+
+((( Crée un tube bloquant ; les descripteurs appartiennent à l'appelant.
+    Les deux descripteurs restent héritables par exec (pipe, pas pipe2).
+    Fermer les deux extrémités avant de démarrer un programme indépendant.
+    Le résultat de sortie est modifié uniquement en cas de réussite. )))
+fonc créer_tube_io(mut tube: TubeIO) : e32 {
+    var fds: [e32; 2] = [-1; 2]
+    fixe rc = std_io_résultat(non_sûr { std_io_pipe(fds.comme_ptr_mut()) } comme e64)
+    si rc == 0 { tube = TubeIO(lecture: fds[0], écriture: fds[1]) }
+    rc comme e32
+}
+
+((( Ferme un descripteur. Ne pas réessayer aveuglément sur EINTR :
+    le numéro pourrait avoir déjà été libéré. )))
+fonc fermer_io(fd: e32) : e32 {
+    std_io_résultat(non_sûr { std_io_close(fd) } comme e64) comme e32
+}
+
+((( Lit au plus nombre octets dans la tranche du tampon. Une tranche vide
+    est un no-op ; 0 sinon indique EOF. Relance seulement EINTR. )))
+fonc lire_io(fd: e32, mut tampon: Liste[n8], début: n64, nombre: n64) : e64 {
+    si début > tampon.longueur() { rendre -22 }
+    si nombre > tampon.longueur() - début ou nombre > 9223372036854775807 { rendre -22 }
+    si nombre == 0 { rendre 0 }
+    var rc: e64 = -4
+    tant rc == -4 {
+        rc = std_io_résultat(non_sûr { std_io_read(fd, tampon.comme_ptr_mut().décaler(début), nombre) })
+    }
+    rc
+}
+
+((( Écrit au plus nombre octets ; les écritures partielles sont possibles.
+    Comme write(2), peut émettre SIGPIPE si l'autre côté d'un tube est fermé.
+    Aucun changement des dispositions globales des signaux. )))
+fonc écrire_io(fd: e32, données: Liste[n8], début: n64, nombre: n64) : e64 {
+    si début > données.longueur() { rendre -22 }
+    si nombre > données.longueur() - début ou nombre > 9223372036854775807 { rendre -22 }
+    si nombre == 0 { rendre 0 }
+    var rc: e64 = -4
+    tant rc == -4 {
+        rc = std_io_résultat(non_sûr { std_io_write(fd, données.comme_ptr().décaler(début), nombre) })
+    }
+    rc
+}
+
+copie forme TransfertIO { octets: n64, code: e32 }
+
+((( Poursuit une écriture partielle ; en cas d'erreur, indique aussi les
+    octets effectivement transmis. EAGAIN n'est pas réessayée. )))
+fonc écrire_tout_io(fd: e32, données: Liste[n8]) : TransfertIO {
+    var total: n64 = 0
+    tant total < données.longueur() {
+        fixe rc = écrire_io(fd, données, total, données.longueur() - total)
+        si rc == 0 { rendre TransfertIO(octets: total, code: -5) }
+        si rc < 0 { rendre TransfertIO(octets: total, code: rc comme e32) }
+        total += rc comme n64
+    }
+    TransfertIO(octets: total, code: 0)
+}
+
+((( Disposition native de struct pollfd, commune aux cibles supportées. )))
+copie forme SondageIO { fd: e32, événements: e16, reçus: e16 }
+const IO_LISIBLE: e16 = 1
+const IO_PRIORITAIRE: e16 = 2
+const IO_INSCRIPTIBLE: e16 = 4
+const IO_ERREUR: e16 = 8
+const IO_RACCROCHÉ: e16 = 16
+const IO_INVALIDE: e16 = 32
+
+((( Attend au plus délai millisecondes (-1 : sans limite ; 0 : instantané).
+    Renvoie le nombre d'entrées avec des événements reçus.
+    Les fd négatifs sont ignorés. EINTR est rendu à l'appelant pour éviter
+    de recommencer intégralement un délai fini. Sur erreur, ignorer reçus. )))
+fonc sonder_io(mut fds: Liste[SondageIO], délai: e32) : e32 {
+    si délai < -1 ou fds.longueur() > 4294967295 { rendre -22 }
+    fixe nombre = fds.longueur() comme n32
+    std_io_résultat(std_io_sonder(fds.comme_ptr_mut().comme_adresse(), nombre, délai) comme e64) comme e32
+}

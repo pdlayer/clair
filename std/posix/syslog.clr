@@ -1,2 +1,3 @@
-((( Récepteur syslog pour Linux. Importer explicitement ; non inclus dans std/journal.clr. )))
+((( Récepteur syslog pour Linux, FreeBSD, NetBSD, OpenBSD et macOS.
+    Importer explicitement ; non inclus dans std/journal.clr. )))
 importer "std/posix/{os}/syslog.clr"

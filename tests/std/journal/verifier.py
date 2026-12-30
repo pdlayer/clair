@@ -11,6 +11,8 @@ import subprocess
 import tempfile
 import termios
 
+from verifier_syslog import verifier_syslog
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 
@@ -56,13 +58,7 @@ def main():
             os.close(slave)
             os.close(master)
 
-        exe = build("syslog")
-        mock = tmp / "syslog_mock.so"
-        subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-shared",
-                        "-fPIC", HERE / "syslog_mock.c", "-o", mock], check=True)
-        r = subprocess.run([exe], env={**os.environ, "LD_PRELOAD": str(mock)},
-                           capture_output=True, check=True)
-        assert r.stdout == (HERE / "syslog.stdout").read_bytes() and r.stderr == b""
+        verifier_syslog(compiler, tmp)
 
 
 if __name__ == "__main__":

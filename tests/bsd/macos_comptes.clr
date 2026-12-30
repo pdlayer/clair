@@ -1,0 +1,28 @@
+importer "std/posix/comptes.clr"
+
+fonc principal() : e64 {
+    var compte = posix_compte_vide()
+    si posix_compte_uid(posix_uid(), mut compte) != 0 ou compte.uid != posix_uid() ou compte.nom.est_vide() { rendre 1 }
+    var par_nom = posix_compte_vide()
+    si posix_compte_nom(compte.nom, mut par_nom) != 0 { rendre 2 }
+    si par_nom.uid != compte.uid ou par_nom.gid != compte.gid ou par_nom.domicile != compte.domicile ou par_nom.shell != compte.shell { rendre 3 }
+    var groupe = posix_groupe_vide()
+    si posix_groupe_gid(compte.gid, mut groupe) != 0 ou groupe.gid != compte.gid ou groupe.nom.est_vide() { rendre 4 }
+    var groupe_nom = posix_groupe_vide()
+    si posix_groupe_nom(groupe.nom, mut groupe_nom) != 0 ou groupe_nom.gid != groupe.gid { rendre 5 }
+    si posix_compte_nom("", mut par_nom) != -22 ou posix_groupe_nom("a\0b", mut groupe_nom) != -22 { rendre 6 }
+    si par_nom.uid != compte.uid ou groupe_nom.gid != groupe.gid { rendre 7 }
+    afficher(posix_uid())
+    afficher(posix_euid())
+    afficher(posix_gid())
+    afficher(posix_egid())
+    afficher(compte.nom)
+    afficher(compte.domicile)
+    afficher(compte.shell)
+    afficher(groupe.nom)
+    var groupes: Liste[n32] = Liste.nouvelle()
+    si posix_groupes(mut groupes) != 0 { rendre 8 }
+    afficher(groupes.longueur())
+    pour gid dans groupes { afficher(gid) }
+    0
+}
