@@ -41,10 +41,12 @@ cross: $(COMPILER_DEP)
 	"$(CLAIR)" compiler src/principal.clr -o build/clair-x86_64-android --cible x86_64-android
 	"$(CLAIR)" compiler src/principal.clr -o build/clair-x86_64-netbsd --cible x86_64-netbsd
 	"$(CLAIR)" compiler src/principal.clr -o build/clair-x86_64-openbsd --cible x86_64-openbsd
+	"$(CLAIR)" compiler src/principal.clr -o build/clair-x86_64-dragonfly --cible x86_64-dragonfly
 	"$(CLAIR)" compiler src/principal.clr -o build/clair-aarch64-android --cible aarch64-android
 	"$(CLAIR)" compiler src/principal.clr -o build/clair-aarch64-windows.exe --cible aarch64-windows
 	"$(CLAIR)" compiler src/principal.clr -o build/clair-aarch64-linux --cible aarch64-linux
 	"$(CLAIR)" compiler src/principal.clr -o build/clair-aarch64-macos --cible aarch64-macos
+	"$(CLAIR)" compiler src/principal.clr -o build/clair-x86_64-macos --cible x86_64-macos
 	"$(CLAIR)" compiler src/principal.clr -o build/clair-linux --cible x86_64-linux
 	"$(CLAIR)" compiler src/principal.clr -o build/clair-freebsd --cible x86_64-freebsd
 	"$(CLAIR)" compiler src/principal.clr -o build/clair-windows.exe --cible x86_64-windows

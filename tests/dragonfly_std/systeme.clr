@@ -1,0 +1,27 @@
+((( À lancer sur DragonFly BSD amd64, sans privilèges. )))
+importer "std/identite.clr"
+importer "std/materiel.clr"
+importer "std/temps.clr"
+importer "std/dossier.clr"
+importer "std/terminal.clr"
+importer "std/nombres.clr"
+
+fonc principal() : e64 {
+    si Sys.os() != "dragonfly" ou Sys.arch() != "x86_64" { rendre 1 }
+    fixe s = systeme()
+    si s.hote.est_vide() ou s.noyau.est_vide() ou s.machine.est_vide() ou s.noyau == "?" { rendre 2 }
+    fixe c = selon coeurs_cpu() { Présent(n) -> n, _ -> 0 }
+    si c == 0 { rendre 3 }
+    fixe ram = selon mémoire_totale() { Présent(n) -> n, _ -> 0 }
+    si ram == 0 { rendre 4 }
+    fixe d = selon disque("/") { Présent(v) -> v, _ -> rendre 5 }
+    si d.total == 0 ou d.disponible > d.total { rendre 6 }
+    fixe noms = lister_dossier("/") attraper _ { rendre 7 }
+    var etc = faux
+    pour n dans noms { si n == "etc" { etc = vrai } }
+    si non etc { rendre 8 }
+    selon depuis_démarrage() { Présent(_) -> {} _ -> rendre 9 }
+    selon secondes_unix() { Présent(_) -> {} _ -> rendre 10 }
+    afficher("DragonFly : identité, disque, mémoire, CPU, horloges et répertoire OK")
+    0
+}

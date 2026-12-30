@@ -180,6 +180,26 @@ fonc emettre_main_et_runtime(
             enc.lea_rip_fonc(RDI(), "main")
             enc.call_got(SYM_LIBC_START_MAIN())
             enc.hlt()
+        } sinon si enc.cible == Cible.DragonflyX64 {
+            ((( DragonFly 6.4 lib/csu/x86_64/crt1.c : RDI=ap, RSI=cleanup.
+                RTLD remplit environ et __progname dans .data avant _start.
+                La TLS initiale est à la charge du CRT, pas de ld-elf.so.2. )))
+            enc.definir_fonction("_start")
+            entry = enc.code.longueur()
+            enc.xor_rr(RBP(), RBP())
+            enc.mov_rr(R12(), RDI())
+            enc.mov_rr(R13(), RSI())
+            enc.and_ri32(RSP(), -16)
+            enc.call_got(10) ((( _init_tls )))
+            enc.call_got(11) ((( _rtld_call_init )))
+            enc.mov_rr(RDI(), R13())
+            enc.call_got(12) ((( atexit(cleanup) )))
+            enc.mov_rm64(RDI(), R12(), 0)
+            enc.lea_m(RSI(), R12(), 8)
+            enc.call_label("main")
+            enc.mov_rr(RDI(), RAX())
+            enc.call_got(SYM_EXIT())
+            enc.hlt()
         } sinon si cible_bsd(enc.cible) {
             enc.definir_fonction("_start")
             entry = enc.code.longueur()

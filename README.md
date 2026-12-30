@@ -19,6 +19,7 @@
   <code>x86_64-android (ELF64)</code> ·
   <code>x86_64-netbsd (ELF64)</code> ·
   <code>x86_64-openbsd (ELF64)</code> ·
+  <code>x86_64-dragonfly (ELF64)</code> ·
   <code>x86_64-freebsd (ELF64)</code> ·
   <code>x86_64-windows (PE32+)</code> ·
   <code>Auto-hébergé</code> ·
@@ -91,7 +92,7 @@ fonc principal() : e64 {
 ## Pourquoi Clair ?
 
 - **Auto-hébergé à point fixe** : l'intégralité du compilateur (`src/*.clr`) est écrite en Clair et se reproduit bit à bit (`s2 == s3`).
-- **Zéro chaîne d'outils externe** : encodage direct x86_64 et AArch64, émission native **Mach-O** (signature SHA-256 `LC_CODE_SIGNATURE`), **ELF64** Linux, Android, NetBSD et OpenBSD PIE / `.so`, **ELF64** FreeBSD (`EI_OSABI=9`, `PT_NOTE`, `libc.so.7`) et **PE32+** Windows `.exe` / `.dll` (Win64 ABI, IDT/ILT/IAT, Export Directory triée, `__clair_chkstk`) — sans `clang`, `as`, `ld` ni `codesign`.
+- **Zéro chaîne d'outils externe** : encodage direct x86_64 et AArch64, émission native **Mach-O** (signature SHA-256 `LC_CODE_SIGNATURE`), **ELF64** Linux, Android, DragonFly BSD, NetBSD et OpenBSD PIE / `.so`, **ELF64** FreeBSD (`EI_OSABI=9`, `PT_NOTE`, `libc.so.7`) et **PE32+** Windows `.exe` / `.dll` (Win64 ABI, IDT/ILT/IAT, Export Directory triée, `__clair_chkstk`) — sans `clang`, `as`, `ld` ni `codesign`.
 - **Mémoire sûre sans GC** : propriété déterministe **Ombres & Cristaux** (sans `.cloner()` routinier), libération RAII automatique, audit d'allocations via `--vérifier-mémoire`, et contrats statiques `@sans_évasion`, `@sans_allocation`, `@sans_copie`, `@pile`.
 - **Français strict & expressif** : diacritiques obligatoires (`unité`, `non_sûr`, `Chaîne`, erreurs `E0010`), commentaires imbriqués `((( ... )))`, alias emoji natifs (`✅`, `❌`, `❓`, `⚡`, `⏳`, `⚠️`, `☢️`, `💥`).
 
@@ -114,6 +115,7 @@ Le fichier `./clair` suivi par Git est une amorce historique Mach-O x86_64. Reco
 ./build/s3/clair compiler fichier.clr -o sortie-x86_64-android --cible x86_64-android
 ./build/s3/clair compiler fichier.clr -o sortie-x86_64-netbsd --cible x86_64-netbsd
 ./build/s3/clair compiler fichier.clr -o sortie-x86_64-openbsd --cible x86_64-openbsd
+./build/s3/clair compiler fichier.clr -o sortie-x86_64-dragonfly --cible x86_64-dragonfly
 ./build/s3/clair compiler fichier.clr -o sortie --cible x86_64-freebsd
 ./build/s3/clair compiler fichier.clr -o sortie.exe --cible x86_64-windows
 
@@ -125,7 +127,7 @@ Le fichier `./clair` suivi par Git est une amorce historique Mach-O x86_64. Reco
 ./build/s3/clair compiler prog.clr -o prog -L <dossier> -l <bib>
 
 # Analyse sans génération de binaire
-./build/s3/clair vérifier fichier.clr [--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-netbsd|x86_64-openbsd|x86_64-windows>]
+./build/s3/clair vérifier fichier.clr [--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-netbsd|x86_64-openbsd|x86_64-dragonfly|x86_64-windows>]
 ```
 
 Lancer l'exemple complet :
@@ -143,7 +145,7 @@ Importer la [bibliothèque standard](std/README.md) avec `importer "std/std.clr"
 
 Les modules sont classés par domaine : [texte](std/texte/), [fichiers](std/fichiers/), [système](std/systeme/), [données](std/donnees/), [réseau](std/reseau/), [calcul](std/calcul/), [sécurité](std/securite/) et [concurrence](std/concurrence/). Par exemple, `importer "std/fichiers/chemin.clr"` charge les opérations de chemin POSIX et Windows. Les anciens imports plats comme `std/chemin.clr` restent compatibles. La liaison à zlib (`std/donnees/zlib.clr`) et la concurrence native (`std/concurrence.clr` : `AtomiqueN64`, `Verrou`, `Mutuel[T]`, `Canal[T]` avec sémantique ternaire `⏳`, `Fil[R]`, `GroupeAttente`, `Barrière`) restent facultatives afin de ne pas alourdir les binaires mono-fils.
 
-Garder le dossier `std` à côté de l’exécutable Clair ou passer `--std <dossier>` à `compiler` et `vérifier` (avec `build/s3/clair`, utiliser `--std std` depuis la racine). Dans un import, `{os}` est remplacé par `macos`, `linux`, `android`, `freebsd`, `netbsd`, `openbsd` ou `windows` selon la cible. Par exemple, `importer "std/os/{os}/materiel.clr"` charge uniquement l'implémentation correspondant à `--cible`.
+Garder le dossier `std` à côté de l’exécutable Clair ou passer `--std <dossier>` à `compiler` et `vérifier` (avec `build/s3/clair`, utiliser `--std std` depuis la racine). Dans un import, `{os}` est remplacé par `macos`, `linux`, `android`, `freebsd`, `netbsd`, `openbsd`, `dragonfly` ou `windows` selon la cible. Par exemple, `importer "std/os/{os}/materiel.clr"` charge uniquement l'implémentation correspondant à `--cible`.
 
 ### Modules et facettes
 
@@ -369,7 +371,7 @@ Pour comparer deux cibles, utiliser le même fichier avec `--cible`.
 
 ### Cibles natives
 
-- Option `--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-netbsd|x86_64-openbsd|x86_64-windows>` (alias `--target`), défaut détecté via `Sys.os()` et `Sys.arch()`. L’architecture vaut `"x86_64"` ou `"aarch64"`.
+- Option `--cible <x86_64-macos|x86_64-linux|aarch64-linux|aarch64-macos|aarch64-android|aarch64-windows|x86_64-freebsd|aarch64-freebsd|x86_64-android|x86_64-netbsd|x86_64-openbsd|x86_64-dragonfly|x86_64-windows>` (alias `--target`), défaut détecté via `Sys.os()` et `Sys.arch()`. L’architecture vaut `"x86_64"` ou `"aarch64"`.
 - **`aarch64-android`** (alias `termux`, `aarch64-linux-android`) et **`x86_64-android`** (alias `x86_64-linux-android`) produisent des exécutables en ligne de commande pour Termux et des bibliothèques `.so` avec Bionic et `/system/bin/linker64`. `Sys.os()` renvoie `"android"`. La création d’APK reste hors du compilateur.
 - **`aarch64-windows`** (alias `windows-arm64`) produit des fichiers PE32+ `.exe` et `.dll` pour Windows ARM64 avec UCRT, arguments variadiques en registres entiers et sondage de la pile.
 - **`aarch64-linux`** (alias `arm64-linux`) produit des exécutables PIE et des bibliothèques `.so` pour glibc, avec `/lib/ld-linux-aarch64.so.1` et `R_AARCH64_GLOB_DAT`.
@@ -378,6 +380,7 @@ Pour comparer deux cibles, utiliser le même fichier avec `--cible`.
 - **`x86_64-linux`** : ELF64 PIE (`ET_DYN`, `PT_INTERP` `/lib64/ld-linux-x86-64.so.2`, `_start` -> `__libc_start_main`, flags `open` `0x241`) et `.so`, segments `PT_LOAD` W^X, symboles C sans préfixe `_`, résolution `libc.so.6` / `libm.so.6` / `libdl.so.2` / `libpthread.so.0` / `libz.so.1`.
 - **`x86_64-netbsd`** cible NetBSD 10 avec `/libexec/ld.elf_so`, `libc.so.12`, la note `.note.netbsd.ident` et les arguments de `ps_strings`.
 - **`x86_64-openbsd`** utilise `/usr/libexec/ld.so`, `.note.openbsd.ident` et `_csu_finish`. Cette cible expérimentale requiert une version compatible avec `libc.so.104.0`.
+- **`x86_64-dragonfly`** (expérimental) cible DragonFly BSD 6.4 sur x86-64 : ELF64 PIE et bibliothèques partagées avec la note ABI `DragonFly` (600403), `/libexec/ld-elf.so.2` et `libc.so.8`. La CI vérifie les fichiers ELF sans les exécuter sur DragonFly. Voir [validation et test sur l’hôte](docs/dragonfly.md).
 - **`x86_64-freebsd`** et **`aarch64-freebsd`** : ELF64 PIE (`EI_OSABI=9`, `PT_INTERP` `/libexec/ld-elf.so.1`, `PT_NOTE` `.note.tag` `NT_FREEBSD_ABI_TAG = 1400000`, `_start` initialisant `*environ`) et `.so`, résolution `libc.so.7` / `libm.so.5` / `libthr.so.3` / `libz.so.6`.
 - **`x86_64-windows`** : PE32+ `.exe` (`ImageBase = 0x140000000`, `_mainCRTStartup` -> `__getmainargs`) et `.dll` (`ImageBase = 0x180000000`, `_DllMainCRTStartup`, table d'exports triée), ABI Win64 aux frontières C/OS (`RCX/RDX/R8/R9` + `XMM0..3`, shadow space de 32 octets, préservation `RDI`/`RSI`, `__clair_chkstk`), modes `_O_BINARY`, résolution `msvcrt.dll` / `kernel32.dll` / `advapi32.dll` / `user32.dll` / `ntdll.dll` / `ws2_32.dll` / `zlib1.dll`.
 
@@ -403,7 +406,7 @@ Dossiers du dépôt :
 - `.gitattributes` — fins de ligne LF, classification `linguist-language=Clair` et binaires.
 - `assets/logo.svg` — logo vectoriel pur (triade inclinée).
 - `src/` — sources du compilateur en Clair (`commun`, `lexer`, `ast`, `parser`, `analyse`, `contrats`, `codegen`, `runtime`, `x86_64`, `aarch64`, `macho`, `elf`, `pe`, `sha256`, `principal`).
-- `std/` — bibliothèque standard modulaire avec `std/interne/` et `std/os/{macos,linux,android,freebsd,netbsd,openbsd,windows}/`.
+- `std/` — bibliothèque standard modulaire avec `std/interne/` et `std/os/{macos,linux,android,freebsd,netbsd,openbsd,dragonfly,windows}/`.
 - `examples/` — `calculatrice.clr`.
 - `tests/` — suite autonome sans dépendance externe.
 
@@ -445,8 +448,8 @@ La suite complète s’exécute nativement sur macOS et Linux (avec Python 3 et 
 | --- | ---: | --- |
 | `compile-fail` | 178 | Diagnostics de compilation (`E0010` incl. `sédénion`/`appel_système`, `E0110`, `E0220`, `E0230` incl. `belnap`, `E0260`–`E0266`, `E0270`–`E0277`, `E0280`–`E0281`, `E0285`–`E0286`, `E0290`–`E0292`, `E0306`–`E0309`, `E0322`) |
 | `diagnostics` | 1 | Emplacements Unicode, imports imbriqués et génériques |
-| `facettes` | 1 | 41 cas de visibilité, identités, génériques, diagnostics et compilation croisée sur 12 cibles |
-| `contrats` | 1 | Vérification et compilation sur 12 cibles (incl. enveloppes explicites), exports C, allocations, copies et budgets de pile à l’octet près |
+| `facettes` | 1 | 42 cas de visibilité, identités, génériques, diagnostics et compilation croisée sur 13 cibles |
+| `contrats` | 1 | Vérification et compilation sur 13 cibles (incl. enveloppes explicites), exports C, allocations, copies et budgets de pile à l’octet près |
 | `e2e` | 59 | Exécution avec `--vérifier-mémoire` (`libre`, UFCS/`|>`, motifs d'octets, `unité`, `belnap`, `flou`, tour Cayley–Dickson 2D→64D incl. `trigintaduonion`/`sexagintaquatornion`/`.paire`, ombres & cristaux sous `@sans_évasion`, enveloppes explicites, `const`/`statique`/`[T; N]`/`uname`, `Sys.os()`/`Sys.arch()`, `std` incl. chemins POSIX & Windows, `motif`/DSL/`glob`, `encodage`/`date`/`cli`/`csv`/`toml`, `aleatoire`/`fichier`/`dossier` v2/`processus`/`reseau`/`http` durci, `maths` pur sans `libm`, `crypto` RFC + `table` SipHash-2-4, fuzzing des parseurs, UTF-8 strict, tas génériques, lecture bornée, horloge monotone, journal, préfixes CLI, JSON/zlib, FFI) |
 | `paniques` | 14 | Débordement, division par zéro, hors limites (listes et `[T; N]`), conversions invalides sur `libre`, paniques explicites |
 | `v02` | 1 | Multi-fichiers (`importer`, `Fichier`, `Sys`, arguments CLI) |
@@ -454,13 +457,13 @@ La suite complète s’exécute nativement sur macOS et Linux (avec Python 3 et 
 | `exécutable natif` | 1 | Exécution, validation `codesign --verify` sur macOS |
 | `ffi bidirectionnel` | 1 | `MH_DYLIB` signée sur macOS ou `.so` Linux, liaison `-L`/`-l`, `dlopen`/`dlsym` |
 | `cible Linux x86_64` | 1 | ELF64 PIE, `.so`, `DT_HASH`, `DT_RELA`, `DT_SONAME`, `DT_RUNPATH`, `.data`, auto-hébergement croisé |
-| `AArch64 Linux, macOS, Android, FreeBSD et Windows + x86_64 Android, NetBSD et OpenBSD` | 8 | Exécutables, bibliothèques, imports, relocalisations ELF, signatures Mach-O et imports UCRT |
+| `AArch64 Linux, macOS, Android, FreeBSD et Windows + x86_64 Android, NetBSD, OpenBSD et DragonFly` | 9 | Exécutables, bibliothèques, imports, relocalisations ELF, signatures Mach-O et imports UCRT |
 | `cible FreeBSD x86_64` | 1 | ELF64 FreeBSD (`EI_OSABI=9`, `PT_NOTE`, `/libexec/ld-elf.so.1`, `libc.so.7`, `environ`), `.so`, auto-hébergement croisé |
 | `cible Windows x86_64` | 1 | PE32+ `.exe`/`.dll`, IDT/ILT/IAT, Export Directory triée, Win64 ABI, auto-hébergement croisé |
 | `std` | 1 | Imports, fichiers binaires, flux, variables absentes et vides (4 cibles) |
 | `std complet` | 1 | `std/std.clr` complet + `std/donnees/zlib.clr` (macOS + Linux + FreeBSD + Windows) |
 | `auto-hébergement` | 1 | Bootstrap `clair -> clair2 -> clair3` avec `clair2 == clair3` |
-| **Total** | **272** | 272 cas de la suite (dont les groupes diagnostics et facettes) |
+| **Total** | **273** | 273 cas de la suite (dont les groupes diagnostics et facettes) |
 
 ### Fuzzing et CI
 

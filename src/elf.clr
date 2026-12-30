@@ -117,7 +117,22 @@ fonc emettre_elf64(
     fixe page_sz: n64 = si cible_arm(enc.cible) { 0x10000 } sinon { 0x1000 }
     fixe est_bsd = cible_bsd(enc.cible)
     fixe n_imports = enc.imports_sym.longueur()
-    fixe n_exports = enc.exports_noms.longueur()
+    fixe dragon = enc.cible == Cible.DragonflyX64
+    fixe crt_dragon = dragon et non est_so
+    var noms_exports = enc.exports_noms.cloner()
+    si crt_dragon {
+        ((( lib/csu/common/initfini.c : variables de programme que le
+            chargeur initialise et que libc référence, y compris getenv. )))
+        pour nom dans noms_exports {
+            si nom == "environ" ou nom == "__progname" {
+                signaler_erreur("E0402", "export C réservé au CRT DragonFly")
+                ⚠️ ErreurCompil.Generation
+            }
+        }
+        noms_exports.pousser("environ")
+        noms_exports.pousser("__progname")
+    }
+    fixe n_exports = noms_exports.longueur()
     fixe n_syms_int = enc.sym_noms.longueur()
 
     ((( Indices de sections : 0=NULL, [1=.interp], [.note.tag], .hash, .dynsym, .dynstr,
@@ -151,7 +166,17 @@ fonc emettre_elf64(
     var dynstr = tampon_nouveau()
     dynstr.u8(0)
     var needed_offs: Liste[n64] = Liste.nouvelle()
+    ((( Sur DragonFly, libpthread doit précéder les stubs faibles de libc. )))
+    si dragon {
+        pour d dans enc.dylibs {
+            si d == "libpthread.so.0" {
+                needed_offs.pousser(dynstr.longueur())
+                dynstr.chaine_nul(d)
+            }
+        }
+    }
     pour d dans enc.dylibs {
+        si dragon et d == "libpthread.so.0" { continuer }
         needed_offs.pousser(dynstr.longueur())
         dynstr.chaine_nul(d)
     }
@@ -176,7 +201,7 @@ fonc emettre_elf64(
         dynstr.chaine_nul(s)
     }
     var exp_str_offs: Liste[n64] = Liste.nouvelle()
-    pour s dans enc.exports_noms {
+    pour s dans noms_exports {
         exp_str_offs.pousser(dynstr.longueur())
         dynstr.chaine_nul(s)
     }
@@ -201,7 +226,7 @@ fonc emettre_elf64(
     }
     pour j dans 0..n_exports {
         fixe sym_idx = 1 + n_imports + j
-        fixe b = elf_hash(enc.exports_noms[j]) % nbucket
+        fixe b = elf_hash(noms_exports[j]) % nbucket
         chains[sym_idx] = buckets[b]
         buckets[b] = sym_idx
     }
@@ -219,7 +244,9 @@ fonc emettre_elf64(
     var cur = 64 + phdrs_sz
     var interp_off: n64 = 0
     var interp_sz: n64 = 0
-    fixe interp_str = si enc.cible == Cible.NetbsdX64 {
+    fixe interp_str = si dragon {
+        "/libexec/ld-elf.so.2"
+    } sinon si enc.cible == Cible.NetbsdX64 {
         "/libexec/ld.elf_so"
     } sinon si enc.cible == Cible.OpenbsdX64 {
         "/usr/libexec/ld.so"
@@ -246,12 +273,21 @@ fonc emettre_elf64(
         note_off = cur
         fixe net = enc.cible == Cible.NetbsdX64
         fixe open = enc.cible == Cible.OpenbsdX64
-        note_sec.u32(si net { 7 } sinon { 8 })
+        note_sec.u32(si dragon { 10 } sinon si net { 7 } sinon { 8 })
         note_sec.u32(4)
         note_sec.u32(1)
-        note_sec.chaine_nul(si net { "NetBSD" } sinon si open { "OpenBSD" } sinon { "FreeBSD" })
+        note_sec.chaine_nul(si dragon { "DragonFly" } sinon si net { "NetBSD" } sinon si open { "OpenBSD" } sinon { "FreeBSD" })
         si net { note_sec.u8(0) }
-        note_sec.u32(si net { 1000000000 } sinon si open { 0 } sinon { 1400000 })
+        si dragon { note_sec.zeros(2) }
+        note_sec.u32(si dragon { 600403 } sinon si net { 1000000000 } sinon si open { 0 } sinon { 1400000 })
+        si crt_dragon {
+            note_sec.u32(10)
+            note_sec.u32(4)
+            note_sec.u32(32) ((( CRT_NOINIT_NOTETYPE )))
+            note_sec.chaine_nul("DragonFly")
+            note_sec.zeros(2)
+            note_sec.u32(0)
+        }
         note_sz = note_sec.longueur()
         cur += note_sz
     }
@@ -314,6 +350,8 @@ fonc emettre_elf64(
     fixe data_off = aligner_haut(got_off + got_sz, page_sz)
     fixe relro_sz = data_off - rw_off
     fixe data_vaddr = data_off
+    fixe crt_data_off = aligner_haut(data_sec.longueur(), 8)
+    si crt_dragon { data_sec.zeros(crt_data_off - data_sec.longueur() + 16) }
     fixe data_sz = data_sec.longueur()
 
     fixe rw_end = data_off + data_sz
@@ -348,7 +386,12 @@ fonc emettre_elf64(
         elf_ecrire_sym(mut dynsym, imp_str_offs[i], st_info, 0, 0, 0, 0)
     }
     pour j dans 0..n_exports {
-        elf_ecrire_sym(mut dynsym, exp_str_offs[j], 0x12, 0, sh_idx_text, text_vaddr + enc.exports_offs[j], 0)
+        si j < enc.exports_offs.longueur() {
+            elf_ecrire_sym(mut dynsym, exp_str_offs[j], 0x12, 0, sh_idx_text, text_vaddr + enc.exports_offs[j], 0)
+        } sinon {
+            fixe off = (j - enc.exports_offs.longueur()) * 8
+            elf_ecrire_sym(mut dynsym, exp_str_offs[j], 0x11, 0, sh_idx_data, data_vaddr + crt_data_off + off, 8)
+        }
     }
 
     ((( 6. Construire .rela.dyn (R_X86_64_GLOB_DAT = 6) )))

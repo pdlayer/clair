@@ -12,11 +12,11 @@ fonc std_champ_uname(buf: [n8; 1280], debut: n64, taille: n64) : Chaîne {
 }
 
 fonc systeme() : Systeme {
-    ((( utsname contient 5 champs de 256 octets sur Darwin/FreeBSD, 6 de 65 sur Linux. )))
+    ((( utsname contient 5 champs de 256 octets sur Darwin/FreeBSD, 5 de 32 sur DragonFly, 6 de 65 sur Linux. )))
     var buf: [n8; 1280] = [0; 1280]
     fixe rc = non_sûr { std_uname(buf.comme_ptr_mut()) }
     si rc != 0 { rendre Systeme(hote: "?", noyau: "?", machine: Sys.arch()) }
-    fixe pas: n64 = si Sys.os() == "linux" ou Sys.os() == "android" { 65 } sinon { 256 }
+    fixe pas: n64 = si Sys.os() == "linux" ou Sys.os() == "android" { 65 } sinon si Sys.os() == "dragonfly" { 32 } sinon { 256 }
     Systeme(
         hote: std_champ_uname(buf, pas, pas),
         noyau: std_champ_uname(buf, pas * 2, pas),

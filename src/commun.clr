@@ -24,6 +24,7 @@ copie choix Cible {
     AndroidX64
     NetbsdX64
     OpenbsdX64
+    DragonflyX64
 }
 
 fonc cible_android(c: Cible) : bool {
@@ -35,10 +36,11 @@ fonc cible_freebsd(c: Cible) : bool {
 }
 
 fonc cible_bsd(c: Cible) : bool {
-    cible_freebsd(c) ou c == Cible.NetbsdX64 ou c == Cible.OpenbsdX64
+    cible_freebsd(c) ou c == Cible.NetbsdX64 ou c == Cible.OpenbsdX64 ou c == Cible.DragonflyX64
 }
 
 fonc libc_bsd(c: Cible) : Chaîne {
+    si c == Cible.DragonflyX64 { rendre "libc.so.8" }
     si c == Cible.NetbsdX64 { rendre "libc.so.12" }
     si c == Cible.OpenbsdX64 { rendre "libc.so.104.0" }
     "libc.so.7"
@@ -67,6 +69,7 @@ fonc cible_est_win(c: Cible) : bool {
 
 fonc cible_nom_os(c: Cible) : Chaîne {
     si cible_linux(c) { rendre "linux" }
+    si c == Cible.DragonflyX64 { rendre "dragonfly" }
     si c == Cible.NetbsdX64 { rendre "netbsd" }
     si c == Cible.OpenbsdX64 { rendre "openbsd" }
     si cible_freebsd(c) { rendre "freebsd" }

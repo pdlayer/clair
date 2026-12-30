@@ -88,7 +88,7 @@ if python3 tests/contrats.py "$CLAIR" "$TMP" >"$TMP/contrats.log" 2>&1; then
 else
     echouer "contrats de coût : $(tail -n 4 "$TMP/contrats.log")"
 fi
-echo "contrats de coût (12 cibles) : 1 cas"
+echo "contrats de coût (13 cibles) : 1 cas"
 
 N_E2E=0
 for f in tests/e2e/*.clr; do
@@ -847,14 +847,14 @@ else
 fi
 echo "std complet (std.clr, macOS + Linux + FreeBSD + Windows) : 1 cas"
 
-for plateforme in aarch64-linux aarch64-macos aarch64-android aarch64-windows aarch64-freebsd x86_64-android x86_64-netbsd x86_64-openbsd; do
+for plateforme in aarch64-linux aarch64-macos aarch64-android aarch64-windows aarch64-freebsd x86_64-android x86_64-netbsd x86_64-openbsd x86_64-dragonfly; do
     if python3 tests/targets.py "$CLAIR" "$TMP" "$plateforme" >"$TMP/targets.log" 2>&1; then
         passer
     else
         echouer "$plateforme : $(tail -n 6 "$TMP/targets.log")"
     fi
 done
-echo "Cibles croisées AArch64 et x86_64 : 8 cas"
+echo "Cibles croisées AArch64 et x86_64 : 9 cas"
 if [ "$HOTE" != Darwin ]; then
     echo "Contrôle externe codesign : 3 validations croisées non exécutées (hôte non macOS) ; le contrôle SHA-256 des Mach-O est inclus dans les tests Python."
 fi

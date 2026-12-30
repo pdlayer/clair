@@ -117,6 +117,14 @@ jobs:
           python3 -c 'print("a"*8192+"Z", end="")' | env CLAIR_TEST=é VIDE= ./build/std_check > /dev/null
           rm -f test.bin
 
+      - name: Valider la cible expérimentale DragonFly (compilation croisée, pas d’exécution)
+        run: |
+          mkdir -p build/dragonfly
+          python3 tests/targets.py ./build/s3/clair build/dragonfly x86_64-dragonfly
+          ./build/s3/clair compiler src/principal.clr --cible x86_64-dragonfly -o build/dragonfly/clair
+          ./build/s3/clair compiler tests/dragonfly_std/systeme.clr --std std --cible x86_64-dragonfly --vérifier-mémoire -o build/dragonfly/systeme
+          readelf -W -l -n -d build/dragonfly/clair
+
       - name: Exécuter les tests e2e natifs (--vérifier-mémoire)
         run: |
           for t in concurrence enveloppes_explicites enveloppes_explicites_memoire generiques std_collections_plus std_fichiers_plus std_unicode std_temps_plus std_journal std_cli_plus std_plus_agregat std_collections std_vague3 std_http_securite std_maths_pur std_crypto_complet std_sha256_flux std_fuzz_parseurs std_vague1 std_motif std_modules; do
